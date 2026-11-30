@@ -42,6 +42,7 @@ function defaultPlayer() {
     potins: MJ.village.startingPotins,
     gauges: { combat: 0, plante: 0, eau: 0, psy: 0 },
     arrivalsPending: 0,
+    mjRevision: 0,         // révision des corrections MJ adoptées depuis la base (voir syncPlayerFromMJ)
     openingSeen: false,
     dayLog: [],            // {date, label, potins}
     missions: {},          // id -> {status:'encours'|'terminee', assignee, endsAt, doneAt}
@@ -54,7 +55,7 @@ function defaultPlayer() {
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -65,7 +66,11 @@ const todayStr = () => new Date().toISOString().slice(0, 10);
    quand elle est joignable, sinon state.json.
    Écritures joueur : logInput() journalise chaque pointage dans
    player_inputs ; pushPlayerState() pousse l'état joueur dans
-   player_state (upsert id='joueur'). Tout échec réseau est silencieux :
+   player_state (upsert id='joueur').
+   Corrections MJ : syncPlayerFromMJ() adopte au démarrage l'état de
+   player_state si son `mjRevision` dépasse la révision locale (le MJ
+   incrémente pour appliquer un jugement par procuration).
+   Tout échec réseau est silencieux :
    l'état local fait foi, les saisies en attente vivent dans une file
    (localStorage) retentée à chaque save() et à chaque ouverture. */
 const SB_CFG = window.APP_CONFIG || {};
@@ -122,6 +127,32 @@ function scheduleSbSync() {
   if (!SB_ON) return;
   clearTimeout(sbSyncTimer);
   sbSyncTimer = setTimeout(() => { flushSbQueue(); pushPlayerState(); }, 600);
+}
+/* Sens MJ → joueur : le MJ peut corriger l'état du joueur directement
+   dans la base — c'est le cas des jugements par procuration (pointages
+   faits en discussion : photo de repas envoyée au MJ, étude JLPT avec
+   l'assistant), qui n'ont jamais transité par l'appli. Pour appliquer
+   une correction, le MJ écrit l'état corrigé dans player_state en
+   INCRÉMENTANT `mjRevision`. Au démarrage, si la révision de la base
+   est STRICTEMENT supérieure à la révision locale, l'état de la base
+   est adopté tel quel (et persisté en local) ; dans tous les autres
+   cas — base injoignable, pas de ligne, révision égale ou inférieure —
+   l'état local fait foi, exactement comme avant. */
+async function syncPlayerFromMJ() {
+  if (!SB_ON || !P) return;
+  try {
+    const res = await sbFetch("player_state?id=eq.joueur&select=data");
+    const rows = await res.json();
+    if (!rows.length || !rows[0].data) return;
+    const remote = rows[0].data;
+    const remoteRev = typeof remote.mjRevision === "number" ? remote.mjRevision : 0;
+    const localRev = typeof P.mjRevision === "number" ? P.mjRevision : 0;
+    if (remoteRev <= localRev) return;
+    P = remote;
+    if (!P.stamps) P.stamps = {};
+    if (typeof P.mjRevision !== "number") P.mjRevision = remoteRev;
+    save(); // persiste l'adoption en local ; la pousse débouncée repart avec la nouvelle révision
+  } catch (e) { /* base injoignable : l'état local fait foi */ }
 }
 /* Lit l'état MJ depuis Supabase et le réassemble dans la forme exacte
    de state.json (les champs `_ord` du seed sont retirés au passage). */
@@ -879,6 +910,7 @@ async function boot() {
     return;
   }
   loadPlayer();
+  await syncPlayerFromMJ(); // correction MJ éventuelle (mjRevision) : avant tout rendu, et avant la pousse initiale qui sinon l'écraserait
   renderBandeau(); renderHome(); renderDayLog();
   showScreen("home");
   if (!P.openingSeen) setTimeout(() => toast("🎬 Bienvenue ! Commence par la scène d'ouverture : Okuba t'attend devant la pointeuse."), 400);
