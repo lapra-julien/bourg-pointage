@@ -25,6 +25,7 @@
   {
    "desc": "Les herbes ont envahi le sentier entre la place et la source. Un jardinier ferait ça très bien — un autre s'en sortira aussi, plus lentement.",
    "durationLabel": "Quelques heures",
+   "durationMinutes": 180,
    "emoji": "🌊",
    "id": "m1",
    "lieu": "La Source",
@@ -36,6 +37,7 @@
   {
    "desc": "Trois planches tiennent par habitude. Le dojo mérite une barrière qui tienne par des clous.",
    "durationLabel": "Quelques heures",
+   "durationMinutes": 180,
    "emoji": "🥋",
    "id": "m2",
    "lieu": "Le dojo",
@@ -47,6 +49,7 @@
   {
    "desc": "Les livres sont rangés par taille depuis 2019. Personne ne retrouve rien, mais c'est très régulier.",
    "durationLabel": "Quelques heures",
+   "durationMinutes": 180,
    "emoji": "📚",
    "id": "m3",
    "lieu": "La bibliothèque",
@@ -58,6 +61,7 @@
   {
    "desc": "La place centrale doit être impeccable : c'est la première chose que voient les visiteurs. Et Okuba.",
    "durationLabel": "Quelques heures",
+   "durationMinutes": 180,
    "emoji": "🕰️",
    "id": "m4",
    "lieu": "La place",
@@ -69,6 +73,7 @@
   {
    "desc": "Le premier grand chantier de Bourg Pointage : dresser le moulin ouvrira l'axe Électrik et fera venir son ambassadeur. Okuba ouvrira le chantier quand le village sera prêt.",
    "durationLabel": "Plusieurs jours",
+   "durationMinutes": 4320,
    "emoji": "🌾",
    "id": "chantier-moulin",
    "lieu": "Le moulin — emplacement",

@@ -40,6 +40,10 @@
   --ombre-forte:0 12px 32px rgba(19,28,48,.30);
   --radius:18px;
   --font-titre:"Hiragino Maru Gothic ProN","Arial Rounded MT Bold","Segoe UI",system-ui,sans-serif;
+  /* Police « jeu vidéo » (DotGothic16 : pixel doux, FR + JP, lisible) —
+     réservée aux titres, plaques, boutons et libellés courts. Le texte
+     courant et les dialogues gardent la police lisible du body. */
+  --font-jeu:"DotGothic16","Hiragino Maru Gothic ProN","Segoe UI",sans-serif;
   /* — langage DS — */
   --ink:#20242E;            /* encre des bordures DS */
   --ink-deep:#12151D;
@@ -104,7 +108,7 @@ img{image-rendering:auto}
   border-top:1px solid rgba(255,255,255,.18);
 }
 .bandeau-left{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-.bandeau-village{font-family:var(--font-titre);font-weight:700;font-size:1.02rem;letter-spacing:.3px;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.bandeau-village{font-family:var(--font-jeu);font-weight:400;font-size:1.05rem;letter-spacing:.5px;text-shadow:0 1px 3px rgba(0,0,0,.6)}
 .ds-leds{display:inline-flex;gap:5px;align-items:center;margin-left:auto;margin-right:2px}
 .ds-leds .led{width:8px;height:8px;border-radius:50%;border:1px solid rgba(0,0,0,.55);box-shadow:0 0 6px currentColor, inset 0 -1px 2px rgba(0,0,0,.45)}
 .ds-leds .led.r{background:#E2483A;color:#E2483A}
@@ -147,7 +151,7 @@ img{image-rendering:auto}
     linear-gradient(180deg,#DE3B2C 0 44%, var(--ink) 44% 56%, #F6F2E4 56% 100%) center/16px 16px no-repeat,
     linear-gradient(90deg, transparent 0, rgba(35,40,56,.35) 16%, rgba(35,40,56,.35) 84%, transparent 100%) center/100% 2px no-repeat;
 }
-.screen h2{font-family:var(--font-titre);color:var(--nuit);font-size:1.5rem;margin:8px 0 3px}
+.screen h2{font-family:var(--font-jeu);font-weight:400;color:var(--nuit);font-size:1.55rem;letter-spacing:.5px;margin:8px 0 3px}
 .screen h2::before{
   content:"";display:inline-block;width:17px;height:17px;margin-right:9px;vertical-align:-2px;
   border-radius:50%;border:2px solid var(--ink-deep);
@@ -160,9 +164,10 @@ img{image-rendering:auto}
 .back-btn{
   background:linear-gradient(180deg,var(--nuit-clair),var(--nuit));color:var(--creme);
   border:var(--ds-frame);border-radius:999px;
-  padding:9px 17px;font-size:.92rem;font-weight:700;
+  padding:9px 17px;font-size:.95rem;font-weight:400;font-family:var(--font-jeu);letter-spacing:.4px;
   box-shadow:var(--ds-btn), 0 4px 10px rgba(30,42,68,.25);
 }
+.bottom-back{display:block;margin:20px auto 2px}
 .back-btn:active{transform:translateY(2px);box-shadow:var(--ds-btn-presse), 0 1px 3px rgba(30,42,68,.25)}
 .app-footer{
   max-width:760px;margin:0 auto;padding:12px 14px 24px;
@@ -174,7 +179,7 @@ img{image-rendering:auto}
 /* ── Accueil : titre doré + bannière du village ── */
 .home-hero{text-align:center;padding:10px 2px 4px}
 .home-hero h1{
-  font-family:var(--font-titre);font-size:2.15rem;font-weight:800;letter-spacing:.4px;line-height:1.15;
+  font-family:var(--font-jeu);font-size:2.15rem;font-weight:400;letter-spacing:1px;line-height:1.15;
   background:linear-gradient(180deg,#DFA92E 15%,#B57E1E 55%,#8A5A10 100%);
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:#B57E1E;
   filter:drop-shadow(0 1px 0 rgba(255,246,214,.9)) drop-shadow(0 2px 3px rgba(90,60,10,.18));
@@ -184,12 +189,21 @@ img{image-rendering:auto}
 .home-banner{
   position:relative;margin:12px 0 10px;border:4px solid var(--ink);border-radius:20px;overflow:hidden;
   box-shadow:0 0 0 3px #F4F1E4, 0 0 0 6.5px rgba(20,24,40,.85), var(--ombre-forte);
-  background:#79A85B;
+  background:#79A85B;cursor:pointer;
+  transition:transform .08s ease, box-shadow .08s ease;
 }
+.home-banner:active{transform:translateY(2px) scale(.995);box-shadow:0 0 0 3px #F4F1E4, 0 0 0 6.5px rgba(20,24,40,.85), 0 4px 12px rgba(19,28,48,.3)}
 .home-banner::after{
   content:"";position:absolute;inset:5px;border:2px solid rgba(251,249,239,.55);border-radius:14px;pointer-events:none;
 }
 .home-banner img{display:block;width:100%;aspect-ratio:16/8.2;object-fit:cover;object-position:50% 30%}
+.banner-hint{ /* pastille d'invitation sur l'image du village */
+  position:absolute;right:13px;bottom:13px;z-index:2;pointer-events:none;
+  background:linear-gradient(180deg,var(--nuit-clair),var(--nuit));color:var(--creme);
+  border:2.5px solid var(--ink);border-radius:999px;padding:6px 14px;
+  font-family:var(--font-jeu);font-size:.85rem;letter-spacing:.4px;
+  box-shadow:var(--ds-btn), 0 4px 10px rgba(0,0,0,.4);
+}
 .home-sub{color:var(--texte-doux);margin-top:2px;font-size:.95rem}
 .home-choices{display:flex;flex-direction:column;gap:13px;margin-top:14px}
 /* Grandes cartes = boutons du menu tactile DS : dégradé, bordure
@@ -211,7 +225,7 @@ img{image-rendering:auto}
   box-shadow:inset 0 2px 0 rgba(255,255,255,.7), inset 0 -4px 0 rgba(0,0,0,.10), 0 2px 5px rgba(0,0,0,.15);
 }
 .big-choice .bc-text{display:flex;flex-direction:column;gap:2px}
-.big-choice .bc-text strong{font-family:var(--font-titre);font-size:1.28rem}
+.big-choice .bc-text strong{font-family:var(--font-jeu);font-weight:400;font-size:1.3rem;letter-spacing:.5px}
 .big-choice .bc-text small{opacity:.85;font-size:.88rem}
 .big-choice.saisies{background:linear-gradient(160deg,#FBE3A1 0%,#F6CD6B 60%,#F0B84E 100%);color:#503314}
 .big-choice.saisies .bc-text small{color:#7A5A24}
@@ -224,12 +238,36 @@ img{image-rendering:auto}
 }
 .big-choice.opening{background:linear-gradient(150deg,#D98E63,var(--terre) 55%,var(--terre-fonce));color:#FFF7EA}
 .opening-cta{margin-top:14px}
+/* « État du village » = écran d'état de jeu : plaque de titre façon
+   fenêtre DS posée sur le cadre, vis aux quatre coins, fond tramé
+   façon écran, double liseré. Sobre, mais avec une vraie identité. */
 .home-etat{
-  margin-top:16px;background:linear-gradient(180deg,var(--carte),#FBF2DC);
+  position:relative;margin-top:32px;
+  background:
+    radial-gradient(circle at center, #CFC8B4 0 2.5px, #8A8474 3.5px, rgba(138,132,116,0) 5px) 11px 11px/10px 10px no-repeat,
+    radial-gradient(circle at center, #CFC8B4 0 2.5px, #8A8474 3.5px, rgba(138,132,116,0) 5px) calc(100% - 11px) 11px/10px 10px no-repeat,
+    radial-gradient(circle at center, #CFC8B4 0 2.5px, #8A8474 3.5px, rgba(138,132,116,0) 5px) 11px calc(100% - 11px)/10px 10px no-repeat,
+    radial-gradient(circle at center, #CFC8B4 0 2.5px, #8A8474 3.5px, rgba(138,132,116,0) 5px) calc(100% - 11px) calc(100% - 11px)/10px 10px no-repeat,
+    repeating-linear-gradient(0deg, rgba(32,36,46,.028) 0 2px, rgba(32,36,46,0) 2px 4px),
+    linear-gradient(180deg,var(--carte),#FBF2DC);
   border:var(--ds-frame);border-radius:var(--radius);
-  box-shadow:var(--ds-lisere), 0 4px 14px rgba(30,42,68,.13);padding:13px 15px;font-size:.93rem;
+  box-shadow:var(--ds-lisere), 0 4px 14px rgba(30,42,68,.13);padding:22px 16px 13px;font-size:.93rem;
 }
-.home-etat h3{font-family:var(--font-titre);color:var(--nuit);font-size:1.02rem;margin-bottom:6px}
+.home-etat h3{ /* la plaque de titre, façon plaque de nom des jeux */
+  position:absolute;top:-16px;left:14px;
+  background:linear-gradient(180deg,#FFFFFF,var(--ds-paper) 60%,#EFEAD6);color:var(--ink);
+  border:var(--ds-frame);border-radius:9px;
+  box-shadow:0 0 0 2px #FBF6E9, 0 3px 8px rgba(0,0,0,.28);
+  font-family:var(--font-jeu);font-weight:400;font-size:1rem;letter-spacing:.4px;
+  padding:4px 14px 4px 10px;margin:0;
+  display:inline-flex;align-items:center;gap:7px;
+}
+.home-etat h3::before{
+  content:"";width:12px;height:12px;flex:none;border-radius:50%;border:1.5px solid var(--ink-deep);
+  background:
+    radial-gradient(circle at 50% 50%, #FFFDF6 0 1.8px, var(--ink) 1.8px 3px, transparent 3.4px),
+    linear-gradient(180deg,#E2483A 0 44%, var(--ink) 44% 56%, #F6F2E4 56% 100%);
+}
 .home-etat ul{list-style:none}
 .home-etat li{padding:3px 0}
 .home-etat .alert{color:var(--terre-fonce);font-weight:700}
@@ -244,7 +282,7 @@ img{image-rendering:auto}
   border-color:var(--dore-fonce);
   box-shadow:0 0 0 3px rgba(233,206,122,.55), var(--ds-lisere), 0 10px 26px rgba(160,120,20,.28);
 }
-.arr-title{font-family:var(--font-titre);color:var(--nuit);font-size:1.22rem}
+.arr-title{font-family:var(--font-jeu);font-weight:400;letter-spacing:.5px;color:var(--nuit);font-size:1.25rem}
 .arr-title::after{ /* séparateur Poké Ball */
   content:"";display:block;height:16px;margin-top:8px;
   background:
@@ -277,7 +315,7 @@ img{image-rendering:auto}
 .axe-tag .type-icon{width:14px;height:14px;vertical-align:0}
 .arr-body{flex:1;min-width:0}
 .arr-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.arr-top strong{font-family:var(--font-titre);color:var(--nuit);font-size:1.02rem}
+.arr-top strong{font-family:var(--font-jeu);font-weight:400;letter-spacing:.4px;color:var(--nuit);font-size:1.05rem}
 .arr-seuil{ /* compteur « 12/20 » façon fiche Pokémon */
   display:inline-flex;align-items:center;gap:6px;
   background:linear-gradient(180deg,#2A3040,#171B26);color:#F8F6EC;
@@ -287,7 +325,7 @@ img{image-rendering:auto}
 }
 .arr-bar-wrap{display:flex;align-items:center;gap:8px;margin-top:7px}
 .exp-tag{ /* le « EXP » bleu qui précède la barre dans les jeux */
-  flex:none;font-size:.8rem;font-weight:800;letter-spacing:1.5px;color:var(--exp-3);
+  flex:none;font-family:var(--font-jeu);font-size:.85rem;font-weight:400;letter-spacing:1.5px;color:var(--exp-3);
   text-shadow:0 1px 0 #fff, 0 0 5px rgba(255,255,255,.7);
 }
 .arr-bar{ /* cadre épais de la barre EXP */
@@ -321,7 +359,7 @@ img{image-rendering:auto}
   border:var(--ds-frame);border-radius:var(--radius);
   box-shadow:var(--ds-lisere), 0 4px 14px rgba(30,42,68,.13);padding:16px;margin-bottom:14px;
 }
-.card h3{font-family:var(--font-titre);color:var(--nuit);font-size:1.13rem;margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.card h3{font-family:var(--font-jeu);font-weight:400;letter-spacing:.4px;color:var(--nuit);font-size:1.16rem;margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .axe-tag{font-size:.72rem;font-weight:800;color:#fff;padding:3px 10px;border-radius:999px;letter-spacing:.3px;border:2px solid rgba(18,21,29,.65);box-shadow:inset 0 -2px 0 rgba(0,0,0,.18)}
 .axe-tag.plante{background:var(--sauge-fonce)} .axe-tag.eau{background:var(--eau-fonce)}
 .axe-tag.combat{background:var(--terre-fonce)} .axe-tag.psy{background:var(--psy-fonce)}
@@ -346,9 +384,16 @@ img{image-rendering:auto}
 .action-btn{
   background:linear-gradient(180deg,var(--nuit-clair),var(--nuit));color:var(--creme);
   border:var(--ds-frame);border-radius:14px;
-  padding:13px 18px;font-size:1rem;font-weight:700;
+  padding:13px 18px;font-size:1.02rem;font-weight:400;font-family:var(--font-jeu);letter-spacing:.4px;
   box-shadow:var(--ds-btn), 0 4px 10px rgba(30,42,68,.22);
   display:inline-flex;align-items:center;gap:8px;justify-content:center;
+}
+.action-btn.none-btn{ /* « Aucun … » : pointage valide du jour, en douceur */
+  background:linear-gradient(180deg,#FFFFFF,#F1E8D2);color:var(--texte-doux);
+  width:100%;margin-top:10px;border-style:dashed;
+}
+.action-btn.none-btn.pointed{
+  background:linear-gradient(180deg,#B9D2B4,var(--sauge));color:var(--nuit-fonce);border-style:solid;
 }
 .action-btn:active{transform:translateY(2px);box-shadow:var(--ds-btn-presse), 0 1px 3px rgba(30,42,68,.22)}
 .action-btn:disabled{opacity:.45;cursor:not-allowed}
@@ -361,7 +406,7 @@ img{image-rendering:auto}
 .drink-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
 .drink-btn{
   background:linear-gradient(180deg,#FFFFFF,#F2F8FA);border:var(--ds-frame);
-  border-radius:14px;padding:14px 8px;font-size:1rem;font-weight:700;color:var(--nuit);
+  border-radius:14px;padding:14px 8px;font-size:1.02rem;font-weight:400;font-family:var(--font-jeu);letter-spacing:.3px;color:var(--nuit);
   box-shadow:var(--ds-btn), 0 3px 8px rgba(74,130,155,.15);
 }
 .drink-btn:active{transform:translateY(2px);box-shadow:var(--ds-btn-presse);background:var(--eau);color:#fff}
@@ -369,7 +414,7 @@ img{image-rendering:auto}
 .effort-row{display:flex;gap:9px}
 .effort-btn{
   flex:1;background:linear-gradient(180deg,#FFFFFF,#FBF1E4);border:var(--ds-frame);
-  border-radius:14px;padding:14px 6px;font-size:1rem;font-weight:700;color:var(--nuit);
+  border-radius:14px;padding:14px 6px;font-size:1.02rem;font-weight:400;font-family:var(--font-jeu);letter-spacing:.3px;color:var(--nuit);
   box-shadow:var(--ds-btn), 0 3px 8px rgba(165,82,47,.14);
 }
 .effort-btn:active{transform:translateY(2px);box-shadow:var(--ds-btn-presse)}
@@ -379,6 +424,25 @@ img{image-rendering:auto}
 .day-log li:last-child{border-bottom:none}
 .day-log .dl-potins{color:var(--dore-fonce);font-weight:800;white-space:nowrap}
 .day-log-empty{color:var(--texte-doux)}
+/* ── Anti-abus : une pointage par jour pour Boisson / Effort / Japonais ──
+   Après le pointage, la carte se verrouille jusqu'au lendemain :
+   plaque « POINTÉ ✓ » + valeur choisie, contrôles désactivés. */
+.stamp-plaque{
+  display:flex;align-items:center;gap:8px;margin-bottom:11px;
+  background:linear-gradient(180deg,#DCEBD6,#BFD8B8);color:var(--nuit-fonce);
+  border:var(--ds-frame);border-radius:10px;padding:8px 12px;
+  font-family:var(--font-jeu);font-size:.95rem;letter-spacing:.4px;
+  box-shadow:inset 0 0 0 2px rgba(255,255,255,.55), 0 2px 6px rgba(95,127,95,.25);
+}
+.stamp-plaque::before{
+  content:"✓";flex:none;width:22px;height:22px;border-radius:50%;
+  background:var(--sauge-fonce);color:#fff;border:2px solid var(--ink);
+  display:flex;align-items:center;justify-content:center;font-size:.85rem;font-family:"Segoe UI",sans-serif;font-weight:800;
+}
+.saisie-card.locked .drink-grid,
+.saisie-card.locked .btn-row,
+.saisie-card.locked .chip-row{opacity:.45}
+.saisie-card.locked button:disabled{cursor:not-allowed}
 
 /* ── Village ──────────────────────────────────── */
 .village-frame{
@@ -393,7 +457,7 @@ img{image-rendering:auto}
 #village-canvas{display:block;width:100%;height:auto;image-rendering:pixelated;background:#79A85B}
 .missions-fab{
   position:absolute;right:10px;bottom:10px;z-index:3;border-radius:999px;padding:12px 18px;
-  font-size:1rem;font-weight:800;color:var(--nuit-fonce);
+  font-size:1.02rem;font-weight:400;font-family:var(--font-jeu);letter-spacing:.4px;color:var(--nuit-fonce);
   background:linear-gradient(180deg,var(--dore-clair),var(--dore));
   border:var(--ds-frame);
   box-shadow:var(--ds-btn), 0 6px 16px rgba(19,28,48,.4);
@@ -403,14 +467,14 @@ img{image-rendering:auto}
 .lieux-chips{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0 4px}
 .lieu-chip{
   background:linear-gradient(180deg,var(--carte),#FBF2DC);border:2.5px solid var(--ink);border-radius:999px;
-  padding:8px 13px;font-size:.88rem;font-weight:700;color:var(--nuit);
+  padding:8px 13px;font-size:.9rem;font-weight:400;font-family:var(--font-jeu);letter-spacing:.3px;color:var(--nuit);
   box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.85), inset 0 -4px 0 rgba(32,36,46,.06), 0 3px 8px rgba(30,42,68,.10);
 }
 .lieu-chip:active{transform:translateY(2px);box-shadow:var(--ds-btn-presse)}
 .village-tabs{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0 12px}
 .vtab{
   flex:1 1 auto;background:linear-gradient(180deg,#FBF6E9,var(--creme-fonce));border:2.5px solid var(--ink);border-radius:12px;
-  padding:11px 8px;font-size:.92rem;font-weight:700;color:var(--texte-doux);
+  padding:11px 8px;font-size:.94rem;font-weight:400;font-family:var(--font-jeu);letter-spacing:.3px;color:var(--texte-doux);
   box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.8), 0 2px 5px rgba(30,42,68,.08);
 }
 .vtab:active{transform:translateY(2px);box-shadow:var(--ds-btn-presse)}
@@ -438,7 +502,7 @@ img{image-rendering:auto}
   border:var(--ds-frame);border-radius:10px;padding:4px;
   box-shadow:inset 0 0 0 2px rgba(255,255,255,.75), inset 0 -8px 12px rgba(70,100,130,.18);
 }
-.resident-card h4{font-family:var(--font-titre);color:var(--nuit);font-size:1.08rem;margin-bottom:4px}
+.resident-card h4{font-family:var(--font-jeu);font-weight:400;letter-spacing:.4px;color:var(--nuit);font-size:1.1rem;margin-bottom:4px}
 .resident-card .res-meta{font-size:.86rem;color:var(--texte-doux);margin:2px 0}
 .resident-card .res-note{font-size:.85rem;margin-top:6px;line-height:1.45}
 .fiche-body{flex:1;min-width:0}
@@ -473,10 +537,25 @@ img{image-rendering:auto}
   box-shadow:var(--ombre-forte);
 }
 .overlay-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
-.overlay-head h3{font-family:var(--font-titre);color:var(--nuit);font-size:1.15rem}
+.overlay-head h3{font-family:var(--font-jeu);font-weight:400;letter-spacing:.4px;color:var(--nuit);font-size:1.18rem}
+/* Modale centrée (fiche d'habitant ouverte depuis le village) */
+.overlay.center{align-items:center;padding:16px}
+.overlay.center .overlay-box{border-radius:22px;border-bottom:var(--ds-frame);max-width:520px;max-height:88vh}
+.fiche-modal-top{display:flex;gap:13px;align-items:flex-start;margin-bottom:8px}
+.fiche-sprite{
+  width:96px;height:96px;object-fit:contain;image-rendering:pixelated;flex:none;
+  background:
+    repeating-linear-gradient(0deg, rgba(32,36,46,.07) 0 2px, transparent 2px 13px),
+    repeating-linear-gradient(90deg, rgba(32,36,46,.07) 0 2px, transparent 2px 13px),
+    linear-gradient(180deg,#E3EEF6,#B9CFE0);
+  border:var(--ds-frame);border-radius:10px;padding:4px;
+  box-shadow:inset 0 0 0 2px rgba(255,255,255,.75), inset 0 -8px 12px rgba(70,100,130,.18);
+}
+.fiche-modal-top h4{font-family:var(--font-jeu);font-weight:400;letter-spacing:.4px;color:var(--nuit);font-size:1.2rem;margin-bottom:4px}
+.fiche-modal .res-note{font-size:.85rem;margin-top:6px;line-height:1.45}
 .close-btn{background:linear-gradient(180deg,var(--nuit-clair),var(--nuit));color:var(--creme);border:var(--ds-frame);border-radius:999px;width:38px;height:38px;font-size:1rem;box-shadow:var(--ds-btn)}
 .close-btn:active{transform:translateY(2px);box-shadow:var(--ds-btn-presse)}
-.mission-cat{font-family:var(--font-titre);color:var(--nuit);font-size:1.02rem;margin:14px 0 8px;padding-bottom:4px}
+.mission-cat{font-family:var(--font-jeu);font-weight:400;letter-spacing:.4px;color:var(--nuit);font-size:1.05rem;margin:14px 0 8px;padding-bottom:4px}
 .mission-cat::after{ /* séparateur Poké Ball */
   content:"";display:block;height:14px;margin-top:6px;
   background:
@@ -498,7 +577,7 @@ img{image-rendering:auto}
   box-shadow:inset 0 0 0 2px rgba(255,253,244,.7), inset 0 -6px 10px rgba(138,109,47,.25), 0 3px 7px rgba(30,42,68,.15);
 }
 .mission-body{flex:1;min-width:0}
-.mission-body h4{font-family:var(--font-titre);color:var(--nuit);font-size:1rem}
+.mission-body h4{font-family:var(--font-jeu);font-weight:400;letter-spacing:.3px;color:var(--nuit);font-size:1.02rem}
 .mission-obj{font-size:.88rem;margin:3px 0;line-height:1.45}
 .mission-meta{font-size:.8rem;color:var(--texte-doux);display:flex;gap:10px;flex-wrap:wrap}
 .mission-meta .reward{color:var(--dore-fonce);font-weight:800}
@@ -516,7 +595,7 @@ img{image-rendering:auto}
 .assign-chip.selected{border-color:var(--ink-deep);background:linear-gradient(180deg,var(--nuit-clair),var(--nuit));color:var(--creme)}
 .assign-btn{
   margin-top:9px;background:linear-gradient(180deg,#6E916E,var(--sauge-fonce));color:#fff;border:var(--ds-frame);border-radius:12px;
-  padding:11px 16px;font-weight:800;font-size:.95rem;width:100%;
+  padding:11px 16px;font-weight:400;font-family:var(--font-jeu);letter-spacing:.3px;font-size:.98rem;width:100%;
   box-shadow:var(--ds-btn), 0 4px 10px rgba(30,42,68,.20);
 }
 .assign-btn:active{transform:translateY(2px);box-shadow:var(--ds-btn-presse)}
@@ -559,7 +638,7 @@ img{image-rendering:auto}
 .scene-badge.pending{background:var(--creme-fonce);color:var(--texte-doux)}
 .buy-btn{
   margin-top:9px;background:linear-gradient(150deg,#D98E63,var(--terre) 55%,var(--terre-fonce));color:#fff;
-  border:var(--ds-frame);border-radius:12px;padding:12px 16px;font-weight:800;font-size:1rem;width:100%;
+  border:var(--ds-frame);border-radius:12px;padding:12px 16px;font-weight:400;font-family:var(--font-jeu);letter-spacing:.3px;font-size:1.02rem;width:100%;
   box-shadow:var(--ds-btn), 0 4px 10px rgba(30,42,68,.20);
 }
 .buy-btn:active{transform:translateY(2px);box-shadow:var(--ds-btn-presse)}
@@ -597,7 +676,7 @@ img{image-rendering:auto}
   background:linear-gradient(180deg,#FFFFFF,var(--ds-paper) 60%,#EFEAD6);color:var(--ink);
   border:var(--ds-frame);border-radius:9px;
   box-shadow:0 0 0 2px var(--ds-paper), 0 3px 8px rgba(0,0,0,.4);
-  font-family:var(--font-titre);font-weight:800;padding:4px 14px 4px 10px;font-size:.97rem;
+  font-family:var(--font-jeu);font-weight:400;letter-spacing:.4px;padding:4px 14px 4px 10px;font-size:1rem;
   display:inline-flex;align-items:center;gap:7px;
 }
 .vn-name::before{

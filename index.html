@@ -6,6 +6,9 @@
 <title>Bourg Pointage — Projet Métamorph</title>
 <meta name="description" content="Le village de Bourg Pointage : pointe ta journée réelle, fais grandir le village, gagne des Potins, offre-toi des apartés.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🕰️</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
@@ -82,8 +85,9 @@
   <section id="screen-home" class="screen">
     <div class="home-hero">
       <h1><span class="h1-leaf">❧</span> Bourg Pointage <span class="h1-leaf flip">❧</span></h1>
-      <figure class="home-banner">
+      <figure class="home-banner" id="home-banner" title="Entrer au village">
         <img src="assets/village-bg.png" alt="Le village de Bourg Pointage au matin : la Maison Commune, le dojo, la bibliothèque, la pointeuse sur la place, les jardins et la Source">
+        <span class="banner-hint">Entrer au village ›</span>
       </figure>
       <p class="home-sub" id="home-okuba-line">Okuba tient la pointeuse. Le village t'attend.</p>
     </div>
@@ -140,6 +144,7 @@
     <!-- EAU : boutons boissons -->
     <div class="card saisie-card" id="card-eau">
       <h3>🥤 Boisson <span class="axe-tag eau"><svg class="type-icon" aria-hidden="true"><use href="#type-eau"/></svg>Eau</span></h3>
+      <div class="stamp-plaque hidden" id="stamp-plaque-eau"></div>
       <div class="drink-grid" id="drink-grid">
         <button class="drink-btn" data-drink="Eau" data-sweet="0"><svg class="type-icon" aria-hidden="true"><use href="#type-eau"/></svg> Eau</button>
         <button class="drink-btn" data-drink="Thé non sucré" data-sweet="0">🍵 Thé non sucré</button>
@@ -148,12 +153,13 @@
         <button class="drink-btn sweet" data-drink="Soda sucré" data-sweet="1">🧃 Soda sucré</button>
         <button class="drink-btn sweet" data-drink="Boisson sucrée" data-sweet="1">🍹 Boisson sucrée</button>
       </div>
-      <p class="card-note">1 toucher par boisson. Non sucré = points Eau ; sucré = 0, sans malus ni commentaire.</p>
+      <p class="card-note">Une seule boisson pointée par jour. Non sucré = points Eau ; sucré = 0, sans malus ni commentaire.</p>
     </div>
 
     <!-- COMBAT : échelle d'effort + ressenti + salle -->
     <div class="card saisie-card" id="card-combat">
       <h3>💪 Effort <span class="axe-tag combat"><svg class="type-icon" aria-hidden="true"><use href="#type-combat"/></svg>Combat</span></h3>
+      <div class="stamp-plaque hidden" id="stamp-plaque-combat"></div>
       <div class="btn-row effort-row" id="effort-row">
         <button class="effort-btn" data-effort="1">Léger</button>
         <button class="effort-btn" data-effort="2">Moyen</button>
@@ -167,6 +173,7 @@
         <button class="chip" data-feeling="Épuisant">Épuisant</button>
       </div>
       <button class="action-btn" id="btn-effort" disabled>Tamponner cet effort</button>
+      <button class="action-btn none-btn" id="btn-effort-none">🚶 Aucun effort aujourd'hui</button>
       <button class="action-btn gym" id="btn-gym">🏋️ Séance à la salle terminée <span class="gym-bonus">+100 Potins</span></button>
       <p class="card-note">La salle est la source de Potins la plus rentable du village. La présence suffit — aucune performance demandée.</p>
     </div>
@@ -174,6 +181,7 @@
     <!-- PSY : j'ai étudié + confiance -->
     <div class="card saisie-card" id="card-psy">
       <h3>📚 Japonais <span class="axe-tag psy"><svg class="type-icon" aria-hidden="true"><use href="#type-psy"/></svg>Psy · JLPT</span></h3>
+      <div class="stamp-plaque hidden" id="stamp-plaque-psy"></div>
       <button class="action-btn study" id="btn-study">📖 J'ai étudié</button>
       <div class="chip-row" id="confidence-row">
         <span class="chip-row-label">C'était :</span>
@@ -181,6 +189,7 @@
         <button class="chip" data-confidence="Ça allait">Ça allait</button>
         <button class="chip" data-confidence="Dur">Dur</button>
       </div>
+      <button class="action-btn none-btn" id="btn-study-none">🌙 Aucun aujourd'hui</button>
       <p class="card-note">Le mini-cours du matin et l'examen du lundi sont comptés automatiquement par le MJ.</p>
     </div>
 
@@ -188,6 +197,8 @@
       <h3>🧾 Pointages d'aujourd'hui</h3>
       <ul id="day-log" class="day-log"></ul>
     </div>
+
+    <button class="back-btn bottom-back" data-back="home">← Retour à l'accueil</button>
   </section>
 
   <!-- ══════════ ÉCRAN VILLAGE ══════════ -->
@@ -196,11 +207,10 @@
     <h2>Le village</h2>
 
     <div class="village-frame">
-      <canvas id="village-canvas" width="720" height="540"></canvas>
+      <canvas id="village-canvas" width="720" height="2880"></canvas>
       <button id="btn-missions" class="missions-fab">📋 Missions <span class="fab-badge" id="missions-badge"></span></button>
     </div>
-    <p class="screen-sub">Les habitants se baladent entre les lieux. <strong>Les bâtiments sont cliquables</strong> : la pointeuse mène aux saisies, la Maison Commune aux missions, la boutique aux apartés…</p>
-    <section id="arrivals-village" class="arrivals-panel" aria-label="Prochaines arrivées"></section>
+    <p class="screen-sub">Les habitants se baladent entre les lieux. <strong>Touche un Pokémon</strong> pour découvrir sa fiche ; les lieux s'ouvrent depuis les boutons ci-dessous.</p>
     <div class="lieux-chips" id="lieux-chips">
       <button class="lieu-chip" data-lieu="pointeuse">🕰️ Pointeuse · Saisies</button>
       <button class="lieu-chip" data-lieu="maisonCommune">🏠 Maison Commune · Missions</button>
@@ -231,7 +241,20 @@
     </div>
 
     <div id="vpanel-souvenirs" class="vpanel hidden"></div>
+
+    <button class="back-btn bottom-back" data-back="home">← Retour à l'accueil</button>
   </section>
+
+  <!-- ══════════ FICHE D'HABITANT (modale, au clic sur un Pokémon du village) ══════════ -->
+  <div id="fiche-overlay" class="overlay center hidden">
+    <div class="overlay-box fiche-box">
+      <div class="overlay-head">
+        <h3>📖 Fiche d'habitant</h3>
+        <button class="close-btn" id="btn-close-fiche">✕</button>
+      </div>
+      <div id="fiche-content"></div>
+    </div>
+  </div>
 
   <!-- ══════════ PANNEAU DES MISSIONS (overlay) ══════════ -->
   <div id="missions-overlay" class="overlay hidden">

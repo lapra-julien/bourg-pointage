@@ -42,13 +42,14 @@ function defaultPlayer() {
     missions: {},          // id -> {status:'encours'|'terminee', assignee, endsAt, doneAt}
     shopOffset: 0,
     watched: [],           // {scriptId, title, date}
+    stamps: {},            // anti-abus : axe -> {date, label} du dernier pointage (Boisson/Effort/Japonais : 1/jour)
     lastGymDate: null,
     createdAt: new Date().toISOString()
   };
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -85,12 +86,13 @@ function showScreen(name) {
   window.scrollTo({ top: 0 });
   if (name === "village") { renderVillagePanels(); startVillageAnim(); }
   else stopVillageAnim();
-  if (name === "saisies") renderDayLog();
+  if (name === "saisies") { renderDayLog(); renderSaisieLocks(); }
   if (name === "home") renderHome();
 }
 $$("[data-back]").forEach(b => b.addEventListener("click", () => showScreen(b.dataset.back)));
 $("#btn-go-saisies").addEventListener("click", () => showScreen("saisies"));
 $("#btn-go-village").addEventListener("click", () => showScreen("village"));
+$("#home-banner").addEventListener("click", () => showScreen("village"));
 
 /* ── Bandeau & accueil ────────────────────────────────────────── */
 function renderBandeau() {
@@ -140,11 +142,10 @@ function arrivalsHTML() {
 }
 function renderArrivals() {
   if (!MJ || !P) return;
-  const html = arrivalsHTML();
-  const home = $("#arrivals-home"), village = $("#arrivals-village");
-  if (home) home.innerHTML = html;
-  if (village) village.innerHTML = html;
-  document.querySelectorAll(".arrivals-panel").forEach(p => p.classList.toggle("has-pending", P.arrivalsPending > 0));
+  // Les jauges « Prochaines arrivées » ne vivent que sur l'accueil
+  // (le joueur les trouvait redondantes dans la vue Village).
+  const home = $("#arrivals-home");
+  if (home) { home.innerHTML = arrivalsHTML(); home.classList.toggle("has-pending", P.arrivalsPending > 0); }
 }
 function renderHome() {
   $("#home-opening-cta").classList.toggle("hidden", P.openingSeen);
@@ -178,6 +179,41 @@ chipSelect("#satiety-row", "satiety", v => selSatiety = v);
 chipSelect("#feeling-row", "feeling", v => selFeeling = v);
 chipSelect("#confidence-row", "confidence", v => selConfidence = v);
 
+/* ── Anti-abus : Boisson, Effort et Japonais = UN pointage par jour ──
+   Le pointage du jour (y compris via « Aucun ») verrouille la carte
+   jusqu'au lendemain : plaque « POINTÉ » + valeur choisie affichée,
+   contrôles désactivés. Réouverture automatique le lendemain, par la
+   date. La carte Repas n'est PAS concernée (plusieurs repas par jour). */
+function axisStamp(axis) {
+  const s = P.stamps && P.stamps[axis];
+  return s && s.date === todayStr() ? s : null;
+}
+function stampAxis(axis, label) { P.stamps[axis] = { date: todayStr(), label }; save(); }
+const SAISIE_LOCKS = [
+  { axis: "eau",    card: "#card-eau",    plaque: "#stamp-plaque-eau" },
+  { axis: "combat", card: "#card-combat", plaque: "#stamp-plaque-combat" },
+  { axis: "psy",    card: "#card-psy",    plaque: "#stamp-plaque-psy" }
+];
+function renderSaisieLocks() {
+  if (!P) return;
+  for (const cfg of SAISIE_LOCKS) {
+    const card = $(cfg.card), plaque = $(cfg.plaque);
+    if (!card || !plaque) continue;
+    const s = axisStamp(cfg.axis);
+    card.classList.toggle("locked", !!s);
+    plaque.classList.toggle("hidden", !s);
+    if (s) plaque.textContent = `POINTÉ — ${s.label} · la carte rouvre demain`;
+    card.querySelectorAll("button").forEach(b => {
+      if (!s && b.id === "btn-effort") { b.disabled = !selEffort; return; }
+      b.disabled = !!s;
+    });
+  }
+  // les boutons « Aucun » gardent la trace visuelle s'ils ont servi au pointage
+  const c = axisStamp("combat"), j = axisStamp("psy");
+  $("#btn-effort-none").classList.toggle("pointed", !!(c && c.label.indexOf("Aucun") === 0));
+  $("#btn-study-none").classList.toggle("pointed", !!(j && j.label.indexOf("Aucun") === 0));
+}
+
 $("#btn-meal-slider").addEventListener("click", () => {
   const cran = +$("#portion-slider").value;
   addGauge("plante", PORTION_PLANTE[cran], `Repas (${PORTIONS[cran].toLowerCase()}${selSatiety ? ", " + selSatiety.toLowerCase() : ""})`);
@@ -195,10 +231,12 @@ $("#meal-photo").addEventListener("change", e => {
   e.target.value = "";
 });
 $$("#drink-grid .drink-btn").forEach(b => b.addEventListener("click", () => {
+  if (axisStamp("eau")) return; // déjà pointé aujourd'hui : carte verrouillée
   const sweet = b.dataset.sweet === "1";
   if (!sweet) addGauge("eau", 1, `Boisson : ${b.dataset.drink}`);
   addPotins(1, null); P.dayLog.push({ date: todayStr(), label: `Boisson : ${b.dataset.drink}`, potins: 1 });
-  save(); renderDayLog();
+  stampAxis("eau", b.dataset.drink);
+  save(); renderDayLog(); renderSaisieLocks();
   toast(sweet ? `🥤 ${b.dataset.drink} — tamponné, sans commentaire. (0 point Eau)` : `${b.dataset.drink} — +1 point Eau. La source te remercie.`);
 }));
 $$("#effort-row .effort-btn").forEach(b => b.addEventListener("click", () => {
@@ -207,26 +245,47 @@ $$("#effort-row .effort-btn").forEach(b => b.addEventListener("click", () => {
   $("#btn-effort").disabled = false;
 }));
 $("#btn-effort").addEventListener("click", () => {
-  if (!selEffort) return;
+  if (!selEffort || axisStamp("combat")) return;
   let pts = selEffort + ((selFeeling === "Dur" || selFeeling === "Épuisant") ? 1 : 0);
+  const label = `Effort ${["", "léger", "moyen", "gros"][selEffort]}${selFeeling ? " (" + selFeeling.toLowerCase() + ")" : ""}`;
   addGauge("combat", pts, `Effort (${["", "léger", "moyen", "gros"][selEffort]}${selFeeling ? ", ressenti " + selFeeling.toLowerCase() : ""})`);
   addPotins(3, null); P.dayLog.push({ date: todayStr(), label: "Pointage d'effort", potins: 3 });
-  save(); renderDayLog();
+  stampAxis("combat", label);
+  save(); renderDayLog(); renderSaisieLocks();
   toast("💪 Effort tamponné. Machoc hoche la tête depuis le dojo.");
 });
+$("#btn-effort-none").addEventListener("click", () => {
+  if (axisStamp("combat")) return; // consomme le pointage du jour, comme les autres
+  stampAxis("combat", "Aucun effort");
+  addPotins(1, null); P.dayLog.push({ date: todayStr(), label: "Effort : aucun aujourd'hui", potins: 1 });
+  save(); renderDayLog(); renderSaisieLocks();
+  toast("🚶 Aucun effort aujourd'hui — pointé par Okuba. Le repos fait partie de l'entraînement.");
+});
 $("#btn-gym").addEventListener("click", () => {
+  if (axisStamp("combat")) return; // l'effort du jour est déjà pointé
   if (P.lastGymDate === todayStr()) { toast("🏋️ Séance déjà tamponnée aujourd'hui. Okuba a rangé le tampon de la salle."); return; }
   P.lastGymDate = todayStr();
   addGauge("combat", 3, "Séance à la salle");
   addPotins(100, null); P.dayLog.push({ date: todayStr(), label: "🏋️ Séance à la salle", potins: 100 });
-  save(); renderDayLog();
+  stampAxis("combat", "Séance à la salle");
+  save(); renderDayLog(); renderSaisieLocks();
   toast("🏋️ +100 Potins ! La plus grosse prime du village. La Boutique à Apartés t'attend…", 5000);
 });
 $("#btn-study").addEventListener("click", () => {
-  addGauge("psy", 2, `Étude JLPT${selConfidence ? " (" + selConfidence.toLowerCase() + ")" : ""}`);
+  if (axisStamp("psy")) return; // déjà pointé aujourd'hui : carte verrouillée
+  const label = `Étude JLPT${selConfidence ? " (" + selConfidence.toLowerCase() + ")" : ""}`;
+  addGauge("psy", 2, label);
   addPotins(2, null); P.dayLog.push({ date: todayStr(), label: "Pointage d'étude", potins: 2 });
-  save(); renderDayLog();
+  stampAxis("psy", label);
+  save(); renderDayLog(); renderSaisieLocks();
   toast("📚 Étude tamponnée. Tarsal a rangé un livre de plus à la bibliothèque.");
+});
+$("#btn-study-none").addEventListener("click", () => {
+  if (axisStamp("psy")) return; // consomme le pointage du jour, comme les autres
+  stampAxis("psy", "Aucun");
+  addPotins(1, null); P.dayLog.push({ date: todayStr(), label: "Japonais : aucun aujourd'hui", potins: 1 });
+  save(); renderDayLog(); renderSaisieLocks();
+  toast("📚 Pas de japonais aujourd'hui — pointé. Tarsal garde la bibliothèque au chaud pour demain.");
 });
 function renderDayLog() {
   const items = P.dayLog.filter(l => l.date === todayStr());
@@ -235,28 +294,44 @@ function renderDayLog() {
     : `<li class="day-log-empty">Aucun pointage pour l'instant aujourd'hui — la pointeuse est patiente.</li>`;
 }
 
-/* ═══════════════ VILLAGE (canvas, lieux cliquables, balades) ═══════════════ */
-// Carte : grille 24×18 tuiles de 30 px (canvas 720×540).
-// Le décor est une illustration pixel art riche (assets/village-bg.png,
-// aucun Pokémon dedans) ; les zones cliquables ci-dessous sont ALIGNÉES
-// sur les bâtiments de l'image (mesurées sur l'illustration finale).
-const TILE = 30, COLS = 24, ROWS = 18;
+/* ═══════════════ VILLAGE (canvas vertical défilant, balades) ═══════════════ */
+// Carte : GRAND RECTANGLE VERTICAL 1:4 — grille 24×96 tuiles de 30 px
+// (canvas 720×2880), découvert en scrollant la vue Village. Les lieux
+// s'étagent le long d'une rue principale nord→sud. Le décor est une
+// illustration pixel art composée en 4 sections raccordées
+// (assets/village-bg-tall.png, aucun Pokémon dedans). Les bâtiments
+// ci-dessous ne servent QU'aux pastilles de nom dessinées sur le
+// décor : ils ne sont pas cliquables (seuls les Pokémon le sont).
+const TILE = 30, COLS = 24, ROWS = 96;
 const BUILDINGS = [
-  { id: "maisonCommune", nom: "Maison Commune", x: 9.7, y: 0.5, w: 6.3, h: 3.4, action: "missions" },
-  { id: "dojo",          nom: "Dojo",           x: 2.2, y: 1.0, w: 2.9, h: 2.9, action: "saisie-combat" },
-  { id: "bibliotheque",  nom: "Bibliothèque",   x: 17.9, y: 1.0, w: 4.8, h: 2.9, action: "saisie-psy" },
-  { id: "moulin",        nom: "Chantier du moulin", x: 2.7, y: 6.7, w: 3.4, h: 3.5, action: "chantier" },
-  { id: "boutique",      nom: "Boutique à Apartés", x: 17.6, y: 7.0, w: 4.1, h: 3.4, action: "boutique" },
-  { id: "jardins",       nom: "Jardins",        x: 1.0, y: 12.2, w: 7.0, h: 4.7, action: "saisie-plante" },
-  { id: "maisonJoueur",  nom: "Maison du joueur (chantier)", x: 9.1, y: 12.7, w: 5.8, h: 4.5, action: "chantier" },
-  { id: "source",        nom: "La Source",      x: 17.1, y: 12.8, w: 5.6, h: 4.0, action: "saisie-eau" }
+  { id: "maisonCommune", nom: "Maison Commune", x: 0.6, y: 0.6, w: 8.6, h: 5.4, action: "missions" },
+  { id: "dojo",          nom: "Dojo",           x: 0.4, y: 13.0, w: 9.0, h: 9.6, action: "saisie-combat" },
+  { id: "bibliotheque",  nom: "Bibliothèque",   x: 15.2, y: 13.4, w: 8.4, h: 7.0, action: "saisie-psy" },
+  { id: "moulin",        nom: "Chantier du moulin", x: 0.2, y: 31.4, w: 8.4, h: 9.2, action: "chantier" },
+  { id: "boutique",      nom: "Boutique à Apartés", x: 16.0, y: 28.6, w: 7.4, h: 6.4, action: "boutique" },
+  { id: "jardins",       nom: "Jardins",        x: 1.2, y: 51.5, w: 8.6, h: 17.5, action: "saisie-plante" },
+  { id: "maisonJoueur",  nom: "Maison du joueur (chantier)", x: 13.2, y: 55.6, w: 9.0, h: 7.6, action: "chantier" },
+  { id: "source",        nom: "La Source",      x: 13.8, y: 76.4, w: 8.6, h: 13.0, action: "saisie-eau" }
 ];
-const POINTEUSE = { x: 10.6, y: 7.2, w: 2.8, h: 2.9 };
-// Points de balade : sur les chemins de terre et la place de l'image.
-const WAYPOINTS = [[12, 5.4], [4.1, 5.4], [20.4, 5.4], [12, 11.1], [4.1, 11.1], [20.4, 11.1], [12, 8.6], [7.5, 5.4], [16.5, 11.1], [12, 5.4]];
-let walkers = [], villageRAF = null, hoverBuilding = null;
+const POINTEUSE = { x: 10.9, y: 32.6, w: 2.2, h: 4.2 };
+// Points de balade : le long de la rue principale et ses abords, du
+// nord (Maison Commune) au sud (la Source).
+const WAYPOINTS = [
+  [12, 8], [5, 14], [19, 14], [12, 20],
+  [12, 31], [6, 38], [18, 38], [12, 44],
+  [12, 56], [5, 63], [19, 63], [12, 69],
+  [12, 80], [6, 87], [18, 87], [12, 92]
+];
+// Taille d'affichage des Pokémon dans la scène : 132 px canvas, soit
+// ~67 px à l'écran sur mobile — on distingue enfin qui est qui.
+const VILLAGE_SPRITE = 132;
+function walkerGeom(w) {
+  const cx = w.x * TILE + TILE / 2, cy = w.y * TILE + TILE / 2; // les « pieds » du Pokémon
+  return { cx, cy, x0: cx - VILLAGE_SPRITE / 2 - 6, x1: cx + VILLAGE_SPRITE / 2 + 6, y0: cy - VILLAGE_SPRITE + 2, y1: cy + 46 };
+}
+let walkers = [], villageRAF = null;
 const villageBg = new Image();
-villageBg.src = "assets/village-bg.png";
+villageBg.src = "assets/village-bg-tall.png";
 
 function initWalkers() {
   walkers = MJ.residents.filter(r => residentStatus(r.id) === "resident").map((r, i) => {
@@ -279,14 +354,14 @@ function roundRectPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 function drawNamePill(ctx, cx, y, text) {
-  ctx.font = "bold 12px 'Segoe UI', sans-serif";
-  const w = ctx.measureText(text).width + 18;
+  ctx.font = "bold 17px 'Segoe UI', sans-serif";
+  const w = ctx.measureText(text).width + 24;
   ctx.fillStyle = "rgba(24,32,52,.82)";
-  roundRectPath(ctx, cx - w / 2, y, w, 19, 9.5); ctx.fill();
-  ctx.strokeStyle = "rgba(233,206,122,.75)"; ctx.lineWidth = 1;
-  roundRectPath(ctx, cx - w / 2, y, w, 19, 9.5); ctx.stroke();
+  roundRectPath(ctx, cx - w / 2, y, w, 26, 13); ctx.fill();
+  ctx.strokeStyle = "rgba(233,206,122,.75)"; ctx.lineWidth = 1.5;
+  roundRectPath(ctx, cx - w / 2, y, w, 26, 13); ctx.stroke();
   ctx.fillStyle = "#FAF5E9"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.fillText(text, cx, y + 10);
+  ctx.fillText(text, cx, y + 13.5);
   ctx.textBaseline = "alphabetic";
 }
 function drawVillage() {
@@ -295,32 +370,30 @@ function drawVillage() {
   // fond : l'illustration pixel art du village (repli : herbe unie)
   if (villageBg.complete && villageBg.naturalWidth) ctx.drawImage(villageBg, 0, 0, COLS * TILE, ROWS * TILE);
   else { ctx.fillStyle = "#79A85B"; ctx.fillRect(0, 0, COLS * TILE, ROWS * TILE); }
-  // surbrillance du lieu survolé + pastilles de nom des lieux
+  // pastilles de nom des lieux : purement décoratives — les bâtiments
+  // de l'image ne sont PAS cliquables ; seuls les Pokémon le sont.
   for (const b of BUILDINGS) {
     const px = b.x * TILE, py = b.y * TILE, pw = b.w * TILE, ph = b.h * TILE;
-    if (hoverBuilding === b.id) {
-      ctx.fillStyle = "rgba(255,244,190,.16)"; roundRectPath(ctx, px - 2, py - 2, pw + 4, ph + 4, 10); ctx.fill();
-      ctx.strokeStyle = "#E9CE7A"; ctx.lineWidth = 3.5; roundRectPath(ctx, px - 2, py - 2, pw + 4, ph + 4, 10); ctx.stroke();
-    }
     drawNamePill(ctx, px + pw / 2, py + ph - 21, b.nom);
   }
   const px = POINTEUSE.x * TILE, py = POINTEUSE.y * TILE;
-  if (hoverBuilding === "pointeuse") {
-    ctx.fillStyle = "rgba(255,244,190,.16)"; roundRectPath(ctx, px - 2, py - 2, POINTEUSE.w * TILE + 4, POINTEUSE.h * TILE + 4, 10); ctx.fill();
-    ctx.strokeStyle = "#E9CE7A"; ctx.lineWidth = 3.5; roundRectPath(ctx, px - 2, py - 2, POINTEUSE.w * TILE + 4, POINTEUSE.h * TILE + 4, 10); ctx.stroke();
-  }
   drawNamePill(ctx, px + POINTEUSE.w * TILE / 2, py + POINTEUSE.h * TILE - 21, "Pointeuse");
-  // habitants en balade (sprites officiels, par-dessus le décor)
+  // habitants en balade (sprites officiels GRAND FORMAT, par-dessus
+  // le décor) + étiquette de nom lisible d'un coup d'œil
   const now = performance.now();
   for (const w of walkers) {
-    const bob = Math.sin(now / 180 + w.x) * 2;
-    if (w.img && w.img.complete && w.img.naturalWidth) ctx.drawImage(w.img, w.x * TILE - 6, w.y * TILE - 14 + bob, 42, 42);
-    ctx.font = "bold 11px 'Segoe UI', sans-serif";
-    const label = w.name, lw = ctx.measureText(label).width + 10;
-    ctx.fillStyle = "rgba(24,32,52,.68)";
-    roundRectPath(ctx, w.x * TILE + 15 - lw / 2, w.y * TILE + 27, lw, 15, 7.5); ctx.fill();
-    ctx.fillStyle = "#FAF5E9"; ctx.textAlign = "center";
-    ctx.fillText(label, w.x * TILE + 15, w.y * TILE + 38);
+    const g = walkerGeom(w);
+    const bob = Math.sin(now / 180 + w.x) * 3;
+    if (w.img && w.img.complete && w.img.naturalWidth) ctx.drawImage(w.img, g.cx - VILLAGE_SPRITE / 2, g.cy - VILLAGE_SPRITE + 12 + bob, VILLAGE_SPRITE, VILLAGE_SPRITE);
+    ctx.font = "bold 21px 'Segoe UI', sans-serif";
+    const label = w.name, lw = ctx.measureText(label).width + 22;
+    ctx.fillStyle = "rgba(24,32,52,.78)";
+    roundRectPath(ctx, g.cx - lw / 2, g.cy + 12, lw, 30, 15); ctx.fill();
+    ctx.strokeStyle = "rgba(233,206,122,.8)"; ctx.lineWidth = 1.5;
+    roundRectPath(ctx, g.cx - lw / 2, g.cy + 12, lw, 30, 15); ctx.stroke();
+    ctx.fillStyle = "#FAF5E9"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(label, g.cx, g.cy + 27);
+    ctx.textBaseline = "alphabetic";
   }
 }
 function stepWalkers() {
@@ -328,7 +401,7 @@ function stepWalkers() {
     if (w.wait > 0) { w.wait--; continue; }
     const dx = w.tx - w.x, dy = w.ty - w.y, d = Math.hypot(dx, dy);
     if (d < .08) { const wp = WAYPOINTS[Math.floor(Math.random() * WAYPOINTS.length)]; w.tx = wp[0]; w.ty = wp[1]; w.wait = 120 + Math.random() * 300; }
-    else { w.x += dx / d * .022; w.y += dy / d * .022; }
+    else { w.x += dx / d * .032; w.y += dy / d * .032; }
   }
 }
 function startVillageAnim() {
@@ -337,12 +410,48 @@ function startVillageAnim() {
   if (!villageRAF) loop();
 }
 function stopVillageAnim() { if (villageRAF) cancelAnimationFrame(villageRAF); villageRAF = null; }
-function buildingAt(cx, cy) {
+/* Hit-test des Pokémon en balade : seuls les Pokémon sont cliquables
+   dans la scène (les bâtiments sont un décor). La zone couvre le sprite
+   (grand format) et son étiquette de nom ; en cas de chevauchement,
+   le Pokémon le plus proche du point touché gagne. */
+function walkerAt(cx, cy) {
   const cv = $("#village-canvas"), r = cv.getBoundingClientRect();
-  const x = (cx - r.left) / r.width * COLS, y = (cy - r.top) / r.height * ROWS;
-  if (x >= POINTEUSE.x && x <= POINTEUSE.x + POINTEUSE.w && y >= POINTEUSE.y && y <= POINTEUSE.y + POINTEUSE.h) return { id: "pointeuse", nom: "La Pointeuse", action: "saisies" };
-  return BUILDINGS.find(b => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) || null;
+  const px = (cx - r.left) / r.width * COLS * TILE, py = (cy - r.top) / r.height * ROWS * TILE;
+  let best = null, bestD = Infinity;
+  for (const w of walkers) {
+    const g = walkerGeom(w);
+    if (px >= g.x0 && px <= g.x1 && py >= g.y0 && py <= g.y1) {
+      const d = Math.hypot(px - g.cx, py - (g.cy - VILLAGE_SPRITE / 2));
+      if (d < bestD) { bestD = d; best = w; }
+    }
+  }
+  return best;
 }
+/* ── Fiche d'habitant (modale, même contenu que la fiche du Registre) ── */
+function openFiche(id) {
+  const r = residentById(id);
+  if (!r) return;
+  const st = residentStatus(r.id);
+  $("#fiche-content").innerHTML = `
+    <div class="fiche-modal">
+      <div class="fiche-modal-top">
+        <img class="fiche-sprite" src="${villageSprite(r.dex)}" alt="${r.name}">
+        <div>
+          <h4>${r.name}</h4>
+          <span class="status-pill ${st === "mission" ? "mission" : ""}">${st === "mission" ? "En mission" : "Au village"}</span>
+          <p class="res-note">${r.arrivedNote}</p>
+        </div>
+      </div>
+      <p class="fiche-row"><span class="fiche-label">N°</span><span>${String(r.dex).padStart(3, "0")}</span></p>
+      <p class="fiche-row"><span class="fiche-label">Espèce</span><span>${r.species}</span></p>
+      <p class="fiche-row"><span class="fiche-label">Type</span><span>${axisIcon(r.axis, "ti-sm")} ${MJ.gauges[r.axis].label} · ${MJ.gauges[r.axis].lieu}</span></p>
+      <p class="fiche-row"><span class="fiche-label">Compétence</span><span><strong>${r.skill}</strong> <span class="skill-dots">${"●".repeat(r.skillLevel)}${"○".repeat(3 - r.skillLevel)}</span> niv. ${r.skillLevel}/3</span></p>
+    </div>`;
+  $("#fiche-overlay").classList.remove("hidden");
+}
+function closeFiche() { $("#fiche-overlay").classList.add("hidden"); }
+$("#btn-close-fiche").addEventListener("click", closeFiche);
+$("#fiche-overlay").addEventListener("click", e => { if (e.target.id === "fiche-overlay") closeFiche(); });
 function lieuAction(b) {
   if (!b) return;
   switch (b.action) {
@@ -358,8 +467,8 @@ function lieuAction(b) {
 }
 document.addEventListener("DOMContentLoaded", () => {
   const cv = $("#village-canvas");
-  cv.addEventListener("click", e => lieuAction(buildingAt(e.clientX, e.clientY)));
-  cv.addEventListener("mousemove", e => { const b = buildingAt(e.clientX, e.clientY); hoverBuilding = b ? b.id : null; cv.style.cursor = b ? "pointer" : "default"; });
+  cv.addEventListener("click", e => { const w = walkerAt(e.clientX, e.clientY); if (w) openFiche(w.id); });
+  cv.addEventListener("mousemove", e => { cv.style.cursor = walkerAt(e.clientX, e.clientY) ? "pointer" : "default"; });
   $$("#lieux-chips .lieu-chip").forEach(ch => ch.addEventListener("click", () => {
     const b = ch.dataset.lieu === "pointeuse" ? { action: "saisies" } : BUILDINGS.find(x => x.id === ch.dataset.lieu);
     lieuAction(b);
@@ -401,7 +510,25 @@ function renderAbsents() {
 }
 
 /* ═══════════════ MISSIONS (3 catégories) ═══════════════ */
-const MISSION_TEST_SECONDS = 90; // V1 locale : durée d'essai compressée (voir INFRA.md)
+/* Durées RÉELLES et horodatées : la durée annoncée (durationMinutes
+   de state.json) est la durée vraie — une mission de 3 h dure 3 vraies
+   heures. Début et fin sont stockés en horodatages dans l'état local :
+   fermer/rouvrir l'appli conserve le temps restant exact, et la
+   mission ne se termine ni avant ni après son heure de fin. */
+const missionDurationMs = m => (m.durationMinutes || 180) * 60000;
+function fmtDurationExact(min) {
+  if (min >= 1440) { const j = Math.round(min / 1440); return j + (j > 1 ? " jours" : " jour"); }
+  if (min >= 60) { const h = Math.floor(min / 60), r = min % 60; return r ? `${h} h ${String(r).padStart(2, "0")}` : `${h} h`; }
+  return `${min} min`;
+}
+function fmtRemaining(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
+  if (d > 0) return `${d} j ${h} h ${String(m).padStart(2, "0")} min restantes`;
+  if (h > 0) return `${h} h ${String(m).padStart(2, "0")} min restantes`;
+  if (m > 0) return `${m} min ${String(sec).padStart(2, "0")} s restantes`;
+  return `${sec} s restantes`;
+}
 function openMissions() { renderMissions(); $("#missions-overlay").classList.remove("hidden"); }
 $("#btn-missions").addEventListener("click", openMissions);
 $("#btn-close-missions").addEventListener("click", () => $("#missions-overlay").classList.add("hidden"));
@@ -425,13 +552,12 @@ function renderMissions() {
       <p class="mission-status">Le MJ ouvrira ce chantier le moment venu.</p></div></div>`;
     if (st.status === "encours") {
       const a = residentById(st.assignee);
-      const reste = Math.max(0, Math.ceil((st.endsAt - Date.now()) / 1000));
       return `<div class="mission-card">
       <div class="mission-vignette">${m.emoji}</div>
       <div class="mission-body"><h4>${m.title}</h4>
       <p class="mission-obj">${m.desc}</p>
-      <p class="mission-meta"><span>📍 ${m.lieu}</span><span>⏱️ ${m.durationLabel}</span><span class="reward">+${m.rewardPotins} 🪙</span></p>
-      <p class="mission-status">🔨 En cours : ${a ? a.name : ""} est sur le coup (retour dans ~${reste} s en mode essai V1).</p></div></div>`;
+      <p class="mission-meta"><span>📍 ${m.lieu}</span><span>⏱️ ${m.durationLabel} (${fmtDurationExact(m.durationMinutes || 180)})</span><span class="reward">+${m.rewardPotins} 🪙</span></p>
+      <p class="mission-status">🔨 En cours : ${a ? a.name : ""} est sur le coup. <span class="mission-countdown" data-ends-at="${st.endsAt}">⏳ ${fmtRemaining(st.endsAt - Date.now())}</span></p></div></div>`;
     }
     if (st.status === "terminee") return `<div class="mission-card">
       <div class="mission-vignette">${m.emoji}</div>
@@ -442,7 +568,7 @@ function renderMissions() {
       <div class="mission-vignette">${m.emoji}</div>
       <div class="mission-body"><h4>${m.title}</h4>
       <p class="mission-obj"><strong>Objectif :</strong> ${m.desc}</p>
-      <p class="mission-meta"><span>📍 ${m.lieu}</span><span>⏱️ Durée estimée : ${m.durationLabel}</span><span class="reward">Récompense : +${m.rewardPotins} 🪙</span></p>
+      <p class="mission-meta"><span>📍 ${m.lieu}</span><span>⏱️ Durée estimée : ${m.durationLabel} (${fmtDurationExact(m.durationMinutes || 180)})</span><span class="reward">Récompense : +${m.rewardPotins} 🪙</span></p>
       ${reco.length ? `<div class="reco-row">Recommandé : ${reco.map(r => `<img src="${villageSprite(r.dex)}" alt="${r.name}">${r.name}`).join("")} <span class="reco-tag">${m.suggestedSkill}</span></div>` : ""}
       <div class="assign-row" data-assign-for="${m.id}">
         ${libres.map(r => `<button class="assign-chip" data-mission="${m.id}" data-resident="${r.id}"><img src="${villageSprite(r.dex)}" alt="">${r.name}</button>`).join("") || `<span class="empty-note">Aucun habitant disponible.</span>`}
@@ -468,11 +594,21 @@ function renderMissions() {
   $$("#missions-list .assign-btn").forEach(b => b.addEventListener("click", () => {
     const mid = b.dataset.assignBtn, rid = b.dataset.resident;
     if (!rid) return;
-    P.missions[mid] = { status: "encours", assignee: rid, endsAt: Date.now() + MISSION_TEST_SECONDS * 1000 };
+    const m = MJ.missions.find(x => x.id === mid);
+    const now = Date.now(); // un seul « maintenant » : fin − début = durée annoncée, à la ms près
+    P.missions[mid] = { status: "encours", assignee: rid, startedAt: now, endsAt: now + missionDurationMs(m) };
     save(); renderMissions(); renderVillagePanels(); initWalkers();
-    toast(`🔨 ${residentById(rid).name} part en mission. Jamais d'échec à Bourg Pointage : seule la durée varie.`);
+    toast(`🔨 ${residentById(rid).name} part en mission pour ${fmtDurationExact(m.durationMinutes || 180)}. Jamais d'échec à Bourg Pointage : seule la durée varie.`);
   }));
 }
+/* Compte à rebours exact des missions en cours, rafraîchi chaque
+   seconde sans re-render complet (aucune sélection n'est perdue). */
+setInterval(() => {
+  $$(".mission-countdown").forEach(el => {
+    const left = +el.dataset.endsAt - Date.now();
+    el.textContent = left > 0 ? `⏳ ${fmtRemaining(left)}` : "⏳ retour imminent…";
+  });
+}, 1000);
 setInterval(() => {
   let changed = false;
   for (const [mid, st] of Object.entries(P.missions)) {
