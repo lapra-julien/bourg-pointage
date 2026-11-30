@@ -14,6 +14,58 @@
 </head>
 <body>
 
+<!-- ══════════ SPRITE : ICÔNES DE TYPES OFFICIELLES (pastille ronde + pictogramme blanc, d'après la planche des jeux Pokémon) ══════════ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="type-normal" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="48" fill="#919AA2"/>
+      <circle cx="50" cy="50" r="16" fill="none" stroke="#fff" stroke-width="12"/>
+    </symbol>
+    <symbol id="type-combat" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="48" fill="#DD3A5F"/>
+      <path fill="#fff" d="M36 60c-6 0-10-4-10-10 0-5 4-9 10-9v19z"/>
+      <path fill="#fff" d="M36 75V45a6 6 0 0 1 6-6v-4a5.5 5.5 0 0 1 11 0v-2a5.5 5.5 0 0 1 11 0v2a5.5 5.5 0 0 1 11 0v13a6 6 0 0 1 4 6v8a13 13 0 0 1-13 13H45a9 9 0 0 1-9-9z"/>
+      <path d="M47.5 37v6M58.5 35v6" stroke="#DD3A5F" stroke-width="3" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="type-plante" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="48" fill="#4CAE50"/>
+      <path fill="#fff" d="M29 71C29 42 45 27 73 27 73 55 59 73 31 73c-1 0-2-1-2-2z"/>
+      <path d="M35 67C45 55 57 43 67 33" stroke="#4CAE50" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+      <path d="M45 57l-2-9M54 48l-1-9M61 41l3-8" stroke="#4CAE50" stroke-width="3" fill="none" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="type-eau" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="48" fill="#3585E0"/>
+      <path fill="#fff" d="M50 22c0 0-19 23-19 37a19 19 0 0 0 38 0C69 45 50 22 50 22z"/>
+      <circle cx="42" cy="64" r="6.5" fill="#3585E0"/>
+      <circle cx="45.5" cy="60.5" r="5.5" fill="#fff"/>
+    </symbol>
+    <symbol id="type-electrik" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="48" fill="#F2C230"/>
+      <path fill="#fff" d="M58 18 28 54h17l-7 28 36-42H56z"/>
+    </symbol>
+    <symbol id="type-spectre" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="48" fill="#3F51A0"/>
+      <path fill="#fff" d="M29 68V46a21 21 0 0 1 42 0v22l-7-6-7 6-7-6-7 6-7-6z"/>
+      <ellipse cx="42" cy="47" rx="3.2" ry="4.6" fill="#3F51A0"/>
+      <ellipse cx="58" cy="47" rx="3.2" ry="4.6" fill="#3F51A0"/>
+    </symbol>
+    <symbol id="type-psy" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="48" fill="#F0567A"/>
+      <path d="M50 50a4.5 4.5 0 0 1 9 0 9 9 0 0 1-18 0 13.5 13.5 0 0 1 27 0 18 18 0 0 1-33 9" stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="type-sol" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="48" fill="#DC7F36"/>
+      <path fill="#fff" d="M26 68 41 35h13L39 68z"/>
+      <path fill="#fff" d="M46 68 56 45h21L68 68z"/>
+    </symbol>
+    <symbol id="type-feu" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="48" fill="#F6871F"/>
+      <path fill="#fff" d="M50 19c5 11 15 18 15 31a15 15 0 0 1-30 0c0-9 6-15 9-22 1 5 3 8 6 10-2-7-2-13 0-19z"/>
+      <circle cx="50" cy="57" r="5.5" fill="#F6871F"/>
+    </symbol>
+  </defs>
+</svg>
+
 <!-- ══════════ BANDEAU ÉTAT (toujours visible) ══════════ -->
 <header id="bandeau">
   <div class="bandeau-left">
@@ -67,7 +119,7 @@
 
     <!-- PLANTE : curseur portions + photo -->
     <div class="card saisie-card" id="card-plante">
-      <h3>🍽️ Repas <span class="axe-tag plante">Plante</span></h3>
+      <h3>🍽️ Repas <span class="axe-tag plante"><svg class="type-icon" aria-hidden="true"><use href="#type-plante"/></svg>Plante</span></h3>
       <label class="slider-label">Taille du repas : <strong id="portion-name">Repas normal</strong></label>
       <input type="range" id="portion-slider" min="1" max="5" step="1" value="3" aria-label="Curseur portions, de frugal à festin">
       <div class="slider-scale"><span>Frugal</span><span>Léger</span><span>Normal</span><span>Copieux</span><span>Festin</span></div>
@@ -87,9 +139,9 @@
 
     <!-- EAU : boutons boissons -->
     <div class="card saisie-card" id="card-eau">
-      <h3>🥤 Boisson <span class="axe-tag eau">Eau</span></h3>
+      <h3>🥤 Boisson <span class="axe-tag eau"><svg class="type-icon" aria-hidden="true"><use href="#type-eau"/></svg>Eau</span></h3>
       <div class="drink-grid" id="drink-grid">
-        <button class="drink-btn" data-drink="Eau" data-sweet="0">💧 Eau</button>
+        <button class="drink-btn" data-drink="Eau" data-sweet="0"><svg class="type-icon" aria-hidden="true"><use href="#type-eau"/></svg> Eau</button>
         <button class="drink-btn" data-drink="Thé non sucré" data-sweet="0">🍵 Thé non sucré</button>
         <button class="drink-btn" data-drink="Café non sucré" data-sweet="0">☕ Café non sucré</button>
         <button class="drink-btn" data-drink="Soda zéro" data-sweet="0">🥤 Soda zéro</button>
@@ -101,7 +153,7 @@
 
     <!-- COMBAT : échelle d'effort + ressenti + salle -->
     <div class="card saisie-card" id="card-combat">
-      <h3>💪 Effort <span class="axe-tag combat">Combat</span></h3>
+      <h3>💪 Effort <span class="axe-tag combat"><svg class="type-icon" aria-hidden="true"><use href="#type-combat"/></svg>Combat</span></h3>
       <div class="btn-row effort-row" id="effort-row">
         <button class="effort-btn" data-effort="1">Léger</button>
         <button class="effort-btn" data-effort="2">Moyen</button>
@@ -121,7 +173,7 @@
 
     <!-- PSY : j'ai étudié + confiance -->
     <div class="card saisie-card" id="card-psy">
-      <h3>📚 Japonais <span class="axe-tag psy">Psy · JLPT</span></h3>
+      <h3>📚 Japonais <span class="axe-tag psy"><svg class="type-icon" aria-hidden="true"><use href="#type-psy"/></svg>Psy · JLPT</span></h3>
       <button class="action-btn study" id="btn-study">📖 J'ai étudié</button>
       <div class="chip-row" id="confidence-row">
         <span class="chip-row-label">C'était :</span>
@@ -153,10 +205,10 @@
       <button class="lieu-chip" data-lieu="pointeuse">🕰️ Pointeuse · Saisies</button>
       <button class="lieu-chip" data-lieu="maisonCommune">🏠 Maison Commune · Missions</button>
       <button class="lieu-chip" data-lieu="boutique">🎭 Boutique · Apartés</button>
-      <button class="lieu-chip" data-lieu="dojo">🥋 Dojo</button>
-      <button class="lieu-chip" data-lieu="jardins">🌱 Jardins</button>
-      <button class="lieu-chip" data-lieu="source">💧 Source</button>
-      <button class="lieu-chip" data-lieu="bibliotheque">📚 Bibliothèque</button>
+      <button class="lieu-chip" data-lieu="dojo"><svg class="type-icon ti-chip" aria-hidden="true"><use href="#type-combat"/></svg> Dojo</button>
+      <button class="lieu-chip" data-lieu="jardins"><svg class="type-icon ti-chip" aria-hidden="true"><use href="#type-plante"/></svg> Jardins</button>
+      <button class="lieu-chip" data-lieu="source"><svg class="type-icon ti-chip" aria-hidden="true"><use href="#type-eau"/></svg> Source</button>
+      <button class="lieu-chip" data-lieu="bibliotheque"><svg class="type-icon ti-chip" aria-hidden="true"><use href="#type-psy"/></svg> Bibliothèque</button>
     </div>
 
     <div class="village-tabs" role="tablist">

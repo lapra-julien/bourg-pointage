@@ -265,13 +265,16 @@ img{image-rendering:auto}
   border:2px solid rgba(32,36,46,.55);border-radius:16px;padding:11px 12px;margin-bottom:9px;
   box-shadow:inset 0 0 0 2px rgba(255,255,255,.85), inset 0 -6px 0 rgba(32,36,46,.05);
 }
-.arr-icon{
-  flex:none;width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;
-  font-size:1.35rem;border:2.5px solid rgba(32,36,46,.5);
-  box-shadow:inset 0 2px 0 rgba(255,255,255,.65), inset 0 -3px 0 rgba(0,0,0,.10), 0 2px 5px rgba(30,42,68,.15);
-}
-.arr-combat .arr-icon{background:#F6D9C8}.arr-plante .arr-icon{background:#DCEBD2}
-.arr-eau .arr-icon{background:#D3E9F2}.arr-psy .arr-icon{background:#E7DEF6}
+.arr-icon{flex:none;width:46px;height:46px;display:flex;align-items:center;justify-content:center}
+.arr-icon .type-icon{width:46px;height:46px;filter:drop-shadow(0 2px 3px rgba(30,42,68,.35))}
+/* ── Icônes de types officielles (sprite SVG) ─────────────────── */
+.type-icon{width:1.3em;height:1.3em;display:inline-block;vertical-align:-.32em;flex:none}
+.type-icon.ti-sm{width:17px;height:17px;vertical-align:-3px}
+.type-icon.ti-mini{width:13px;height:13px}
+.type-icon.ti-chip{width:16px;height:16px;vertical-align:-3px}
+.mg-name{display:inline-flex;align-items:center;gap:4px}
+.axe-tag{display:inline-flex;align-items:center;gap:5px}
+.axe-tag .type-icon{width:14px;height:14px;vertical-align:0}
 .arr-body{flex:1;min-width:0}
 .arr-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .arr-top strong{font-family:var(--font-titre);color:var(--nuit);font-size:1.02rem}

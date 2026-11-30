@@ -97,7 +97,7 @@ function renderBandeau() {
   $("#bandeau-potins").textContent = `🪙 ${P.potins} Potins`;
   $("#bandeau-gauges").innerHTML = AXES.map(a => {
     const g = MJ.gauges[a], v = P.gauges[a];
-    return `<div class="mini-gauge mg-${a}"><span class="mg-label"><span>${g.label}</span><span>${v}/${g.seuil}</span></span><span class="mg-bar"><span class="mg-fill" style="width:${Math.min(100, v / g.seuil * 100)}%"></span></span></div>`;
+    return `<div class="mini-gauge mg-${a}"><span class="mg-label"><span class="mg-name">${axisIcon(a, "ti-mini")}${g.label}</span><span>${v}/${g.seuil}</span></span><span class="mg-bar"><span class="mg-fill" style="width:${Math.min(100, v / g.seuil * 100)}%"></span></span></div>`;
   }).join("");
   renderArrivals();
 }
@@ -106,7 +106,9 @@ function renderBandeau() {
    Chaque jauge d'axe remplit vers l'arrivée d'un nouveau Pokémon.
    À mi-jauge, une silhouette se dessine au bord du village (arrivée
    annoncée) ; jauge pleine = arrivée en attente d'annonce par le MJ. */
-const AXIS_ICONS = { combat: "🥊", plante: "🌿", eau: "💧", psy: "🔮" };
+/* Icônes de types officielles : sprite SVG défini dans index.html
+   (pastille ronde colorée + pictogramme blanc, comme la planche des jeux). */
+const axisIcon = (a, cls = "") => `<svg class="type-icon ${cls}" aria-hidden="true"><use href="#type-${a}"/></svg>`;
 const AXIS_REAL = {
   combat: "ton sport et tes protéines",
   plante: "tes repas équilibrés",
@@ -120,7 +122,7 @@ function arrivalsHTML() {
     const pct = Math.min(100, Math.round(v / g.seuil * 100));
     const mi = pct >= 50;
     return `<div class="arr-row arr-${a}">
-      <div class="arr-icon">${AXIS_ICONS[a]}</div>
+      <div class="arr-icon">${axisIcon(a)}</div>
       <div class="arr-body">
         <div class="arr-top"><strong>${g.label}</strong><span class="arr-seuil" title="${v} points sur ${g.seuil}"><span class="pokeball sm" aria-hidden="true"></span>${v}/${g.seuil}</span></div>
         <div class="arr-bar-wrap"><span class="exp-tag">EXP</span><div class="arr-bar"><div class="arr-fill" style="width:${pct}%"></div>${mi ? `<div class="arr-silhouette" title="Une silhouette au bord du village">?</div>` : ""}</div></div>
@@ -197,7 +199,7 @@ $$("#drink-grid .drink-btn").forEach(b => b.addEventListener("click", () => {
   if (!sweet) addGauge("eau", 1, `Boisson : ${b.dataset.drink}`);
   addPotins(1, null); P.dayLog.push({ date: todayStr(), label: `Boisson : ${b.dataset.drink}`, potins: 1 });
   save(); renderDayLog();
-  toast(sweet ? `🥤 ${b.dataset.drink} — tamponné, sans commentaire. (0 point Eau)` : `💧 ${b.dataset.drink} — +1 point Eau. La source te remercie.`);
+  toast(sweet ? `🥤 ${b.dataset.drink} — tamponné, sans commentaire. (0 point Eau)` : `${b.dataset.drink} — +1 point Eau. La source te remercie.`);
 }));
 $$("#effort-row .effort-btn").forEach(b => b.addEventListener("click", () => {
   $$("#effort-row .effort-btn").forEach(x => x.classList.remove("selected"));
@@ -385,7 +387,7 @@ function renderRegistre() {
           <h4>${r.name} <span class="status-pill ${st === "mission" ? "mission" : ""}">${st === "mission" ? "En mission" : "Au village"}</span></h4>
           <p class="fiche-row"><span class="fiche-label">N°</span><span>${String(r.dex).padStart(3, "0")}</span></p>
           <p class="fiche-row"><span class="fiche-label">Espèce</span><span>${r.species}</span></p>
-          <p class="fiche-row"><span class="fiche-label">Type</span><span>${MJ.gauges[r.axis].label} · ${MJ.gauges[r.axis].lieu}</span></p>
+          <p class="fiche-row"><span class="fiche-label">Type</span><span>${axisIcon(r.axis, "ti-sm")} ${MJ.gauges[r.axis].label} · ${MJ.gauges[r.axis].lieu}</span></p>
           <p class="fiche-row"><span class="fiche-label">Compétence</span><span><strong>${r.skill}</strong> <span class="skill-dots">${"●".repeat(r.skillLevel)}${"○".repeat(3 - r.skillLevel)}</span> niv. ${r.skillLevel}/3</span></p>
           <p class="res-note">${r.arrivedNote}</p>
         </div></div>`;
