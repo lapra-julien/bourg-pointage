@@ -534,6 +534,13 @@ img{image-rendering:auto}
 }
 .assign-btn:active{transform:translateY(2px);box-shadow:var(--ds-btn-presse)}
 .assign-btn:disabled{opacity:.45}
+.team-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:7px 0 9px;font-size:.8rem}
+.team-count{font-weight:800;color:var(--nuit)}
+.req-skill{padding:2px 9px;border-radius:999px;border:2px solid var(--ink);font-weight:700;background:var(--creme)}
+.req-skill.ok{background:#e2f0da;color:var(--sauge-fonce)}
+.req-skill.miss{background:#fbe9e9;color:#a03434}
+.team-block{font-weight:700;color:var(--terre-fonce)}
+.assign-chip.chip-off{opacity:.38}
 .mission-status{font-size:.85rem;font-weight:700;color:var(--terre-fonce);margin-top:6px}
 .mission-done-note{font-size:.85rem;color:var(--sauge-fonce);font-weight:700;margin-top:6px}
 .empty-note{color:var(--texte-doux);font-size:.9rem;padding:6px 0 2px}

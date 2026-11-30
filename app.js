@@ -43,9 +43,10 @@ function defaultPlayer() {
     gauges: { combat: 0, plante: 0, eau: 0, psy: 0 },
     arrivalsPending: 0,
     mjRevision: 0,         // révision des corrections MJ adoptées depuis la base (voir syncPlayerFromMJ)
+    _fresh: true,          // état créé par défaut, jamais synchronisé : il adopte l'état de la base dès qu'il existe (voir syncPlayerFromMJ)
     openingSeen: false,
     dayLog: [],            // {date, label, potins}
-    missions: {},          // id -> {status:'encours'|'terminee', assignee, endsAt, doneAt}
+    missions: {},          // id -> {status:'encours'|'terminee', team:[ids] (ancien format : assignee seul), startedAt, endsAt, doneAt}
     shopOffset: 0,
     watched: [],           // {scriptId, title, date}
     pendingApartes: [],    // demandes d'aparté en attente du MJ : {id, offerId, firstId, secondId, tier, title, requestedAt}
@@ -61,7 +62,16 @@ function loadPlayer() {
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
-const todayStr = () => new Date().toISOString().slice(0, 10);
+/* Frontière de journée de jeu : 04:00 JST (règle du joueur, 2026-12-01).
+   La « date de jeu » d'un instant = la date civile de Tokyo MOINS
+   4 heures : le 1er déc. à 01:30 JST appartient encore à la journée
+   du 30 nov. ; à 04:30, à celle du 1er déc. Tokyo vaut UTC+9, donc la
+   date de jeu se lit en décalant l'horloge UTC de +5 h (+9 − 4).
+   TOUS les raisonnements en jours passent par todayStr() : verrous
+   quotidiens des pointages (stamps), dayLog (entrées et affichages
+   « aujourd'hui »), tampon de salle (lastGymDate). Les durées de
+   missions, elles, restent en temps réel (horodatages absolus). */
+const todayStr = () => new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
 
 /* ── Supabase : boucle MJ bidirectionnelle ────────────────────────
    Lecture MJ : loadMJState() (plus bas, au démarrage) lit la base
@@ -72,6 +82,15 @@ const todayStr = () => new Date().toISOString().slice(0, 10);
    Corrections MJ : syncPlayerFromMJ() adopte au démarrage l'état de
    player_state si son `mjRevision` dépasse la révision locale (le MJ
    incrémente pour appliquer un jugement par procuration).
+   DURCISSEMENT (incident du 2026-12-01) : un client « frais »
+   (localStorage vide — onglet navigateur au lieu de l'appli
+   installée) a écrasé l'état réel en base avec son état par défaut,
+   poussé avant que l'adoption n'arrive. Désormais : (1) aucune
+   pousse player_state tant que la récupération initiale n'est pas
+   terminée (sbBootSyncDone) ; (2) un état local _fresh adopte l'état
+   de la base dès qu'il existe (mjRevision >=) ; (3) jamais de pousse
+   sous la plus haute révision lue en base pendant la session
+   (sbSessionRev).
    Tout échec réseau est silencieux :
    l'état local fait foi, les saisies en attente vivent dans une file
    (localStorage) retentée à chaque save() et à chaque ouverture. */
@@ -81,6 +100,8 @@ const SBQ_KEY = "bourgPointage.sbQueue.v1";
 let sbQueue = [];
 try { sbQueue = JSON.parse(localStorage.getItem(SBQ_KEY) || "[]"); if (!Array.isArray(sbQueue)) sbQueue = []; } catch (e) { sbQueue = []; }
 let sbSyncTimer = null;
+let sbBootSyncDone = false; // récupération initiale de l'état en base terminée (avant : aucune pousse player_state)
+let sbSessionRev = -1;      // plus haute mjRevision lue en base pendant la session (plancher de pousse)
 
 function sbHeaders(extra) {
   return Object.assign({
@@ -119,10 +140,15 @@ async function flushSbQueue() {
 }
 async function pushPlayerState() {
   if (!SB_ON || !P) return;
+  if (!sbBootSyncDone) return; // règle 1 : la récupération initiale prime — sinon un client frais écrase la base avec son état par défaut
+  const rev = typeof P.mjRevision === "number" ? P.mjRevision : 0;
+  if (rev < sbSessionRev) return; // règle 3 : jamais de pousse sous la révision connue de la base
   try {
     await sbFetch("player_state", { method: "POST",
       headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
       body: JSON.stringify({ id: "joueur", data: P, updated_at: new Date().toISOString() }) });
+    if (rev > sbSessionRev) sbSessionRev = rev;
+    if (P._fresh) { delete P._fresh; try { localStorage.setItem(LS_KEY, JSON.stringify(P)); } catch (e) {} }
   } catch (e) { /* l'état local fait foi */ }
 }
 function scheduleSbSync() {
@@ -139,9 +165,14 @@ function scheduleSbSync() {
    est STRICTEMENT supérieure à la révision locale, l'état de la base
    est adopté tel quel (et persisté en local) ; dans tous les autres
    cas — base injoignable, pas de ligne, révision égale ou inférieure —
-   l'état local fait foi, exactement comme avant. */
+   l'état local fait foi, exactement comme avant.
+   EXCEPTION (durcissement, incident du 2026-12-01) : un état local
+   « frais » (_fresh : créé par défaut dans un contexte sans
+   localStorage, jamais synchronisé) adopte l'état de la base dès
+   qu'il existe (révision >=) — et aucune pousse n'a lieu avant la
+   fin de cette récupération (voir pushPlayerState). */
 async function syncPlayerFromMJ() {
-  if (!SB_ON || !P) return;
+  if (!SB_ON || !P) { sbBootSyncDone = true; return; }
   try {
     const res = await sbFetch("player_state?id=eq.joueur&select=data");
     const rows = await res.json();
@@ -149,7 +180,12 @@ async function syncPlayerFromMJ() {
     const remote = rows[0].data;
     const remoteRev = typeof remote.mjRevision === "number" ? remote.mjRevision : 0;
     const localRev = typeof P.mjRevision === "number" ? P.mjRevision : 0;
-    if (remoteRev <= localRev) return;
+    if (remoteRev > sbSessionRev) sbSessionRev = remoteRev;
+    /* Adoption : révision distante strictement supérieure — OU état
+       local « frais » (créé par défaut, jamais synchronisé) avec une
+       révision distante au moins égale : un client neuf ne doit
+       jamais imposer son état vierge à la base (incident 2026-12-01). */
+    if (!(remoteRev > localRev || (P._fresh && remoteRev >= localRev))) return;
     const prevPending = Array.isArray(P.pendingApartes) ? P.pendingApartes : [];
     const prevReady = Array.isArray(P.readyApartes) ? P.readyApartes : [];
     P = remote;
@@ -173,8 +209,10 @@ async function syncPlayerFromMJ() {
     for (const lr of prevReady) {
       if (!P.readyApartes.some(r => r.id === lr.id)) P.readyApartes.push(lr);
     }
+    delete P._fresh; // l'état adopté devient l'état de référence, synchronisé
     save(); // persiste l'adoption en local ; la pousse débouncée repart avec la nouvelle révision
   } catch (e) { /* base injoignable : l'état local fait foi */ }
+  finally { sbBootSyncDone = true; } // à partir d'ici seulement, les pousses player_state sont autorisées
 }
 /* Lit l'état MJ depuis Supabase et le réassemble dans la forme exacte
    de state.json (les champs `_ord` du seed sont retirés au passage). */
@@ -535,8 +573,18 @@ function initWalkers() {
   walkers.forEach(w => { const im = new Image(); im.crossOrigin = "anonymous"; im.src = villageSprite(w.dex); w.img = im; });
 }
 function residentStatus(id) {
-  const m = Object.entries(P.missions).find(([, v]) => v.assignee === id && v.status === "encours");
+  const m = Object.entries(P.missions).find(([, v]) => v.status === "encours" && missionTeam(v).includes(id));
   return m ? "mission" : "resident";
+}
+/* Équipe d'une mission, quel que soit le format d'état : nouveau
+   format `team: [ids]` ; ancien format `assignee: id` (missions
+   lancées avant les missions d'équipe) lu comme une équipe d'un seul
+   Pokémon. Le nouveau format écrit AUSSI `assignee` (= premier membre)
+   pour les lecteurs restés sur l'ancien schéma. */
+function missionTeam(st) {
+  if (!st) return [];
+  if (Array.isArray(st.team) && st.team.length) return st.team;
+  return st.assignee ? [st.assignee] : [];
 }
 function roundRectPath(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -709,7 +757,53 @@ function renderAbsents() {
    heures. Début et fin sont stockés en horodatages dans l'état local :
    fermer/rouvrir l'appli conserve le temps restant exact, et la
    mission ne se termine ni avant ni après son heure de fin. */
+/* MISSIONS D'ÉQUIPE (demande du joueur, 2026-12-01 ; Bible §11bis) :
+   chaque mission annonce une taille d'équipe requise (`teamSize`,
+   défaut 1) et parfois une COMBINAISON de compétences à couvrir
+   (`requiredSkills` : objet { compétence: nombre }, ex.
+   { "Bâtisseur": 2, "Médiateur": 1 } — la forme liste ["Bâtisseur"]
+   reste lue comme 1 de chaque). La somme des comptes ne dépasse
+   jamais teamSize ; les places restantes sont libres. Le lancement
+   est impossible tant que l'équipe est incomplète ou que la
+   combinaison n'est pas entièrement couverte. AUCUN verrouillage
+   vague : tout blocage est une exigence concrète et chiffrée
+   affichée sur la carte (le Grand Chantier, par ex., exige 6 Pokémon
+   alors que le village de départ n'en compte que 4 — il se débloque
+   en grandissant). La durée, elle, reste FIXE : c'est la durée
+   annoncée, quelle que soit l'équipe (modèle en vigueur —
+   l'adéquation joue sur le récit, pas sur l'horloge). Un Pokémon en
+   mission est indisponible, comme avant ; les missions lancées au
+   format ancien (assignee unique) sont lues comme des équipes d'un
+   seul et menées à terme telles quelles. */
 const missionDurationMs = m => (m.durationMinutes || 180) * 60000;
+const missionTeamSize = m => Math.max(1, m.teamSize || 1);
+/* Combinaison requise normalisée : { compétence: nombre }. */
+function missionReqCombo(m) {
+  const rs = m && m.requiredSkills;
+  if (!rs) return {};
+  if (Array.isArray(rs)) { const o = {}; for (const sk of rs) o[sk] = (o[sk] || 0) + 1; return o; }
+  return rs;
+}
+function skillCounts(teamIds) {
+  const c = {};
+  for (const id of teamIds) { const r = residentById(id); if (r && r.skill) c[r.skill] = (c[r.skill] || 0) + 1; }
+  return c;
+}
+const skillsCoveredBy = (m, teamIds) => {
+  const c = skillCounts(teamIds);
+  return Object.entries(missionReqCombo(m)).every(([sk, n]) => (c[sk] || 0) >= n);
+};
+const teamNames = ids => ids.map(id => residentById(id)).filter(Boolean).map(r => r.name).join(", ");
+/* Durée affichée : toujours la durée exacte ; le libellé ne la double
+   que s'il dit autre chose (« Quelques heures (3 h) », « 3 jours »). */
+function dureeMission(m) {
+  const exact = fmtDurationExact(m.durationMinutes || 180);
+  return m.durationLabel && m.durationLabel !== exact ? `${m.durationLabel} (${exact})` : exact;
+}
+/* Sélection d'équipe en cours de composition, par mission (non
+   persistée : c'est un brouillon d'écran, l'état ne naît qu'au
+   lancement). */
+const assignSel = {};
 function fmtDurationExact(min) {
   if (min >= 1440) { const j = Math.round(min / 1440); return j + (j > 1 ? " jours" : " jour"); }
   if (min >= 60) { const h = Math.floor(min / 60), r = min % 60; return r ? `${h} h ${String(r).padStart(2, "0")}` : `${h} h`; }
@@ -732,40 +826,42 @@ function missionState(m) { return P.missions[m.id] || { status: "dispo" }; }
 function renderMissions() {
   const cats = { dispo: [], encours: [], terminee: [] };
   for (const m of MJ.missions) cats[missionState(m).status === "dispo" ? "dispo" : missionState(m).status].push(m);
-  const dispoActives = MJ.missions.filter(m => missionState(m).status === "dispo" && !m.locked).length;
+  const dispoActives = MJ.missions.filter(m => missionState(m).status === "dispo").length;
   $("#missions-badge").textContent = dispoActives || "";
   const card = m => {
     const st = missionState(m);
     const reco = MJ.residents.filter(r => r.skill === m.suggestedSkill);
     const libres = MJ.residents.filter(r => residentStatus(r.id) === "resident");
-    if (m.locked) return `<div class="mission-card locked">
-      <div class="mission-vignette">${m.emoji}</div>
-      <div class="mission-body"><h4>🔒 ${m.title}</h4>
-      <p class="mission-obj">${m.desc}</p>
-      <p class="mission-meta"><span>📍 ${m.lieu}</span><span>⏱️ ${m.durationLabel}</span></p>
-      <p class="mission-status">Le MJ ouvrira ce chantier le moment venu.</p></div></div>`;
     if (st.status === "encours") {
-      const a = residentById(st.assignee);
+      const team = missionTeam(st);
       return `<div class="mission-card">
       <div class="mission-vignette">${m.emoji}</div>
       <div class="mission-body"><h4>${m.title}</h4>
       <p class="mission-obj">${m.desc}</p>
-      <p class="mission-meta"><span>📍 ${m.lieu}</span><span>⏱️ ${m.durationLabel} (${fmtDurationExact(m.durationMinutes || 180)})</span><span class="reward">+${m.rewardPotins} 🪙</span></p>
-      <p class="mission-status">🔨 En cours : ${a ? a.name : ""} est sur le coup. <span class="mission-countdown" data-ends-at="${st.endsAt}">⏳ ${fmtRemaining(st.endsAt - Date.now())}</span></p></div></div>`;
+      <p class="mission-meta"><span>📍 ${m.lieu}</span><span>⏱️ ${dureeMission(m)}</span><span class="reward">+${m.rewardPotins} 🪙</span></p>
+      <p class="mission-status">🔨 En cours : ${teamNames(team)} ${team.length > 1 ? "sont" : "est"} sur le coup. <span class="mission-countdown" data-ends-at="${st.endsAt}">⏳ ${fmtRemaining(st.endsAt - Date.now())}</span></p></div></div>`;
     }
     if (st.status === "terminee") return `<div class="mission-card">
       <div class="mission-vignette">${m.emoji}</div>
       <div class="mission-body"><h4>✅ ${m.title}</h4>
       <p class="mission-obj">${m.desc}</p>
-      <p class="mission-done-note">Terminée le ${st.doneAt ? new Date(st.doneAt).toLocaleDateString("fr-FR") : ""} par ${residentById(st.assignee)?.name || ""} · +${m.rewardPotins} 🪙 versés</p></div></div>`;
+      <p class="mission-done-note">Terminée le ${st.doneAt ? new Date(st.doneAt).toLocaleDateString("fr-FR") : ""} par ${teamNames(missionTeam(st))} · +${m.rewardPotins} 🪙 versés</p></div></div>`;
+    const size = missionTeamSize(m);
+    const sel = (assignSel[m.id] || []).filter(id => libres.some(r => r.id === id));
+    const manqueHabitants = size - MJ.residents.length;
     return `<div class="mission-card">
       <div class="mission-vignette">${m.emoji}</div>
       <div class="mission-body"><h4>${m.title}</h4>
       <p class="mission-obj"><strong>Objectif :</strong> ${m.desc}</p>
-      <p class="mission-meta"><span>📍 ${m.lieu}</span><span>⏱️ Durée estimée : ${m.durationLabel} (${fmtDurationExact(m.durationMinutes || 180)})</span><span class="reward">Récompense : +${m.rewardPotins} 🪙</span></p>
+      <p class="mission-meta"><span>📍 ${m.lieu}</span><span>⏱️ Durée estimée : ${dureeMission(m)}</span><span class="reward">Récompense : +${m.rewardPotins} 🪙</span></p>
       ${reco.length ? `<div class="reco-row">Recommandé : ${reco.map(r => `<img src="${villageSprite(r.dex)}" alt="${r.name}">${r.name}`).join("")} <span class="reco-tag">${m.suggestedSkill}</span></div>` : ""}
       <div class="assign-row" data-assign-for="${m.id}">
-        ${libres.map(r => `<button class="assign-chip" data-mission="${m.id}" data-resident="${r.id}"><img src="${villageSprite(r.dex)}" alt="">${r.name}</button>`).join("") || `<span class="empty-note">Aucun habitant disponible.</span>`}
+        ${libres.map(r => `<button class="assign-chip${sel.includes(r.id) ? " selected" : ""}" data-mission="${m.id}" data-resident="${r.id}"><img src="${villageSprite(r.dex)}" alt="">${r.name}</button>`).join("") || `<span class="empty-note">Aucun habitant disponible.</span>`}
+      </div>
+      <div class="team-row">
+        <span class="team-count" data-team-count="${m.id}">👥 Équipe : ${sel.length}/${size}</span>
+        ${Object.keys(missionReqCombo(m)).map(sk => `<span class="req-skill" data-req-skill="${sk}" data-mission="${m.id}"></span>`).join("")}
+        ${manqueHabitants > 0 ? `<span class="team-block">Équipe requise : ${size} Pokémon (village : ${MJ.residents.length}) — encore ${manqueHabitants} habitant${manqueHabitants > 1 ? "s" : ""} nécessaire${manqueHabitants > 1 ? "s" : ""}</span>` : ""}
       </div>
       <button class="assign-btn" data-assign-btn="${m.id}" disabled>Assigner et lancer la mission</button>
       </div></div>`;
@@ -777,24 +873,60 @@ function renderMissions() {
     ${cats.encours.map(card).join("") || `<p class="empty-note">Aucune mission en cours.</p>`}
     <h4 class="mission-cat">✅ Terminées <span class="count">(${cats.terminee.length})</span></h4>
     ${cats.terminee.map(card).join("") || `<p class="empty-note">Aucune mission terminée pour l'instant.</p>`}`;
-  // sélection d'assignation
+  // sélection d'équipe (multi-clic jusqu'à la taille requise)
   $$("#missions-list .assign-chip").forEach(ch => ch.addEventListener("click", () => {
-    const mid = ch.dataset.mission;
-    $$(`#missions-list .assign-chip[data-mission="${mid}"]`).forEach(c => c.classList.remove("selected"));
-    ch.classList.add("selected");
-    const btn = $(`#missions-list [data-assign-btn="${mid}"]`);
-    btn.disabled = false; btn.dataset.resident = ch.dataset.resident;
+    const mid = ch.dataset.mission, rid = ch.dataset.resident;
+    const m = MJ.missions.find(x => x.id === mid);
+    const size = missionTeamSize(m);
+    const sel = assignSel[mid] = assignSel[mid] || [];
+    if (sel.includes(rid)) assignSel[mid] = sel.filter(id => id !== rid);
+    else if (sel.length < size) sel.push(rid);
+    else { toast(`👥 Équipe déjà complète pour cette mission (${size} Pokémon) — retire quelqu'un pour changer.`); return; }
+    refreshAssignUI(mid);
   }));
   $$("#missions-list .assign-btn").forEach(b => b.addEventListener("click", () => {
-    const mid = b.dataset.assignBtn, rid = b.dataset.resident;
-    if (!rid) return;
+    const mid = b.dataset.assignBtn;
     const m = MJ.missions.find(x => x.id === mid);
+    const team = (assignSel[mid] || []).filter(id => residentStatus(id) === "resident");
+    if (!m || team.length !== missionTeamSize(m) || !skillsCoveredBy(m, team)) return;
     const now = Date.now(); // un seul « maintenant » : fin − début = durée annoncée, à la ms près
-    P.missions[mid] = { status: "encours", assignee: rid, startedAt: now, endsAt: now + missionDurationMs(m) };
-    logInput("assignation", { mission: mid, resident: rid, endsAt: P.missions[mid].endsAt });
+    P.missions[mid] = { status: "encours", team: [...team], assignee: team[0], startedAt: now, endsAt: now + missionDurationMs(m) };
+    logInput("assignation", { mission: mid, resident: team[0], residents: [...team], endsAt: P.missions[mid].endsAt });
+    delete assignSel[mid];
     save(); renderMissions(); renderVillagePanels(); initWalkers();
-    toast(`🔨 ${residentById(rid).name} part en mission pour ${fmtDurationExact(m.durationMinutes || 180)}. Jamais d'échec à Bourg Pointage : seule la durée varie.`);
+    toast(`🔨 ${teamNames(team)} part${team.length > 1 ? "ent" : ""} en mission pour ${fmtDurationExact(m.durationMinutes || 180)}. Jamais d'échec à Bourg Pointage : seule la durée varie.`);
   }));
+  for (const m of cats.dispo) refreshAssignUI(m.id);
+}
+/* Met à jour, sans re-render, l'état d'assignation d'une carte :
+   sélection des chips, compteur « Équipe : x/y », état compté de la
+   combinaison requise (« ✓ Bâtisseur 1/1 », « ✗ Médiateur 0/1 ») et
+   activation du bouton de lancement (équipe complète ET combinaison
+   entièrement couverte). */
+function refreshAssignUI(mid) {
+  const m = MJ.missions.find(x => x.id === mid);
+  if (!m) return;
+  const size = missionTeamSize(m);
+  const libresIds = MJ.residents.filter(r => residentStatus(r.id) === "resident").map(r => r.id);
+  const sel = assignSel[mid] = (assignSel[mid] || []).filter(id => libresIds.includes(id));
+  $$(`#missions-list .assign-chip[data-mission="${mid}"]`).forEach(ch => {
+    const on = sel.includes(ch.dataset.resident);
+    ch.classList.toggle("selected", on);
+    ch.classList.toggle("chip-off", !on && sel.length >= size);
+  });
+  const cnt = $(`#missions-list [data-team-count="${mid}"]`);
+  if (cnt) cnt.textContent = `👥 Équipe : ${sel.length}/${size}`;
+  let allCovered = true;
+  const combo = missionReqCombo(m);
+  const counts = skillCounts(sel);
+  $$(`#missions-list [data-req-skill][data-mission="${mid}"]`).forEach(sp => {
+    const sk = sp.dataset.reqSkill;
+    const need = combo[sk] || 0, have = Math.min(counts[sk] || 0, need);
+    if ((counts[sk] || 0) >= need) { sp.className = "req-skill ok"; sp.textContent = `✓ ${sk} ${have}/${need}`; }
+    else { sp.className = "req-skill miss"; sp.textContent = `✗ ${sk} ${have}/${need}`; allCovered = false; }
+  });
+  const btn = $(`#missions-list [data-assign-btn="${mid}"]`);
+  if (btn) btn.disabled = !(sel.length === size && allCovered);
 }
 /* Compte à rebours exact des missions en cours, rafraîchi chaque
    seconde sans re-render complet (aucune sélection n'est perdue). */
@@ -810,7 +942,7 @@ setInterval(() => {
     if (st.status === "encours" && Date.now() >= st.endsAt) {
       st.status = "terminee"; st.doneAt = new Date().toISOString(); changed = true;
       const m = MJ.missions.find(x => x.id === mid);
-      if (m) { P.potins += m.rewardPotins; toast(`✅ Mission terminée : « ${m.title} » — +${m.rewardPotins} 🪙 ! ${residentById(st.assignee)?.name || ""} rentre au village.`, 5200); }
+      if (m) { const team = missionTeam(st); P.potins += m.rewardPotins; toast(`✅ Mission terminée : « ${m.title} » — +${m.rewardPotins} 🪙 ! ${teamNames(team)} rentre${team.length > 1 ? "nt" : ""} au village.`, 5200); }
     }
   }
   if (changed) { save(); renderBandeau(); if (!$("#missions-overlay").classList.contains("hidden")) renderMissions(); renderVillagePanels(); initWalkers(); }
@@ -887,7 +1019,7 @@ function renderShop() {
     const bouton = {
       pret: `<button class="buy-btn" data-request="${o.id}">🎬 Regarder cet aparté</button>`,
       vu: `<button class="buy-btn replay" data-request="${o.id}">↻ Rejouer cet aparté (déjà dans tes souvenirs)</button>`,
-      encours: `<button class="buy-btn" data-request="${o.id}" disabled>⏳ Demande en cours…</button>`,
+      encours: `<button class="buy-btn" data-request="${o.id}">⏳ Demande en cours…</button>`,
       stock: `<button class="buy-btn" data-request="${o.id}">Demander cet aparté — ${o.price} Potins 🎬</button>`,
       demande: `<button class="buy-btn" data-request="${o.id}">Demander cet aparté — ${o.price} Potins</button>`
     }[st.etat];
@@ -937,7 +1069,10 @@ function renderShopPending() {
 function requestAparte(offerId) {
   const o = MJ.shop.offers.find(x => x.id === offerId);
   const partner = shopSelection[offerId];
-  if (!o || !partner) return;
+  // Jamais de clic sans réaction (retour du joueur, 2026-12-01) :
+  // chaque issue de ce gestionnaire affiche un message visible.
+  if (!o) { toast("⚠️ Cette offre n'est plus à la boutique — Okuba la remettra peut-être plus tard."); return; }
+  if (!partner) { toast("👆 Choisis d'abord le partenaire de scène : touche un Pokémon dans la rangée de cet aparté."); return; }
   const st = aparteStateFor(o, partner);
   if (st.etat === "vu") { st.action(); return; }
   if (st.etat === "pret") { playReadyAparte(st.ready.id); return; }
