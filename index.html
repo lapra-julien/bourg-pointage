@@ -28,8 +28,10 @@
   <!-- ══════════ ÉCRAN D'OUVERTURE : DEUX CHOIX ══════════ -->
   <section id="screen-home" class="screen">
     <div class="home-hero">
-      <div class="home-pointeuse">🕰️</div>
-      <h1>Bourg Pointage</h1>
+      <h1><span class="h1-leaf">❧</span> Bourg Pointage <span class="h1-leaf flip">❧</span></h1>
+      <figure class="home-banner">
+        <img src="assets/village-bg.png" alt="Le village de Bourg Pointage au matin : la Maison Commune, le dojo, la bibliothèque, la pointeuse sur la place, les jardins et la Source">
+      </figure>
       <p class="home-sub" id="home-okuba-line">Okuba tient la pointeuse. Le village t'attend.</p>
     </div>
 
@@ -40,14 +42,16 @@
       </button>
     </div>
 
+    <section id="arrivals-home" class="arrivals-panel" aria-label="Prochaines arrivées"></section>
+
     <div class="home-choices">
       <button class="big-choice saisies" id="btn-go-saisies">
         <span class="bc-emoji">✅</span>
         <span class="bc-text"><strong>Faire mes saisies</strong><small>Repas, boissons, effort, étude — en quelques touchers</small></span>
       </button>
       <button class="big-choice village" id="btn-go-village">
-        <span class="bc-emoji">🌳</span>
-        <span class="bc-text"><strong>Aller au village</strong><small>Les habitants, les missions, la boutique à apartés</small></span>
+        <span class="bc-text"><strong>Aller au village</strong><small>Missions, habitants, histoire</small></span>
+        <img class="bc-thumb" src="assets/village-bg.png" alt="">
       </button>
     </div>
 
@@ -143,6 +147,7 @@
       <button id="btn-missions" class="missions-fab">📋 Missions <span class="fab-badge" id="missions-badge"></span></button>
     </div>
     <p class="screen-sub">Les habitants se baladent entre les lieux. <strong>Les bâtiments sont cliquables</strong> : la pointeuse mène aux saisies, la Maison Commune aux missions, la boutique aux apartés…</p>
+    <section id="arrivals-village" class="arrivals-panel" aria-label="Prochaines arrivées"></section>
     <div class="lieux-chips" id="lieux-chips">
       <button class="lieu-chip" data-lieu="pointeuse">🕰️ Pointeuse · Saisies</button>
       <button class="lieu-chip" data-lieu="maisonCommune">🏠 Maison Commune · Missions</button>

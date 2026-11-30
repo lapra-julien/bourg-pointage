@@ -25,57 +25,57 @@
   {
    "desc": "Les herbes ont envahi le sentier entre la place et la source. Un jardinier ferait ça très bien — un autre s'en sortira aussi, plus lentement.",
    "durationLabel": "Quelques heures",
+   "emoji": "🌊",
    "id": "m1",
+   "lieu": "La Source",
    "rewardPotins": 10,
    "suggestedSkill": "Jardinier",
    "title": "Désherber le chemin de la Source",
-   "type": "travaux",
-   "lieu": "La Source",
-   "emoji": "🌊"
+   "type": "travaux"
   },
   {
    "desc": "Trois planches tiennent par habitude. Le dojo mérite une barrière qui tienne par des clous.",
    "durationLabel": "Quelques heures",
+   "emoji": "🥋",
    "id": "m2",
+   "lieu": "Le dojo",
    "rewardPotins": 10,
    "suggestedSkill": "Bâtisseur",
    "title": "Réparer la barrière du dojo",
-   "type": "travaux",
-   "lieu": "Le dojo",
-   "emoji": "🥋"
+   "type": "travaux"
   },
   {
    "desc": "Les livres sont rangés par taille depuis 2019. Personne ne retrouve rien, mais c'est très régulier.",
    "durationLabel": "Quelques heures",
+   "emoji": "📚",
    "id": "m3",
+   "lieu": "La bibliothèque",
    "rewardPotins": 10,
    "suggestedSkill": "Médiateur",
    "title": "Trier les livres de la bibliothèque",
-   "type": "travaux",
-   "lieu": "La bibliothèque",
-   "emoji": "📚"
+   "type": "travaux"
   },
   {
    "desc": "La place centrale doit être impeccable : c'est la première chose que voient les visiteurs. Et Okuba.",
    "durationLabel": "Quelques heures",
+   "emoji": "🕰️",
    "id": "m4",
+   "lieu": "La place",
    "rewardPotins": 10,
    "suggestedSkill": "Éclaireur",
    "title": "Nettoyer la place de la pointeuse",
-   "type": "travaux",
-   "lieu": "La place",
-   "emoji": "🕰️"
+   "type": "travaux"
   },
   {
    "desc": "Le premier grand chantier de Bourg Pointage : dresser le moulin ouvrira l'axe Électrik et fera venir son ambassadeur. Okuba ouvrira le chantier quand le village sera prêt.",
    "durationLabel": "Plusieurs jours",
+   "emoji": "🌾",
    "id": "chantier-moulin",
+   "lieu": "Le moulin — emplacement",
    "locked": true,
    "rewardPotins": 0,
    "title": "GRAND CHANTIER — Construire le moulin",
-   "type": "chantier",
-   "lieu": "Le moulin — emplacement",
-   "emoji": "🌾"
+   "type": "chantier"
   }
  ],
  "opening": [
@@ -196,6 +196,123 @@
   }
  ],
  "scripts": {
+  "sc-barriere": {
+   "lines": [
+    {
+     "speaker": "narrateur",
+     "text": "La barrière du dojo est retombée. Encore. Machoc a été convoqué. Tarsal aussi : il paraît qu'il y a « un conflit » à médiatiser. Le conflit oppose Machoc, la barrière, et environ 1 mètre 40 de hauteur."
+    },
+    {
+     "speaker": "machoc",
+     "text": "État des lieux. Poteaux : 6. Planches : 11. Vis : 48. Hauteur du rail supérieur : 1 mètre 40. C'est ce dernier chiffre qui pose problème."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Ce que j'entends, c'est qu'il y a de l'appréhension dans l'air. Une appréhension qui n'est pas la mienne, pour une fois. Elle est… carrée. Chiffrée."
+    },
+    {
+     "speaker": "machoc",
+     "text": "Je propose un plan en trois phases. Phase 1 : tout ce qui est au sol. Phase 2 : tout ce qui est à hauteur de genou. Phase 3 : on avise."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Et le rail supérieur ?"
+    },
+    {
+     "speaker": "machoc",
+     "text": "Phase 3."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "La phase 3, c'est l'échelle, Machoc."
+    },
+    {
+     "speaker": "machoc",
+     "text": "La phase 3, c'est la phase 3. Elle est en cours d'évaluation. Depuis mardi."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "J'ai apporté l'échelle, au cas où."
+    },
+    {
+     "speaker": "machoc",
+     "text": "Range l'échelle. L'échelle mesure 2 mètres 10. C'est 70 centimètres de trop pour tout le monde."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Je suis médiateur. Mon travail, c'est d'écouter les deux parties. La barrière, elle, que demande-t-elle ?"
+    },
+    {
+     "speaker": "machoc",
+     "text": "C'est une barrière. Elle demande 48 vis et qu'on la laisse tranquille."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Et toi, qu'est-ce que tu demandes ?"
+    },
+    {
+     "speaker": "machoc",
+     "text": "La même chose. 48 vis, et qu'on me laisse tranquille. Surtout à partir d'1 mètre 20."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Il y a donc un terrain d'entente : tout ce qui se passe SOUS 1 mètre 20. Le désaccord ne porte que sur 20 centimètres."
+    },
+    {
+     "speaker": "machoc",
+     "text": "20 centimètres, c'est énorme. C'est 200 millimètres. Tu sais ce qu'on peut faire avec 200 millimètres ? Tom— Bref. C'est beaucoup."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Alors négocions avec la hauteur elle-même. Et si le rail descendait jusqu'à toi ?"
+    },
+    {
+     "speaker": "machoc",
+     "text": "…Explique."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "On démonte le rail. On le répare AU SOL — ton territoire, tes règles. Et on le remonte avec des cordes et une poulie. Personne ne monte. C'est la hauteur qui fait le trajet."
+    },
+    {
+     "speaker": "machoc",
+     "text": "Une poulie. Il me faut 2 cordes de 3 mètres, 1 poulie, et 20 minutes. …C'est faisable. C'est même élégant. Je déteste que ce soit élégant, ça va me coûter un pari."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Un pari ?"
+    },
+    {
+     "speaker": "machoc",
+     "text": "J'avais parié 5 Potins que la phase 3 durerait jusqu'à vendredi. Contre moi-même. Je perds tout le temps, c'est fatigant."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Accord conclu, alors. La barrière sera réparée à hauteur d'homme, et la hauteur fera le déplacement. Les deux parties sont satisfaites ?"
+    },
+    {
+     "speaker": "machoc",
+     "text": "La barrière ne dit rien. Moi, je dis : 48 vis, 2 cordes, 1 poulie, 0 échelle. C'est le plus beau chantier de ma carrière."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Et l'appréhension carrée, elle est partie. Elle a été remplacée par de la fierté. Chiffrée, elle aussi, je suppose."
+    },
+    {
+     "speaker": "machoc",
+     "text": "Fierté : 100 %. Pieds au sol : 100 %. C'est un chantier parfait."
+    },
+    {
+     "speaker": "narrateur",
+     "text": "La barrière fut réparée en 26 minutes, sans qu'aucun pied ne quitte le sol. Dans le rapport, Tarsal écrivit : « Médiation réussie entre un bâtisseur et la verticalité. » Machoc ajouta en marge : « 26 minutes. Record à battre. Au sol. »"
+    }
+   ],
+   "pair": [
+    "machoc",
+    "tarsal"
+   ],
+   "title": "La barrière, encore"
+  },
   "sc-bibliotheque": {
    "lines": [
     {
@@ -249,6 +366,209 @@
    ],
    "title": "Ce que la bibliothèque a entendu"
   },
+  "sc-dessert": {
+   "lines": [
+    {
+     "speaker": "narrateur",
+     "text": "Mystherbe a installé deux chaises au bord des jardins, et entre les deux, un unique dessert. Stari arrive, intrigué : on ne le convoque pas tous les jours pour « une affaire de la plus haute importance »."
+    },
+    {
+     "speaker": "stari",
+     "text": "Et maintenant… MOI. Alors, cette affaire ?"
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "Assieds-toi, mon chou. Le dessert d'abord ? Ou les nouvelles d'abord ? Les nouvelles sont comme les fraises : meilleures fraîches."
+    },
+    {
+     "speaker": "stari",
+     "text": "Les nouvelles. Toujours les nouvelles. Ensuite, je mangerai en triomphe."
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "Très bien. Sache que quelqu'un, au village, parle de relancer un certain spectacle aquatique…"
+    },
+    {
+     "speaker": "stari",
+     "text": "UN SPECTACLE ?! Qui ? Où ? Je suis disponible. Je suis né disponible."
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "…et ce quelqu'un, c'est toi. Tu en as parlé à la Source, mardi. Les nénuphars ont tout répété."
+    },
+    {
+     "speaker": "stari",
+     "text": "Ah. …C'est donc une réunion avec moi-même."
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "Les réunions avec soi-même sont les plus honnêtes. Tiens, goûte : c'est une tarte aux baies du jardin. Les baies aussi ont tout entendu, mais elles, au moins, elles se mangent."
+    },
+    {
+     "speaker": "stari",
+     "text": "Une seconde. Si la réunion est avec moi-même… qui paie le dessert ?"
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "Excellente question. Nous y réfléchirons la prochaine fois. Il n'y a plus de dessert, de toute façon."
+    },
+    {
+     "speaker": "narrateur",
+     "text": "Le dessert avait disparu pendant le monologue de Stari sur son « retour triomphal ». Mystherbe, elle, avait une miette au coin de la bouche et l'air parfaitement innocent des jardins après la pluie. Aucune conclusion ne fut tirée. Les chaises furent rangées."
+    }
+   ],
+   "pair": [
+    "mystherbe",
+    "stari"
+   ],
+   "title": "Deux chaises, un dessert, aucune conclusion"
+  },
+  "sc-inventaire": {
+   "lines": [
+    {
+     "speaker": "narrateur",
+     "text": "Okuba a demandé un inventaire général des jardins. Machoc compte. Mystherbe… recompte autrement."
+    },
+    {
+     "speaker": "machoc",
+     "text": "Rangée 1 : 42 plants de tomates. Rangée 2 : 38. Total provisoire : 80. C'est propre, c'est net."
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "J'ai 79, moi."
+    },
+    {
+     "speaker": "machoc",
+     "text": "Tu as mal compté."
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "J'ai compté les mêmes. Mais l'une d'elles n'est plus une tomate. Elle a décidé d'être un souvenir. On ne compte pas les souvenirs, Machoc."
+    },
+    {
+     "speaker": "machoc",
+     "text": "On compte TOUT. C'est un inventaire. Un inventaire, c'est une liste de choses qui existent."
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "Alors ajoute : « une chaise ». Elle existe, elle est dans l'allée depuis mardi."
+    },
+    {
+     "speaker": "machoc",
+     "text": "La chaise n'est pas une plante."
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "Elle prend le soleil, elle ne bouge pas, elle écoute tout ce qui se dit aux jardins. Pour moi, c'est une plante honoraire."
+    },
+    {
+     "speaker": "machoc",
+     "text": "…Rangée 3. Je compte 25 courgettes. Toi ?"
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "22. Trois sont parties."
+    },
+    {
+     "speaker": "machoc",
+     "text": "Parties ? Ce sont des courgettes, Mystherbe. Elles n'ont pas de jambes."
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "Non, mais elles ont des amis. Quelqu'un au village avait besoin d'un bon repas et de ne pas en parler. Les courgettes sont discrètes. Elles sont parties sans faire de bruit."
+    },
+    {
+     "speaker": "machoc",
+     "text": "Tu as DONNÉ trois courgettes pendant l'inventaire ?!"
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "Pendant l'inventaire, non. Avant. L'inventaire ne fait que le découvrir. C'est ça, un inventaire : découvrir ce que le jardin a décidé tout seul."
+    },
+    {
+     "speaker": "machoc",
+     "text": "Un jardin ne décide pas."
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "Alors explique-moi pourquoi les tournesols regardent tous vers la bibliothèque le matin. Ils écoutent Tarsal lire. Tout le jardin décide, Machoc. Toi aussi, d'ailleurs : tu as décidé de compter. C'est déjà beaucoup."
+    },
+    {
+     "speaker": "machoc",
+     "text": "…Je signe l'inventaire avec DEUX totaux. Le mien, et le tien. Okuba choisira."
+    },
+    {
+     "speaker": "narrateur",
+     "text": "Okuba signa les deux totaux, sans choisir. Au registre, l'inventaire des jardins de Bourg Pointage comporte depuis ce jour une ligne supplémentaire : « 1 chaise (honoraire) »."
+    }
+   ],
+   "pair": [
+    "mystherbe",
+    "machoc"
+   ],
+   "title": "Inventaire général des jardins"
+  },
+  "sc-lumiere": {
+   "lines": [
+    {
+     "speaker": "narrateur",
+     "text": "Ce soir, à la Source, Stari répète son grand retour. Il a convoqué Machoc pour « la technique ». Machoc est venu avec un mètre ruban. On ne sait pas pourquoi. Lui non plus, probablement."
+    },
+    {
+     "speaker": "stari",
+     "text": "Et maintenant… l'entrée de l'artiste !"
+    },
+    {
+     "speaker": "machoc",
+     "text": "Tu es déjà dans l'eau depuis 10 minutes."
+    },
+    {
+     "speaker": "stari",
+     "text": "L'artiste était en coulisses. La source, c'est mes coulisses. Essai de lumière n° 1 : le couchant, de face."
+    },
+    {
+     "speaker": "machoc",
+     "text": "Angle : 14 degrés. Brillance : correcte."
+    },
+    {
+     "speaker": "stari",
+     "text": "Correcte ? CORRECTE ? On ne dit pas à une étoile qu'elle est « correcte ». On dit « éblouissante »."
+    },
+    {
+     "speaker": "machoc",
+     "text": "À 15 degrés, tu seras éblouissant. Déplace-toi de 4 centimètres."
+    },
+    {
+     "speaker": "stari",
+     "text": "…Alors ?"
+    },
+    {
+     "speaker": "machoc",
+     "text": "Éblouissant. Je retire « correcte ». Je le remplace par « éblouissant, 15 degrés »."
+    },
+    {
+     "speaker": "stari",
+     "text": "Voilà ! Le public va adorer. D'ailleurs, pour le public, j'ai préparé des autographes."
+    },
+    {
+     "speaker": "machoc",
+     "text": "Il n'y a pas de public. Il y a moi, un mètre ruban, et un canard."
+    },
+    {
+     "speaker": "stari",
+     "text": "Le canard a déjà le sien. Il l'a pris sur une feuille de nénuphar. Essai n° 2 : le clair de lune. Il faudra attendre la lune."
+    },
+    {
+     "speaker": "narrateur",
+     "text": "Ils attendirent la lune. Machoc mesura l'attente : 47 minutes. Stari déclara que c'était « la plus belle ovation silencieuse de sa carrière »."
+    }
+   ],
+   "pair": [
+    "stari",
+    "machoc"
+   ],
+   "title": "Essais de lumière à la Source"
+  },
   "sc-meuble": {
    "lines": [
     {
@@ -301,6 +621,490 @@
     "stari"
    ],
    "title": "Le repas où la facture n'est jamais arrivée"
+  },
+  "sc-reunion": {
+   "lines": [
+    {
+     "speaker": "narrateur",
+     "text": "Réunion de chantier n° 4. Ordre du jour : le grand chantier, point 1. Présents : Machoc, bâtisseur. Tarsal, médiateur. Et Okuba, qui tamponnera le compte rendu, quel qu'il soit."
+    },
+    {
+     "speaker": "okuba",
+     "text": "La réunion est ouverte. Elle durera le temps qu'elle durera. Je tamponne à la fin, pas avant."
+    },
+    {
+     "speaker": "machoc",
+     "text": "Je parie 40 minutes. J'ai mis 5 Potins sur 40 minutes. Contre moi-même, comme d'habitude."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Avant de commencer, un tour des émotions. Moi, je ressens… un déjà-vu. Très fort. Comme si on avait déjà eu cette réunion. Trois fois."
+    },
+    {
+     "speaker": "machoc",
+     "text": "C'est la quatrième, Tarsal. Le déjà-vu est donc statistiquement fondé."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Ah. Voilà qui me rassure et m'inquiète à parts égales."
+    },
+    {
+     "speaker": "machoc",
+     "text": "Point 1 : le plan. Nous avons validé la structure à la réunion n° 2, les matériaux à la n° 3. Aujourd'hui : les fixations."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Une émotion monte en moi : de la fierté. Nous avons été très efficaces sur les matériaux, la dernière fois."
+    },
+    {
+     "speaker": "machoc",
+     "text": "Nous avions choisi du « bois de bibliothèque ». Pour un moulin. Je m'en souviens maintenant. Ça ne m'avait pas dérangé. Ça aurait dû."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Je relis mes notes de la réunion n° 3 : « structure solide, nombreuses vis, une porte en trop ». …Une porte ? Sur un moulin ?"
+    },
+    {
+     "speaker": "machoc",
+     "text": "Le moulin aura une porte. C'est même souhaitable."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Mes notes disent « une porte EN TROP ». Et « modèle ouvert », entre guillemets."
+    },
+    {
+     "speaker": "machoc",
+     "text": "Donne-moi ce plan. …Je compte les vis."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Machoc ?"
+    },
+    {
+     "speaker": "machoc",
+     "text": "60 vis pour la structure. Plus les vis des panneaux. Plus les vis de la porte. En trop. Total : 214."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "214, c'est beaucoup pour un moulin ?"
+    },
+    {
+     "speaker": "machoc",
+     "text": "214, c'est EXACTEMENT le nombre de vis du meuble en kit de la Maison Commune. Il n'existe qu'un seul document au monde avec 214 vis, Tarsal. Et ce n'est pas un moulin."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Tu es en train de me dire que depuis quatre réunions…"
+    },
+    {
+     "speaker": "machoc",
+     "text": "…nous planifions une étagère. Avec une porte en trop. Modèle ouvert."
+    },
+    {
+     "speaker": "okuba",
+     "text": "Je confirme. Le plan du meuble est classé sous « M », comme meuble. Le plan du moulin est classé sous « M », comme moulin. Le classement est alphabétique. Les erreurs aussi."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Ce que je ressens, maintenant, c'est de la honte. Et elle est collective, ce qui est très fatigant pour un médiateur."
+    },
+    {
+     "speaker": "machoc",
+     "text": "Attends. Attends. Si le plan du moulin est sous « M »… il est où, en ce moment ?"
+    },
+    {
+     "speaker": "okuba",
+     "text": "Dans le meuble."
+    },
+    {
+     "speaker": "machoc",
+     "text": "QUEL meuble ?"
+    },
+    {
+     "speaker": "okuba",
+     "text": "Celui de la Maison Commune. Rangé dans le tiroir. Le tiroir de l'étagère que vous avez passé quatre réunions à planifier. La boucle est bouclée. Je n'y peux rien, je ne fais que classer."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "C'est… presque beau. L'étagère contenait le moulin. Nous avons construit le contenant avant le contenu."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Je propose que la médiation conclue : personne n'est fautif. Le classement est fautif. Et encore, il est alphabétique."
+    },
+    {
+     "speaker": "machoc",
+     "text": "Je note : « fautif : l'alphabet ». C'est la première fois que je mesure une excuse. Elle fait 26 lettres."
+    },
+    {
+     "speaker": "machoc",
+     "text": "Je veux le vrai plan. Maintenant. Et je parie 5 Potins qu'il a moins de 214 vis."
+    },
+    {
+     "speaker": "okuba",
+     "text": "Le vrai plan est déjà sur la table. Je l'ai sorti pendant que vous comptiez les vis. Page 1 : « Moulin — structure ». Vis prévues : 96."
+    },
+    {
+     "speaker": "machoc",
+     "text": "96 ! Je gagne mon pari ! Enfin, je me le dois à moi-même. Je me paierai vendredi."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Alors récapitulons, pour le compte rendu : la réunion n° 4 a découvert que les réunions n° 1 à 3 portaient sur une étagère, retrouvé le vrai plan, et peut donc être déclarée…"
+    },
+    {
+     "speaker": "machoc",
+     "text": "…la première réunion utile. À 41 minutes. Je perds mon pari sur la durée. Je gagne celui des vis. Bilan : zéro. Comme d'habitude."
+    },
+    {
+     "speaker": "okuba",
+     "text": "Compte rendu tamponné. Réunion n° 4 : terminée. C'est déjà ça."
+    },
+    {
+     "speaker": "narrateur",
+     "text": "La réunion n° 5 fut convoquée pour le lendemain, avec le bon plan, 96 vis, et un ordre du jour d'un seul point : « Ne plus jamais classer deux chantiers sous la même lettre. » Okuba classa la convocation sous « R ». Comme réunion. Et, par prudence, loin des étagères."
+    }
+   ],
+   "pair": [
+    "machoc",
+    "tarsal"
+   ],
+   "title": "Réunion de chantier n° 4"
+  },
+  "sc-silence": {
+   "lines": [
+    {
+     "speaker": "narrateur",
+     "text": "La bibliothèque a instauré l'Heure de Silence de Lecture. Tarsal lit. Stari aussi. Enfin, Stari est présent dans la pièce où l'on lit."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Bienvenue à l'Heure de Silence. On lit, on ne parle pas, on laisse les livres respirer."
+    },
+    {
+     "speaker": "stari",
+     "text": "J'ADORE LE SILENCE. C'EST MON RÔLE PRÉFÉRÉ."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Stari. Tu chuchotes au volume d'une annonce de gare."
+    },
+    {
+     "speaker": "stari",
+     "text": "C'est du chuchotement de théâtre. Il porte jusqu'au dernier rang. C'est un métier."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Le dernier rang, c'est la petite plante derrière le dictionnaire. Elle a fait une feuille de plus depuis la semaine dernière, elle n'a pas besoin d'entendre tes chapitres."
+    },
+    {
+     "speaker": "stari",
+     "text": "Elle grandit parce que je lui lis des extraits. En silence. Avec les yeux. C'est très profond."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "…Ce que j'entends, là, ce n'est pas du silence. C'est de l'impatience, de la fierté, et… un petit creux. Tu as faim."
+    },
+    {
+     "speaker": "stari",
+     "text": "Je ne vois pas de quoi tu parles. Je suis un rocher. Un rocher qui lit."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Tu tournes les pages toutes les 9 secondes. Personne ne lit à cette vitesse. Même pas la plante."
+    },
+    {
+     "speaker": "stari",
+     "text": "Je lis en diagonale. C'est une technique d'acteur : on survole le texte, et le texte, reconnaissant, vous porte."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Ton livre est à l'envers."
+    },
+    {
+     "speaker": "stari",
+     "text": "…C'est une lecture en miroir. Très avancée."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Stari. Pourquoi tu es venu, vraiment ?"
+    },
+    {
+     "speaker": "stari",
+     "text": "…Parce qu'à la Source, le silence ne me regarde pas. Ici, au moins, quand je me tais, quelqu'un s'en aperçoit. Toi, tu t'aperçois de tout. C'est épuisant, mais c'est… regardé."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Alors taisons-nous. Pour de vrai. Je m'apercevrai de ton silence, promis. C'est mon métier, après tout."
+    },
+    {
+     "speaker": "narrateur",
+     "text": "Le silence dura 11 minutes — un record, certifié plus tard par Machoc, de passage pour mesurer une étagère : « 11 minutes, montre en main. Pour Stari, c'est un record intercommunal. »"
+    }
+   ],
+   "pair": [
+    "tarsal",
+    "stari"
+   ],
+   "title": "Silence de lecture"
+  },
+  "sc-silhouette": {
+   "lines": [
+    {
+     "speaker": "narrateur",
+     "text": "Ce matin, à l'aube, Stari a vu une silhouette près de la Source. À 6 h, elle mesurait 1 mètre. À 8 h, 2 mètres. À midi, elle avait « une présence »."
+    },
+    {
+     "speaker": "stari",
+     "text": "Je demande une enquête officielle. Cette nuit, quelqu'un rôdait près de la Source. Grand. Silencieux. Une démarche… théâtrale."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Théâtrale ?"
+    },
+    {
+     "speaker": "stari",
+     "text": "Il avançait comme s'il entrait en scène. Bras légèrement écartés. Tête haute. Le pas d'un être qui sait qu'on le regarde."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "C'est drôle. Ce matin, à l'aube, j'ai ressenti quelque chose qui n'était pas à moi. De la fierté. Beaucoup de fierté. Et un peu d'appréhension, comme avant un lever de rideau."
+    },
+    {
+     "speaker": "stari",
+     "text": "Tu vois ! L'intrus était fier et nerveux. Un professionnel."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Décris-moi l'endroit exact."
+    },
+    {
+     "speaker": "stari",
+     "text": "La rive est, là où la brume se lève. Il se tenait face à l'eau, immobile, comme s'il attendait… des applaudissements."
+    },
+    {
+     "speaker": "stari",
+     "text": "J'ai relevé des empreintes, d'ailleurs. Longues. Élégantes."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Ce sont tes empreintes de patrouille, Stari. Tu les fais chaque matin au même endroit."
+    },
+    {
+     "speaker": "stari",
+     "text": "…L'intrus et moi avons donc le même chausseur. Intéressant. Continue."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Et toi, tu étais où, pendant ce temps ?"
+    },
+    {
+     "speaker": "stari",
+     "text": "En patrouille. Rive ouest. Je faisais ma ronde d'éclaireur, comme chaque aube. Face à l'eau. Immobile. …Pourquoi tu me regardes comme ça ?"
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Refais ta ronde pour moi. Là, maintenant. Avance comme ce matin."
+    },
+    {
+     "speaker": "stari",
+     "text": "Très bien. Voilà : le pas de l'éclaireur. Discret, mais avec une certaine—"
+    },
+    {
+     "speaker": "tarsal",
+     "text": "—présence. Oui. C'est exactement la démarche que tu m'as décrite. Bras écartés. Tête haute."
+    },
+    {
+     "speaker": "stari",
+     "text": "Tu insinues que la silhouette…"
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Je n'insinue rien. Je constate que la brume, à l'aube, fait des miroirs. Et que l'émotion que j'ai captée — fierté, trac, sentiment d'être regardé — c'est la tienne. Tous les matins, paraît-il."
+    },
+    {
+     "speaker": "stari",
+     "text": "…La silhouette avait une excellente posture, cela dit."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "La meilleure du village. Je l'écris dans le rapport ?"
+    },
+    {
+     "speaker": "stari",
+     "text": "Écris : « Silhouette identifiée. Aucun danger. Très bonne tenue. » Et ajoute qu'elle accepte les compliments entre 8 h et 18 h."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Et la taille ? Ce matin, elle faisait 1 mètre. À midi, 2 mètres."
+    },
+    {
+     "speaker": "stari",
+     "text": "La brume agrandit. C'est bien connu. Tout ce qui passe par la brume gagne 30 %."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "30 % de 1 mètre, ça fait 1,30 m, Stari. Pas 2 mètres."
+    },
+    {
+     "speaker": "stari",
+     "text": "La brume ET le récit. Les deux ensemble, ça compose."
+    },
+    {
+     "speaker": "narrateur",
+     "text": "Le rapport fut classé au registre, dossier « Silhouettes ». Depuis, chaque aube, une silhouette de très bonne tenue patrouille près de la Source. Le village dort tranquille : elle ne rôde que pour être admirée."
+    }
+   ],
+   "pair": [
+    "stari",
+    "tarsal"
+   ],
+   "title": "Une silhouette près de la Source"
+  },
+  "sc-sourire": {
+   "lines": [
+    {
+     "speaker": "narrateur",
+     "text": "Stari a un nouveau projet, et comme tous ses projets, il l'a annoncé à la cantonade : il fera sourire Okuba. « Le public le plus difficile de la région », dit-il. Mystherbe, elle, prétend détenir des informations."
+    },
+    {
+     "speaker": "stari",
+     "text": "Et maintenant… l'annonce ! Dans sept jours, à midi pile, je donnerai le plus grand spectacle de la Source, ici, sur la place. Objectif : un sourire. Un seul. Celui d'Okuba."
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "Un sourire d'Okuba, mon chou, c'est un événement historique. Ça s'est produit une fois. Une seule. Les plantes de la place s'en souviennent encore."
+    },
+    {
+     "speaker": "stari",
+     "text": "Raconte. Je prends des notes. Enfin, je mémorise avec panache."
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "Les informations voyagent, mais elles ne voyagent pas gratis. Une semaine d'arrosage de mes tournesols, et je te dis tout."
+    },
+    {
+     "speaker": "stari",
+     "text": "Marché conclu. Les tournesols auront droit à des arrosages SPECTACULAIRES."
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "Des arrosages normaux suffiront. Alors : c'était en 2019. Un tampon est descendu sur le registre, parfaitement centré. Au millimètre. Okuba l'a regardé longtemps. Et le coin de sa bouche a bougé. Deux millimètres."
+    },
+    {
+     "speaker": "stari",
+     "text": "Deux millimètres de sourire pour… de la précision."
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "Pour de la précision PARFAITE. Réfléchis, avant de répéter tes cascades."
+    },
+    {
+     "speaker": "stari",
+     "text": "Tu te rends compte de ce que tu me demandes ? Moi, Stari, précis ? Mon art, c'est l'ampleur !"
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "Ton art, c'est ce qu'on décidera qu'il est. Sept jours, mon chou. Et n'oublie pas : les tournesols, le matin, avant que le soleil ne les réveille. Ils sont susceptibles."
+    },
+    {
+     "speaker": "narrateur",
+     "text": "Stari répéta donc la précision. Sept jours d'entraînement : entrées à la seconde, saluts au degré près, jonglage aligné. Le jour venu, la place était prête, et Okuba à son poste, tampon en main, visage de marbre administratif."
+    },
+    {
+     "speaker": "stari",
+     "text": "Mesdames et messieurs les plantes, le village, et monsieur le gardien de la pointeuse : le spectacle commence à midi pile. Il est midi pile. JE SUIS la précision."
+    },
+    {
+     "speaker": "okuba",
+     "text": "Vous êtes en retard de 4 secondes. L'horloge de la pointeuse est la seule qui compte."
+    },
+    {
+     "speaker": "stari",
+     "text": "…Je recommence. Entrée n° 2, millimétrée."
+    },
+    {
+     "speaker": "stari",
+     "text": "Numéro suivant : la révérence parfaitement symétrique. Observez : 45 degrés à gauche… 45 degrés à droite…"
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "Il a apporté un rapporteur. Un RAPPORTEUR. Je n'ai jamais été aussi fière et aussi inquiète."
+    },
+    {
+     "speaker": "narrateur",
+     "text": "Il y eut l'entrée millimétrée. Il y eut le salut à 45 degrés exactement. Il y eut le jonglage en ligne droite, et le plongeon sur place — la place étant en terre battue, ce fut un plongeon métaphorique. Okuba tamponna trois formulaires. Son visage ne bougea pas d'un millimètre."
+    },
+    {
+     "speaker": "stari",
+     "text": "Le grand final, alors. Le numéro qui a fait ma gloire à la Source : le tourbillon des étoiles. Je le faisais sous l'eau. Ici, ce sera… sec. Mais tout aussi—"
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "Stari."
+    },
+    {
+     "speaker": "stari",
+     "text": "Quoi ? C'est le final. On n'interrompt pas un final."
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "Assieds-toi deux minutes. Respire. Même les étoiles se reposent entre deux scènes, mon chou."
+    },
+    {
+     "speaker": "narrateur",
+     "text": "Stari s'assit sur les marches de la pointeuse, épuisé, le costume de travers, sans un mot pour la première fois de la journée. Le silence dura. Puis Okuba parla, sans lever les yeux de son registre."
+    },
+    {
+     "speaker": "okuba",
+     "text": "C'était votre meilleur numéro."
+    },
+    {
+     "speaker": "stari",
+     "text": "…Lequel ? Le tourbillon ? Je ne l'ai même pas fait !"
+    },
+    {
+     "speaker": "okuba",
+     "text": "Celui où vous vous êtes assis."
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "Regarde sa bouche, mon chou. Regarde bien."
+    },
+    {
+     "speaker": "stari",
+     "text": "Le coin… le coin bouge. Deux millimètres ! DEUX MILLIMÈTRES ! C'est un triomphe ! C'est le plus grand triomphe de ma carrière !"
+    },
+    {
+     "speaker": "stari",
+     "text": "Je demande une attestation écrite. Avec un tampon. Pour ma loge."
+    },
+    {
+     "speaker": "okuba",
+     "text": "Le tampon sert au registre. Pas aux loges."
+    },
+    {
+     "speaker": "okuba",
+     "text": "Ne le consignez pas au registre."
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "Trop tard. Les plantes de la place ont tout vu. Demain, tout le village le saura. C'est le principe d'un potin, monsieur Okuba."
+    },
+    {
+     "speaker": "okuba",
+     "text": "…Alors consignez aussi que c'était la première fois qu'un spectacle se terminait à l'heure."
+    },
+    {
+     "speaker": "narrateur",
+     "text": "Le sourire d'Okuba — 2 millimètres, attestés par trois tournesols — entra dans les annales de Bourg Pointage. Stari arrosa les tournesols pendant une semaine, en annonçant chaque arrosoir comme un rappel. Il n'avait toujours pas compris pourquoi le silence avait marché. Mystherbe, elle, le savait depuis le début : c'est pour ça qu'elle n'avait rien dit."
+    }
+   ],
+   "pair": [
+    "stari",
+    "mystherbe"
+   ],
+   "title": "Le jour où Okuba a souri (presque)"
   }
  },
  "shop": {
@@ -323,56 +1127,56 @@
     "id": "ap3",
     "imposed": "stari",
     "price": 35,
-    "scriptId": null,
+    "scriptId": "sc-silhouette",
     "title": "Une silhouette près de la Source"
    },
    {
     "id": "ap4",
     "imposed": "mystherbe",
     "price": 15,
-    "scriptId": null,
+    "scriptId": "sc-dessert",
     "title": "Deux chaises, un dessert, aucune conclusion"
    },
    {
     "id": "ap5",
     "imposed": "stari",
     "price": 45,
-    "scriptId": null,
+    "scriptId": "sc-sourire",
     "title": "Le jour où Okuba a souri (presque)"
    },
    {
     "id": "ap6",
     "imposed": "mystherbe",
     "price": 25,
-    "scriptId": null,
+    "scriptId": "sc-inventaire",
     "title": "Inventaire général des jardins"
    },
    {
     "id": "ap7",
     "imposed": "machoc",
     "price": 35,
-    "scriptId": null,
+    "scriptId": "sc-barriere",
     "title": "La barrière, encore"
    },
    {
     "id": "ap8",
     "imposed": "tarsal",
     "price": 25,
-    "scriptId": null,
+    "scriptId": "sc-silence",
     "title": "Silence de lecture"
    },
    {
     "id": "ap9",
     "imposed": "stari",
     "price": 15,
-    "scriptId": null,
+    "scriptId": "sc-lumiere",
     "title": "Essais de lumière à la Source"
    },
    {
     "id": "ap10",
     "imposed": "machoc",
     "price": 45,
-    "scriptId": null,
+    "scriptId": "sc-reunion",
     "title": "Réunion de chantier n° 4"
    }
   ],
