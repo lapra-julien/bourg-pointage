@@ -99,7 +99,7 @@
       </button>
     </div>
 
-    <section id="arrivals-home" class="arrivals-panel" aria-label="Prochaines arrivées"></section>
+    <div id="home-aparte-card" class="home-aparte-card hidden" aria-label="Aparté prêt à regarder"></div>
 
     <div class="home-choices">
       <button class="big-choice saisies" id="btn-go-saisies">
@@ -234,9 +234,11 @@
     <!-- BOUTIQUE À APARTÉS -->
     <div id="vpanel-boutique" class="vpanel hidden">
       <div class="shop-head">
-        <p>Okuba vend les apartés sans jamais en dévoiler le contenu. « C'est le principe d'un potin. » Choisis le partenaire de scène, puis achète.</p>
+        <p>Okuba transmet les demandes d'aparté sans jamais en dévoiler le contenu. « C'est le principe d'un potin. » Le MJ propose le premier personnage ; <strong>tu choisis librement le second</strong> parmi tous les habitants. Si la scène du duo est déjà écrite, elle arrive tout de suite ; sinon, le MJ l'écrit de son côté et te prévient quand elle est prête.</p>
         <button class="action-btn reroll" id="btn-reroll">🔀 Relancer la sélection — 5 Potins</button>
       </div>
+      <div id="shop-ready"></div>
+      <div id="shop-pending"></div>
       <div id="shop-list"></div>
     </div>
 
@@ -253,6 +255,17 @@
         <button class="close-btn" id="btn-close-fiche">✕</button>
       </div>
       <div id="fiche-content"></div>
+    </div>
+  </div>
+
+  <!-- ══════════ DÉTAIL D'UNE JAUGE (modale, au toucher sur une mini-jauge du bandeau) ══════════ -->
+  <div id="gauge-overlay" class="overlay center hidden">
+    <div class="overlay-box fiche-box">
+      <div class="overlay-head">
+        <h3>📊 Détail de la jauge</h3>
+        <button class="close-btn" id="btn-close-gauge">✕</button>
+      </div>
+      <div id="gauge-content"></div>
     </div>
   </div>
 

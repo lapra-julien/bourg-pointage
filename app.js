@@ -48,6 +48,8 @@ function defaultPlayer() {
     missions: {},          // id -> {status:'encours'|'terminee', assignee, endsAt, doneAt}
     shopOffset: 0,
     watched: [],           // {scriptId, title, date}
+    pendingApartes: [],    // demandes d'aparté en attente du MJ : {id, offerId, firstId, secondId, tier, title, requestedAt}
+    readyApartes: [],      // apartés livrés (stock immédiat ou écrits par le MJ) : {id, requestId?, title, firstId, secondId, tier, script, readyAt, watched}
     stamps: {},            // anti-abus : axe -> {date, label} du dernier pointage (Boisson/Effort/Japonais : 1/jour)
     lastGymDate: null,
     createdAt: new Date().toISOString()
@@ -55,7 +57,7 @@ function defaultPlayer() {
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -148,9 +150,29 @@ async function syncPlayerFromMJ() {
     const remoteRev = typeof remote.mjRevision === "number" ? remote.mjRevision : 0;
     const localRev = typeof P.mjRevision === "number" ? P.mjRevision : 0;
     if (remoteRev <= localRev) return;
+    const prevPending = Array.isArray(P.pendingApartes) ? P.pendingApartes : [];
+    const prevReady = Array.isArray(P.readyApartes) ? P.readyApartes : [];
     P = remote;
     if (!P.stamps) P.stamps = {};
     if (typeof P.mjRevision !== "number") P.mjRevision = remoteRev;
+    if (!Array.isArray(P.pendingApartes)) P.pendingApartes = [];
+    if (!Array.isArray(P.readyApartes)) P.readyApartes = [];
+    /* Filet « demandes d'aparté » : l'adoption reste intégrale, sauf que
+       les demandes locales créées après le dernier état lu par le MJ
+       (donc absentes de l'état adopté) sont conservées — à condition
+       qu'aucun aparté livré dans l'état adopté ne les satisfasse
+       (appariement par requestId/id, sinon par la paire de personnages).
+       Symétriquement, un aparté prêt purement local (livraison du stock
+       immédiat) absent de l'état adopté est conservé. */
+    for (const lp of prevPending) {
+      if (P.pendingApartes.some(p => p.id === lp.id)) continue;
+      const satisfied = P.readyApartes.some(r => r.requestId === lp.id || r.id === lp.id ||
+        (r.firstId && r.secondId && samePair(r.firstId, r.secondId, lp.firstId, lp.secondId)));
+      if (!satisfied) P.pendingApartes.push(lp);
+    }
+    for (const lr of prevReady) {
+      if (!P.readyApartes.some(r => r.id === lr.id)) P.readyApartes.push(lr);
+    }
     save(); // persiste l'adoption en local ; la pousse débouncée repart avec la nouvelle révision
   } catch (e) { /* base injoignable : l'état local fait foi */ }
 }
@@ -215,6 +237,9 @@ function addGauge(axis, pts, label) {
   save(); renderBandeau();
 }
 
+/* Paire de personnages, ordre indifférent (apartés : scripts, demandes, livraisons). */
+function samePair(a1, a2, b1, b2) { return (a1 === b1 && a2 === b2) || (a1 === b2 && a2 === b1); }
+
 /* ── Navigation ───────────────────────────────────────────────── */
 function showScreen(name) {
   $$(".screen").forEach(s => s.classList.add("hidden"));
@@ -235,56 +260,62 @@ function renderBandeau() {
   $("#bandeau-potins").textContent = `🪙 ${P.potins} Potins`;
   $("#bandeau-gauges").innerHTML = AXES.map(a => {
     const g = MJ.gauges[a], v = P.gauges[a];
-    return `<div class="mini-gauge mg-${a}"><span class="mg-label"><span class="mg-name">${axisIcon(a, "ti-mini")}${g.label}</span><span>${v}/${g.seuil}</span></span><span class="mg-bar"><span class="mg-fill" style="width:${Math.min(100, v / g.seuil * 100)}%"></span></span></div>`;
+    return `<button type="button" class="mini-gauge mg-${a}" data-gauge="${a}" title="Jauge ${g.label} — toucher pour le détail"><span class="mg-label"><span class="mg-name">${axisIcon(a, "ti-mini")}${g.label}</span><span>${v}/${g.seuil}</span></span><span class="mg-bar"><span class="mg-fill" style="width:${Math.min(100, v / g.seuil * 100)}%"></span></span></button>`;
   }).join("");
-  renderArrivals();
 }
+/* Détail d'une jauge au toucher (modale, fermeture au ✕ ou au toucher
+   hors fenêtre — comme la fiche d'habitant du village). Le bandeau est
+   re-rendu souvent : l'écouteur est délégué, posé une seule fois. */
+$("#bandeau-gauges").addEventListener("click", e => {
+  const btn = e.target.closest("[data-gauge]");
+  if (btn) openGauge(btn.dataset.gauge);
+});
+function openGauge(axis) {
+  const g = MJ.gauges[axis];
+  if (!g) return;
+  const v = P.gauges[axis], reste = g.seuil - v;
+  const pct = Math.min(100, Math.round(v / g.seuil * 100));
+  $("#gauge-content").innerHTML = `
+    <div class="gauge-modal">
+      <div class="gauge-modal-top">
+        ${axisIcon(axis)}
+        <div>
+          <h4>${g.label}</h4>
+          <p class="res-note">L'axe de ${g.lieu} — chaque jauge pleine fait venir un nouvel habitant.</p>
+        </div>
+      </div>
+      <div class="gauge-bar mg-${axis}"><span class="mg-bar"><span class="mg-fill" style="width:${pct}%"></span></span></div>
+      <p class="fiche-row"><span class="fiche-label">Progression</span><span><strong>${v}/${g.seuil}</strong> points</span></p>
+      <p class="fiche-row"><span class="fiche-label">Avant l'arrivée</span><span>${reste > 1 ? `Plus que <strong>${reste} points</strong>` : `Plus que <strong>1 point</strong> !`}</span></p>
+      <p class="gauge-how">Se remplit avec ${AXIS_REAL[axis]}.</p>
+      ${P.arrivalsPending ? `<p class="gauge-how">🎉 Une arrivée est déjà en attente — le MJ l'annoncera très bientôt !</p>` : ""}
+    </div>`;
+  $("#gauge-overlay").classList.remove("hidden");
+}
+function closeGauge() { $("#gauge-overlay").classList.add("hidden"); }
+$("#btn-close-gauge").addEventListener("click", closeGauge);
+$("#gauge-overlay").addEventListener("click", e => { if (e.target.id === "gauge-overlay") closeGauge(); });
 
-/* ── Prochaines arrivées : LE cœur du jeu ─────────────────────────
-   Chaque jauge d'axe remplit vers l'arrivée d'un nouveau Pokémon.
-   À mi-jauge, une silhouette se dessine au bord du village (arrivée
-   annoncée) ; jauge pleine = arrivée en attente d'annonce par le MJ. */
+/* Les jauges vivent dans le bandeau (mini-barres des 4 axes) : la
+   grande section détaillée « Prochaines arrivées » de l'accueil
+   faisait doublon avec lui — supprimée le 2026-12-01 à la demande du
+   joueur. Le DÉTAIL de chaque jauge reste accessible AU CLIC sur sa
+   mini-jauge : une modale (même esprit que la fiche Pokémon du
+   village) affiche progression, points restants avant l'arrivée et
+   comment la jauge se remplit. */
 /* Icônes de types officielles : sprite SVG défini dans index.html
    (pastille ronde colorée + pictogramme blanc, comme la planche des jeux). */
 const axisIcon = (a, cls = "") => `<svg class="type-icon ${cls}" aria-hidden="true"><use href="#type-${a}"/></svg>`;
+/* « Comment ça se remplit » par axe (ancien texte des cartes détaillées). */
 const AXIS_REAL = {
   combat: "ton sport et tes protéines",
   plante: "tes repas équilibrés",
   eau: "tes boissons non sucrées",
   psy: "ton japonais"
 };
-function arrivalsHTML() {
-  const pending = P.arrivalsPending > 0;
-  const rows = AXES.map(a => {
-    const g = MJ.gauges[a], v = P.gauges[a], reste = g.seuil - v;
-    const pct = Math.min(100, Math.round(v / g.seuil * 100));
-    const mi = pct >= 50;
-    return `<div class="arr-row arr-${a}">
-      <div class="arr-icon">${axisIcon(a)}</div>
-      <div class="arr-body">
-        <div class="arr-top"><strong>${g.label}</strong><span class="arr-seuil" title="${v} points sur ${g.seuil}"><span class="pokeball sm" aria-hidden="true"></span>${v}/${g.seuil}</span></div>
-        <div class="arr-bar-wrap"><span class="exp-tag">EXP</span><div class="arr-bar"><div class="arr-fill" style="width:${pct}%"></div>${mi ? `<div class="arr-silhouette" title="Une silhouette au bord du village">?</div>` : ""}</div></div>
-        <p class="arr-reste">${reste > 1 ? `Plus que <strong>${reste} points</strong> avant une arrivée` : `Plus que <strong>1 point</strong> avant une arrivée !`}</p>
-        <p class="arr-real">Se remplit avec ${AXIS_REAL[a]}.</p>
-        ${mi ? `<p class="arr-teaser">🌫️ Une silhouette se dessine au bord du village, côté ${g.lieu}…</p>` : ""}
-      </div>
-    </div>`;
-  }).join("");
-  return `
-    <h3 class="arr-title">✨ Prochaines arrivées</h3>
-    <p class="arr-sub">Chaque jauge pleine fait venir un <strong>nouveau Pokémon</strong> habiter le village. C'est ta vraie vie qui les attire.</p>
-    ${pending ? `<div class="arr-pending">🎉 <strong>Arrivée en attente !</strong> Un nouveau visiteur est au bord du village — le MJ annoncera son arrivée très bientôt.</div>` : ""}
-    ${rows}`;
-}
-function renderArrivals() {
-  if (!MJ || !P) return;
-  // Les jauges « Prochaines arrivées » ne vivent que sur l'accueil
-  // (le joueur les trouvait redondantes dans la vue Village).
-  const home = $("#arrivals-home");
-  if (home) { home.innerHTML = arrivalsHTML(); home.classList.toggle("has-pending", P.arrivalsPending > 0); }
-}
 function renderHome() {
   $("#home-opening-cta").classList.toggle("hidden", P.openingSeen);
+  renderAparteAlert();
   const enCours = Object.values(P.missions).filter(m => m.status === "encours").length;
   const today = P.dayLog.filter(l => l.date === todayStr()).length;
   const closest = AXES.map(a => ({ a, reste: MJ.gauges[a].seuil - P.gauges[a] })).sort((x, y) => x.reste - y.reste)[0];
@@ -294,9 +325,28 @@ function renderHome() {
       <li>🏘️ ${MJ.residents.length} habitants présents · 🪙 ${P.potins} Potins</li>
       <li>✅ ${today} pointage(s) aujourd'hui · 📋 ${enCours} mission(s) en cours</li>
       <li>🎭 ${MJ.shop.offers.length} apartés proposés à la boutique · 💭 ${P.watched.length} souvenir(s)</li>
+      ${P.pendingApartes.length ? `<li>⏳ ${P.pendingApartes.length} demande(s) d'aparté chez le MJ — la scène s'écrit de son côté…</li>` : ""}
       ${P.arrivalsPending ? `<li class="alert">✨ ${P.arrivalsPending} arrivée en attente d'annonce par le MJ !</li>` : ""}
       <li>🌱 Prochaine arrivée la plus proche : axe ${MJ.gauges[closest.a].label} (plus que ${closest.reste} point(s))</li>
     </ul>`;
+}
+/* Carte d'annonce de l'accueil : un aparté livré et pas encore regardé
+   attend le joueur. Le bouton joue la scène directement (lecteur VN) ;
+   une fois lue jusqu'au bout, la carte disparaît (renderHome est
+   rappelé à la fin de la lecture). */
+function renderAparteAlert() {
+  const card = $("#home-aparte-card");
+  if (!card || !P) return;
+  const prets = (P.readyApartes || []).filter(r => !r.watched);
+  if (!prets.length) { card.classList.add("hidden"); card.innerHTML = ""; return; }
+  const r0 = prets[0];
+  const duo = [residentById(r0.firstId)?.name, residentById(r0.secondId)?.name].filter(Boolean).join(" & ");
+  card.innerHTML = `
+    <span class="aa-emoji">🎭</span>
+    <span class="aa-text"><strong>${prets.length > 1 ? `${prets.length} apartés t'attendent` : "Un aparté t'attend"}</strong><small>« ${r0.title} »${duo ? ` — ${duo}` : ""}</small></span>
+    <button class="action-btn aa-btn" data-ready-play="${r0.id}">Regarder</button>`;
+  card.classList.remove("hidden");
+  card.querySelector("[data-ready-play]").addEventListener("click", () => playReadyAparte(r0.id));
 }
 
 /* ═══════════════ SAISIES ═══════════════ */
@@ -766,55 +816,158 @@ setInterval(() => {
   if (changed) { save(); renderBandeau(); if (!$("#missions-overlay").classList.contains("hidden")) renderMissions(); renderVillagePanels(); initWalkers(); }
 }, 2000);
 
-/* ═══════════════ BOUTIQUE À APARTÉS ═══════════════ */
+/* ═══════════════ BOUTIQUE À APARTÉS — MODE « DEMANDE » ═══════════════
+   Décidé par le joueur le 2026-12-01 : le choix du second Pokémon doit
+   être LIBRE. Le MJ propose le premier personnage (l'offre) ; le joueur
+   choisit le second parmi TOUS les résidents et paie à la demande :
+   - si une scène de ce duo est déjà écrite (stock : les scripts publiés
+     par le MJ dans aparte_scripts), elle est livrée IMMÉDIATEMENT dans
+     les « apartés prêts » — aucune demande n'est envoyée au MJ (seul
+     l'achat est journalisé, comme avant, avec instant: true) ;
+   - sinon, la demande part dans player_inputs (kind aparte_request) et
+     reste affichée en « Demandes en cours » ; le MJ écrit la scène de
+     son côté et la dépose dans player_state (readyApartes, mjRevision
+     incrémenté) — l'appli l'affiche à l'ouverture suivante et le MJ
+     prévient le joueur dans le fil.
+   Une scène déjà dans l'album de souvenirs se relit gratuitement,
+   comme avant. Les prix restent les paliers de l'offre (15/25/35/45). */
 let shopSelection = {}; // offerId -> partnerId choisi
 function visibleOffers() {
   const pool = MJ.shop.offers, n = MJ.shop.visibleCount, out = [];
   for (let i = 0; i < Math.min(n, pool.length); i++) out.push(pool[(P.shopOffset + i) % pool.length]);
   return out;
 }
-function scriptReadyFor(offer, partnerId) {
-  if (!offer.scriptId) return false;
-  const sc = MJ.scripts[offer.scriptId];
-  return sc && sc.pair.includes(offer.imposed) && sc.pair.includes(partnerId);
+/* Stock immédiat : cherche une scène déjà écrite pour ce duo.
+   Les scripts publiés identifient leurs personnages par `pair`
+   (deux ids de résidents, ordre indifférent). Si le script lié à
+   l'offre correspond au duo, c'est lui qui est livré ; sinon le
+   premier script publié dont la paire correspond (ordre des clés). */
+function stockScriptFor(offer, partnerId) {
+  const firstId = offer.imposed;
+  const matches = Object.entries(MJ.scripts).filter(([, sc]) => sc && Array.isArray(sc.pair) && samePair(sc.pair[0], sc.pair[1], firstId, partnerId));
+  if (!matches.length) return null;
+  const own = matches.find(([id]) => id === offer.scriptId);
+  const [scriptId, script] = own || matches[0];
+  return { scriptId, script };
+}
+/* État d'un duo (offre + partenaire choisi), du plus « disponible »
+   au plus « à écrire » : pret (livré, non vu) > vu (souvenirs) >
+   encours (demande déjà envoyée) > stock (scène écrite, livrable
+   tout de suite) > demande (le MJ devra écrire la scène). */
+function aparteStateFor(offer, partnerId) {
+  const firstId = offer.imposed;
+  const ready = (P.readyApartes || []).find(r => r.firstId && r.secondId && samePair(r.firstId, r.secondId, firstId, partnerId));
+  if (ready && !ready.watched) return { etat: "pret", ready };
+  const stock = stockScriptFor(offer, partnerId);
+  if (stock && P.watched.some(w => w.scriptId === stock.scriptId)) return { etat: "vu", action: () => playAparte(stock.scriptId) };
+  if (ready && ready.watched) return { etat: "vu", action: () => playReadyAparte(ready.id) };
+  if ((P.pendingApartes || []).some(p => p.offerId === offer.id && p.secondId === partnerId)) return { etat: "encours" };
+  if (stock) return { etat: "stock", stock };
+  return { etat: "demande" };
+}
+function duoNames(firstId, secondId) {
+  return [residentById(firstId)?.name, residentById(secondId)?.name].filter(Boolean).join(" & ");
 }
 function renderShop() {
+  renderShopReady();
+  renderShopPending();
   $("#shop-list").innerHTML = visibleOffers().map(o => {
     const imp = residentById(o.imposed);
-    const partners = MJ.residents.filter(r => r.id !== o.imposed);
-    const sel = shopSelection[o.id] || (o.scriptId ? MJ.scripts[o.scriptId].pair.find(x => x !== o.imposed) : partners[0]?.id);
+    const partners = MJ.residents.filter(r => r.id !== o.imposed); // TOUS les résidents actuels : choix libre
+    const sel = shopSelection[o.id] && partners.some(r => r.id === shopSelection[o.id]) ? shopSelection[o.id] : partners[0]?.id;
     shopSelection[o.id] = sel;
-    const ready = scriptReadyFor(o, sel);
-    const dejaVu = o.scriptId && P.watched.some(w => w.scriptId === o.scriptId);
+    const st = aparteStateFor(o, sel);
+    const badge = {
+      pret: `<span class="scene-badge ready">🎬 Prêt à regarder — il t'attend ci-dessus</span>`,
+      vu: `<span class="scene-badge ready">💭 Déjà dans tes souvenirs — relecture gratuite</span>`,
+      encours: `<span class="scene-badge pending">⏳ Demande déjà envoyée — le MJ écrit la scène</span>`,
+      stock: `<span class="scene-badge ready">🎬 Scène déjà écrite — livraison immédiate</span>`,
+      demande: `<span class="scene-badge pending">✍️ Sur demande — le MJ écrira ce duo de son côté</span>`
+    }[st.etat];
+    const bouton = {
+      pret: `<button class="buy-btn" data-request="${o.id}">🎬 Regarder cet aparté</button>`,
+      vu: `<button class="buy-btn replay" data-request="${o.id}">↻ Rejouer cet aparté (déjà dans tes souvenirs)</button>`,
+      encours: `<button class="buy-btn" data-request="${o.id}" disabled>⏳ Demande en cours…</button>`,
+      stock: `<button class="buy-btn" data-request="${o.id}">Demander cet aparté — ${o.price} Potins 🎬</button>`,
+      demande: `<button class="buy-btn" data-request="${o.id}">Demander cet aparté — ${o.price} Potins</button>`
+    }[st.etat];
     return `<div class="aparte-card">
       <h4>« ${o.title} »</h4>
       <div class="aparte-imposed">
         <img src="${officialArt(imp.dex)}" alt="${imp.name}">
-        <span><strong>${imp.name}</strong><br><small>imposé par le MJ — choisis son partenaire de scène :</small></span>
+        <span><strong>${imp.name}</strong><br><small>proposé par le MJ — choisis LIBREMENT son partenaire de scène :</small></span>
         <span class="aparte-price">${o.price} 🪙</span>
       </div>
       <div class="partner-row">
-        ${partners.map(r => `<button class="partner-chip ${r.id === sel ? "selected" : ""}" data-offer="${o.id}" data-partner="${r.id}"><img src="${villageSprite(r.dex)}" alt="">${r.name}${o.scriptId && MJ.scripts[o.scriptId].pair.includes(r.id) ? " ⭐" : ""}</button>`).join("")}
+        ${partners.map(r => `<button class="partner-chip ${r.id === sel ? "selected" : ""}" data-offer="${o.id}" data-partner="${r.id}"><img src="${villageSprite(r.dex)}" alt="">${r.name}</button>`).join("")}
       </div>
-      <span class="scene-badge ${ready ? "ready" : "pending"}">${ready ? "🎬 Scène prête à jouer" : "✍️ Le MJ écrira ce duo"}</span>
-      <button class="buy-btn ${dejaVu ? "replay" : ""}" data-buy="${o.id}" ${ready ? "" : "disabled"}>${dejaVu ? "↻ Rejouer cet aparté (déjà dans tes souvenirs)" : ready ? `Acheter et regarder — ${o.price} Potins` : "Choisis le partenaire ⭐ pour la scène déjà écrite"}</button>
+      ${badge}
+      ${bouton}
     </div>`;
   }).join("");
   $$("#shop-list .partner-chip").forEach(ch => ch.addEventListener("click", () => { shopSelection[ch.dataset.offer] = ch.dataset.partner; renderShop(); }));
-  $$("#shop-list .buy-btn").forEach(b => b.addEventListener("click", () => buyAparte(b.dataset.buy)));
+  $$("#shop-list .buy-btn").forEach(b => b.addEventListener("click", () => requestAparte(b.dataset.request)));
 }
-function buyAparte(offerId) {
+/* Sections « prêts » et « en cours » de la boutique. */
+function renderShopReady() {
+  const box = $("#shop-ready"); if (!box) return;
+  const prets = P.readyApartes || [];
+  box.innerHTML = prets.length ? `
+    <h4 class="shop-section-title">🎬 Apartés prêts à regarder</h4>
+    ${prets.map(r => `<div class="aparte-card ready-card">
+      <h4>« ${r.title} »</h4>
+      <p class="res-meta">${duoNames(r.firstId, r.secondId)} · ${r.watched ? "déjà regardé — il reste relisible ici et dans tes souvenirs" : "livré par le MJ, il t'attendait !"}</p>
+      <button class="buy-btn ${r.watched ? "replay" : ""}" data-ready-play="${r.id}">${r.watched ? "↻ Rejouer" : "🎬 Regarder"}</button>
+    </div>`).join("")}` : "";
+  box.querySelectorAll("[data-ready-play]").forEach(b => b.addEventListener("click", () => playReadyAparte(b.dataset.readyPlay)));
+}
+function renderShopPending() {
+  const box = $("#shop-pending"); if (!box) return;
+  const demandes = P.pendingApartes || [];
+  box.innerHTML = demandes.length ? `
+    <h4 class="shop-section-title">⏳ Demandes en cours</h4>
+    ${demandes.map(p => `<div class="aparte-card pending-card">
+      <h4>« ${p.title} »</h4>
+      <p class="res-meta">${duoNames(p.firstId, p.secondId)} · ${p.tier} 🪙 payés · demandée le ${new Date(p.requestedAt).toLocaleDateString("fr-FR")}</p>
+      <span class="scene-badge pending">✍️ Le MJ écrit la scène de son côté — tu seras prévenu quand elle sera prête</span>
+    </div>`).join("")}` : "";
+}
+/* Le cœur du mode demande : débit immédiat, puis livraison immédiate
+   (stock) ou envoi de la demande au MJ (aparte_request). */
+function requestAparte(offerId) {
   const o = MJ.shop.offers.find(x => x.id === offerId);
   const partner = shopSelection[offerId];
-  if (!scriptReadyFor(o, partner)) { toast("✍️ Ce duo n'a pas encore sa scène écrite — le MJ s'en chargera."); return; }
-  const dejaVu = P.watched.some(w => w.scriptId === o.scriptId);
-  if (!dejaVu) {
-    if (P.potins < o.price) { toast(`🪙 Il te manque ${o.price - P.potins} Potins. Les missions et la salle sont tes amies…`); return; }
-    P.potins -= o.price;
-    logInput("achat_aparte", { offer: offerId, scriptId: o.scriptId, partner, price: o.price });
-    save(); renderBandeau();
+  if (!o || !partner) return;
+  const st = aparteStateFor(o, partner);
+  if (st.etat === "vu") { st.action(); return; }
+  if (st.etat === "pret") { playReadyAparte(st.ready.id); return; }
+  if (st.etat === "encours") { toast("⏳ Cette demande est déjà chez le MJ — encore un peu de patience."); return; }
+  if (P.potins < o.price) { toast(`🪙 Il te manque ${o.price - P.potins} Potins. Les missions et la salle sont tes amies…`); return; }
+  P.potins -= o.price; // débit immédiat, comme un achat
+  if (st.etat === "stock") {
+    const sc = st.stock.script;
+    P.readyApartes.push({
+      id: "stock-" + st.stock.scriptId,
+      title: sc.title, firstId: o.imposed, secondId: partner, tier: o.price,
+      script: { title: sc.title, pair: [...sc.pair], lines: sc.lines },
+      readyAt: new Date().toISOString(), watched: false, fromStock: true
+    });
+    // Pas de aparte_request : rien à écrire pour le MJ. L'achat est
+    // journalisé comme avant (instant: true = livraison immédiate).
+    logInput("achat_aparte", { offer: offerId, scriptId: st.stock.scriptId, partner, price: o.price, instant: true });
+    save(); renderBandeau(); renderShop(); renderHome();
+    toast("🎬 Livré tout de suite : cette scène était déjà écrite ! Elle t'attend dans les apartés prêts de la boutique.", 5000);
+    return;
   }
-  playAparte(o.scriptId);
+  const req = {
+    id: "req-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+    offerId, firstId: o.imposed, secondId: partner, tier: o.price, title: o.title,
+    requestedAt: new Date().toISOString()
+  };
+  P.pendingApartes.push(req);
+  logInput("aparte_request", { firstId: req.firstId, secondId: req.secondId, tier: req.tier, title: req.title, requestedAt: req.requestedAt });
+  save(); renderBandeau(); renderShop(); renderHome();
+  toast("🎭 Demande transmise à Okuba ! Le MJ écrira la scène de son côté, à son rythme — tu seras prévenu quand elle sera prête.", 5200);
 }
 $("#btn-reroll").addEventListener("click", () => {
   const cost = MJ.shop.rerollCost;
@@ -827,7 +980,14 @@ function renderSouvenirs() {
   $("#vpanel-souvenirs").innerHTML = `
     <div class="reg-head">💭 <strong>Album de souvenirs</strong> — les apartés que tu as vécus restent ici, à revoir quand tu veux.</div>
     ${P.watched.length ? P.watched.map(w => `<div class="aparte-card"><h4>« ${w.title} »</h4><p class="res-meta">Vu le ${new Date(w.date).toLocaleDateString("fr-FR")}</p><button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button></div>`).join("") : `<p class="empty-note">Aucun souvenir pour l'instant. La Boutique à Apartés est ouverte, juste à côté.</p>`}`;
-  $$("#vpanel-souvenirs [data-replay]").forEach(b => b.addEventListener("click", () => playAparte(b.dataset.replay)));
+  $$("#vpanel-souvenirs [data-replay]").forEach(b => b.addEventListener("click", () => replayAparte(b.dataset.replay)));
+}
+/* Relecture depuis l'album : les souvenirs pointent soit un script
+   publié par le MJ (MJ.scripts), soit un aparté livré (readyApartes,
+   dont l'id sert de scriptId dans P.watched). */
+function replayAparte(id) {
+  if (MJ.scripts[id]) playAparte(id);
+  else playReadyAparte(id);
 }
 
 /* ═══════════════ LECTEURS VISUAL NOVEL ═══════════════ */
@@ -883,24 +1043,49 @@ function playOpening() { vnPlayer.play(MJ.opening, { okuba: "right" }); }
 $("#btn-opening").addEventListener("click", playOpening);
 $("#btn-replay-opening").addEventListener("click", playOpening);
 
-let currentScriptId = null;
+/* Lecture en cours : { kind: "mj", scriptId } pour un script publié,
+   { kind: "ready", id } pour un aparté livré (stock ou écrit par le MJ).
+   La lecture COMPLÈTE (onEnd du lecteur) marque l'aparté comme vu et
+   l'ajoute à l'album de souvenirs ; fermer avant la fin ne marque rien. */
+let currentPlay = null;
 const apPlayer = makePlayer("ap", () => {
-  if (currentScriptId && !P.watched.some(w => w.scriptId === currentScriptId)) {
-    P.watched.push({ scriptId: currentScriptId, title: MJ.scripts[currentScriptId].title, date: new Date().toISOString() });
+  if (currentPlay && currentPlay.kind === "mj" && !P.watched.some(w => w.scriptId === currentPlay.scriptId)) {
+    P.watched.push({ scriptId: currentPlay.scriptId, title: MJ.scripts[currentPlay.scriptId].title, date: new Date().toISOString() });
     save(); toast("💭 Aparté ajouté à ton album de souvenirs.");
   }
-  currentScriptId = null;
+  if (currentPlay && currentPlay.kind === "ready") {
+    const entry = (P.readyApartes || []).find(r => r.id === currentPlay.id);
+    if (entry && !entry.watched) {
+      entry.watched = true;
+      if (!P.watched.some(w => w.scriptId === entry.id)) {
+        P.watched.push({ scriptId: entry.id, title: entry.title, date: new Date().toISOString() });
+      }
+      save(); renderHome(); renderShop(); // la carte d'accueil « Un aparté t'attend » disparaît
+      toast("💭 Aparté ajouté à ton album de souvenirs.");
+    }
+  }
+  currentPlay = null;
 });
-function playAparte(scriptId) {
-  currentScriptId = scriptId;
-  const sc = MJ.scripts[scriptId];
-  const sides = {}; sides[sc.pair[0]] = "left"; sides[sc.pair[1]] = "right";
+function playScriptObject(sc, fallbackTitle) {
+  const sides = {}; if (Array.isArray(sc.pair)) { sides[sc.pair[0]] = "left"; sides[sc.pair[1]] = "right"; }
   // carte de titre du plateau (première « ligne »)
-  const lines = [{ speaker: "narrateur", text: `🎭 Aparté — « ${sc.title} »` }, ...sc.lines];
+  const lines = [{ speaker: "narrateur", text: `🎭 Aparté — « ${sc.title || fallbackTitle} »` }, ...sc.lines];
   apPlayer.play(lines, sides);
 }
+function playAparte(scriptId) {
+  const sc = MJ.scripts[scriptId];
+  if (!sc) return;
+  currentPlay = { kind: "mj", scriptId };
+  playScriptObject(sc);
+}
+function playReadyAparte(id) {
+  const entry = (P.readyApartes || []).find(r => r.id === id);
+  if (!entry || !entry.script) return;
+  currentPlay = { kind: "ready", id };
+  playScriptObject(entry.script, entry.title);
+}
 $("#ap-box").addEventListener("click", () => apPlayer.next());
-$("#ap-close").addEventListener("click", () => { $("#aparte-overlay").classList.add("hidden"); currentScriptId = null; });
+$("#ap-close").addEventListener("click", () => { $("#aparte-overlay").classList.add("hidden"); currentPlay = null; });
 
 /* ═══════════════ DÉMARRAGE ═══════════════ */
 async function boot() {

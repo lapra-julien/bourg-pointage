@@ -48,9 +48,6 @@
   --ink:#20242E;            /* encre des bordures DS */
   --ink-deep:#12151D;
   --ds-paper:#FBF9EF;       /* fond clair des boîtes de dialogue */
-  --exp-1:#7FD0F7;          /* barre EXP : dégradé bleu segmenté */
-  --exp-2:#2E9BE6;
-  --exp-3:#1668C4;
   --rouge-ds:#D83828;
   --ds-frame:3px solid var(--ink);
   --ds-lisere:inset 0 0 0 2px rgba(255,253,244,.95), inset 0 0 0 5px rgba(201,162,39,.38);
@@ -121,11 +118,21 @@ img{image-rendering:auto}
   box-shadow:inset 0 0 0 1.5px rgba(0,0,0,.7), inset 0 2px 5px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.35);
 }
 .bandeau-gauges{display:flex;gap:6px;margin-top:9px;flex-wrap:wrap}
-.mini-gauge{ /* mini barre façon fiche, sur l'écran du haut */
+.mini-gauge{ /* mini barre façon fiche, sur l'écran du haut — BOUTON : le détail de la jauge s'ouvre au toucher */
   flex:1 1 70px;background:rgba(6,10,20,.48);border:2px solid rgba(5,7,12,.85);
   border-radius:8px;padding:4px 7px;font-size:.72rem;line-height:1.25;
   box-shadow:inset 0 0 0 1.5px rgba(244,241,228,.35), inset 0 2px 4px rgba(0,0,0,.4);
+  font-family:inherit;color:inherit;text-align:left;cursor:pointer;
 }
+.mini-gauge:active{transform:translateY(1px)}
+/* Modale de détail d'une jauge (même esprit que la fiche d'habitant) */
+.gauge-modal-top{display:flex;gap:12px;align-items:flex-start;margin-bottom:10px}
+.gauge-modal-top .type-icon{width:46px;height:46px;flex:none;filter:drop-shadow(0 2px 3px rgba(30,42,68,.35))}
+.gauge-modal-top h4{font-family:var(--font-jeu);font-weight:400;font-size:1.25rem;color:var(--nuit);letter-spacing:.4px}
+.gauge-bar{margin:4px 0 10px}
+.gauge-bar .mg-bar{display:block;height:15px;background:#070B14;border:2px solid rgba(32,36,46,.6);border-radius:99px;overflow:hidden}
+.gauge-bar .mg-fill{display:block;height:100%;border-radius:99px;transition:width .5s ease;box-shadow:inset 0 1px 0 rgba(255,255,255,.45)}
+.gauge-how{font-size:.9rem;color:var(--texte-doux);font-style:italic;margin-top:9px;line-height:1.45}
 .mini-gauge .mg-label{display:flex;justify-content:space-between;font-weight:700;font-variant-numeric:tabular-nums}
 .mini-gauge .mg-bar{display:block;height:8px;background:#070B14;border:1.5px solid rgba(244,241,228,.45);border-radius:99px;margin-top:3px;overflow:hidden}
 .mini-gauge .mg-fill{display:block;height:100%;border-radius:99px;transition:width .5s ease;box-shadow:inset 0 1px 0 rgba(255,255,255,.45)}
@@ -272,39 +279,6 @@ img{image-rendering:auto}
 .home-etat li{padding:3px 0}
 .home-etat .alert{color:var(--terre-fonce);font-weight:700}
 
-/* ── Prochaines arrivées : barres EXP des fiches DS ── */
-.arrivals-panel{
-  margin-top:16px;background:linear-gradient(180deg,#FFFDF6,#FBF0D3);
-  border:var(--ds-frame);border-radius:20px;
-  box-shadow:var(--ds-lisere), 0 4px 14px rgba(30,42,68,.13);padding:15px 14px 9px;
-}
-.arrivals-panel.has-pending{
-  border-color:var(--dore-fonce);
-  box-shadow:0 0 0 3px rgba(233,206,122,.55), var(--ds-lisere), 0 10px 26px rgba(160,120,20,.28);
-}
-.arr-title{font-family:var(--font-jeu);font-weight:400;letter-spacing:.5px;color:var(--nuit);font-size:1.25rem}
-.arr-title::after{ /* séparateur Poké Ball */
-  content:"";display:block;height:16px;margin-top:8px;
-  background:
-    radial-gradient(circle at 50% 50%, #FFFDF6 0 2.5px, var(--ink) 2.5px 4px, transparent 4.5px) center/16px 16px no-repeat,
-    linear-gradient(180deg,#DE3B2C 0 44%, var(--ink) 44% 56%, #F6F2E4 56% 100%) center/16px 16px no-repeat,
-    linear-gradient(90deg, transparent 0, rgba(35,40,56,.35) 16%, rgba(35,40,56,.35) 84%, transparent 100%) center/100% 2px no-repeat;
-}
-.arr-sub{color:var(--texte-doux);font-size:.88rem;margin:3px 0 10px;line-height:1.45}
-.arr-pending{
-  background:linear-gradient(150deg,var(--dore-clair),var(--dore));color:var(--nuit-fonce);
-  border:2.5px solid var(--ink);border-radius:14px;padding:11px 13px;font-size:.95rem;margin-bottom:11px;
-  box-shadow:inset 0 0 0 2px rgba(255,255,255,.45), 0 4px 12px rgba(160,120,20,.35);
-  animation:pendingPulse 1.6s ease-in-out infinite;
-}
-@keyframes pendingPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.015)}}
-.arr-row{
-  display:flex;gap:11px;background:rgba(255,255,255,.65);
-  border:2px solid rgba(32,36,46,.55);border-radius:16px;padding:11px 12px;margin-bottom:9px;
-  box-shadow:inset 0 0 0 2px rgba(255,255,255,.85), inset 0 -6px 0 rgba(32,36,46,.05);
-}
-.arr-icon{flex:none;width:46px;height:46px;display:flex;align-items:center;justify-content:center}
-.arr-icon .type-icon{width:46px;height:46px;filter:drop-shadow(0 2px 3px rgba(30,42,68,.35))}
 /* ── Icônes de types officielles (sprite SVG) ─────────────────── */
 .type-icon{width:1.3em;height:1.3em;display:inline-block;vertical-align:-.32em;flex:none}
 .type-icon.ti-sm{width:17px;height:17px;vertical-align:-3px}
@@ -313,46 +287,6 @@ img{image-rendering:auto}
 .mg-name{display:inline-flex;align-items:center;gap:4px}
 .axe-tag{display:inline-flex;align-items:center;gap:5px}
 .axe-tag .type-icon{width:14px;height:14px;vertical-align:0}
-.arr-body{flex:1;min-width:0}
-.arr-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.arr-top strong{font-family:var(--font-jeu);font-weight:400;letter-spacing:.4px;color:var(--nuit);font-size:1.05rem}
-.arr-seuil{ /* compteur « 12/20 » façon fiche Pokémon */
-  display:inline-flex;align-items:center;gap:6px;
-  background:linear-gradient(180deg,#2A3040,#171B26);color:#F8F6EC;
-  font-size:.82rem;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:.6px;white-space:nowrap;
-  padding:3px 10px 3px 7px;border-radius:7px;border:2px solid var(--ink-deep);
-  box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.22), inset 0 2px 4px rgba(0,0,0,.55);
-}
-.arr-bar-wrap{display:flex;align-items:center;gap:8px;margin-top:7px}
-.exp-tag{ /* le « EXP » bleu qui précède la barre dans les jeux */
-  flex:none;font-family:var(--font-jeu);font-size:.85rem;font-weight:400;letter-spacing:1.5px;color:var(--exp-3);
-  text-shadow:0 1px 0 #fff, 0 0 5px rgba(255,255,255,.7);
-}
-.arr-bar{ /* cadre épais de la barre EXP */
-  position:relative;flex:1;height:24px;border-radius:999px;padding:3px;
-  background:linear-gradient(180deg,#3A4152,#1B1F2A);
-  border:2.5px solid var(--ink-deep);
-  box-shadow:inset 0 0 0 2px #F4F1E4, inset 0 3px 5px rgba(0,0,0,.45), 0 2px 5px rgba(30,42,68,.18);
-}
-.arr-fill{ /* dégradé bleu EXP, segmenté comme dans les jeux */
-  height:100%;border-radius:999px;transition:width .6s ease;min-width:0;
-  background:
-    repeating-linear-gradient(90deg, rgba(255,255,255,.30) 0 7px, rgba(255,255,255,0) 7px 14px),
-    linear-gradient(180deg,var(--exp-1) 0%,var(--exp-2) 48%,var(--exp-3) 100%);
-  box-shadow:inset 0 2px 0 rgba(255,255,255,.55), inset 0 -3px 0 rgba(0,40,90,.35);
-}
-.arr-silhouette{
-  position:absolute;right:-5px;top:-10px;width:29px;height:29px;border-radius:50%;
-  background:radial-gradient(circle at 35% 30%, #3A4767, #141B30 70%);
-  border:2px solid var(--dore-clair);color:var(--dore-clair);
-  display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1rem;
-  box-shadow:0 3px 8px rgba(19,28,48,.45);z-index:2;
-}
-.arr-reste{margin-top:7px;font-size:.93rem;color:var(--nuit)}
-.arr-reste strong{color:var(--terre-fonce)}
-.arr-real{font-size:.82rem;color:var(--texte-doux);font-style:italic}
-.arr-teaser{font-size:.85rem;color:var(--psy-fonce);font-weight:600;margin-top:3px}
-
 /* ── Cartes & saisies : fenêtres DS ───────────────── */
 .card{
   background:linear-gradient(180deg,var(--carte),#FBF2DC);
@@ -644,6 +578,21 @@ img{image-rendering:auto}
 .buy-btn:active{transform:translateY(2px);box-shadow:var(--ds-btn-presse)}
 .buy-btn:disabled{opacity:.45}
 .buy-btn.replay{background:linear-gradient(180deg,var(--nuit-clair),var(--nuit))}
+/* Demandes d'aparté : sections prêts / en cours + carte d'annonce accueil */
+.shop-section-title{font-family:var(--font-jeu);font-weight:400;font-size:1.15rem;color:var(--nuit);margin:14px 0 8px;letter-spacing:.3px}
+.aparte-card.ready-card{border-left-color:var(--sauge-fonce)}
+.aparte-card.pending-card{border-left-color:var(--dore)}
+.home-aparte-card{
+  display:flex;align-items:center;gap:12px;margin-top:14px;
+  background:linear-gradient(150deg,#8E1F2C,#7E1420 55%,#5F0E18);color:#FFF3E2;
+  border:var(--ds-frame);border-radius:var(--radius);
+  box-shadow:var(--ds-lisere), 0 4px 14px rgba(30,42,68,.25);padding:13px 14px;
+}
+.home-aparte-card .aa-emoji{font-size:1.7rem}
+.home-aparte-card .aa-text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.home-aparte-card .aa-text strong{font-family:var(--font-jeu);font-weight:400;font-size:1.15rem;letter-spacing:.4px}
+.home-aparte-card .aa-text small{opacity:.88;font-size:.86rem;font-style:italic}
+.home-aparte-card .aa-btn{flex:none;background:linear-gradient(180deg,var(--dore-clair),var(--dore));color:var(--nuit-fonce)}
 
 /* ── Boîtes de dialogue façon jeux DS ─────────────
    Fond clair, double bordure sombre caractéristique,
