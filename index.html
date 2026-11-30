@@ -17,6 +17,13 @@
 </head>
 <body>
 
+<!-- ══════════ ÉCRAN DE CHARGEMENT (masqué dès que l'appli est prête) ══════════ -->
+<div id="splash" class="splash" aria-hidden="true">
+  <img src="assets/loading/okuba-normal.png" alt="">
+  <p class="splash-title">Bourg Pointage</p>
+  <p class="splash-sub">Okuba ouvre la pointeuse…</p>
+</div>
+
 <!-- ══════════ SPRITE : ICÔNES DE TYPES OFFICIELLES (pastille ronde + pictogramme blanc, d'après la planche des jeux Pokémon) ══════════ -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
@@ -74,7 +81,7 @@
   <div class="bandeau-left">
     <span class="bandeau-village"><span class="pokeball" aria-hidden="true"></span> Bourg Pointage</span>
     <span class="ds-leds" aria-hidden="true"><i class="led r"></i><i class="led g"></i><i class="led b"></i></span>
-    <span class="bandeau-potins" id="bandeau-potins"><img class="pix-icon" src="assets/icons/nugget.png" alt="" aria-hidden="true"> 0 Potins</span>
+    <span class="bandeau-potins" id="bandeau-potins"><img class="pix-icon" src="assets/icons/potins.png" alt="" aria-hidden="true"> 0 Potins</span>
   </div>
   <div class="bandeau-gauges" id="bandeau-gauges"></div>
 </header>
@@ -84,11 +91,12 @@
   <!-- ══════════ ÉCRAN D'OUVERTURE : DEUX CHOIX ══════════ -->
   <section id="screen-home" class="screen">
     <div class="home-hero">
-      <h1><span class="h1-leaf">❧</span> Bourg Pointage <span class="h1-leaf flip">❧</span></h1>
+      <h1 class="home-logo-wrap"><img class="home-logo" src="assets/title-logo.png" alt="Bourg Pointage"></h1>
       <figure class="home-banner" id="home-banner" title="Entrer au village">
         <img src="assets/village-bg.png" alt="Le village de Bourg Pointage au matin : la Maison Commune, le dojo, la bibliothèque, la pointeuse sur la place, les jardins et la Source">
         <span class="banner-hint">Entrer au village ›</span>
       </figure>
+      <img class="home-deco" src="assets/okuba/okuba-24.png" alt="" aria-hidden="true">
       <p class="home-sub" id="home-okuba-line">Okuba tient la pointeuse. Le village t'attend.</p>
     </div>
 
@@ -96,35 +104,44 @@
       <button class="big-choice opening" id="btn-opening">
         <span class="bc-emoji"><img class="pix-icon-xl" src="assets/icons/curtains.png" alt="" aria-hidden="true"></span>
         <span class="bc-text"><strong>Scène d'ouverture</strong><small>Okuba t'accueille au village (première fois)</small></span>
+        <img class="okuba-deco-btn" src="assets/okuba/okuba-05.png" alt="" aria-hidden="true">
       </button>
     </div>
 
     <div id="home-aparte-card" class="home-aparte-card hidden" aria-label="Aparté prêt à regarder"></div>
 
-    <div id="home-results-card" class="home-results-card hidden" aria-label="Résultats d'hier"></div>
+    <div id="home-event-banner" class="home-event-banner hidden" aria-label="Événement en cours"></div>
+
+    <!-- Action en attente : bien visible en haut (ce n'est pas un bilan) -->
+    <div id="home-absence-card" class="home-absence-card hidden" aria-label="Missions terminées pendant ton absence"></div>
 
     <div class="home-choices">
       <button class="big-choice saisies" id="btn-go-saisies">
         <span class="bc-emoji"><img class="pix-icon-xl" src="assets/icons/check.png" alt="" aria-hidden="true"></span>
-        <span class="bc-text"><strong>Faire mes saisies</strong><small>Repas, boissons, effort, étude — en quelques touchers</small></span>
-      </button>
-      <button class="big-choice village" id="btn-go-village">
-        <span class="bc-text"><strong>Aller au village</strong><small>Missions, habitants, histoire</small></span>
-        <img class="bc-thumb" src="assets/village-bg.png" alt="">
+        <span class="bc-text"><strong>À la pointeuse !</strong><small>Repas, boissons, effort, étude — en quelques touchers</small></span>
+        <img class="bc-thumb" src="assets/pointeuse-thumb.png" alt="">
       </button>
     </div>
 
     <div class="home-etat" id="home-etat"></div>
+
+    <!-- Bilan, pas une action : tout en bas de l'accueil, sous l'état
+         du village — elle ne coupe jamais l'accès aux boutons
+         principaux (ordre demandé par le joueur le 2026-12-01). -->
+    <div id="home-results-card" class="home-results-card hidden" aria-label="Résultats d'hier"></div>
   </section>
 
   <!-- ══════════ ÉCRAN SAISIES ══════════ -->
   <section id="screen-saisies" class="screen hidden">
     <button class="back-btn" data-back="home">← Accueil</button>
+    <img class="okuba-deco" src="assets/okuba/okuba-02.png" alt="" aria-hidden="true">
     <h2>Mes saisies du jour</h2>
+    <p class="saisies-day" id="saisies-day-line"></p>
     <p class="screen-sub">Chaque saisie est tamponnée par Okuba : elle nourrit une jauge et rapporte des Potins. Aucun texte à écrire.</p>
 
     <!-- PLANTE : curseur portions + photo -->
     <div class="card saisie-card" id="card-plante">
+      <img class="okuba-deco-card" src="assets/okuba/okuba-09.png" alt="" aria-hidden="true">
       <h3><img class="pix-icon" src="assets/icons/plate.png" alt="" aria-hidden="true"> Repas <span class="axe-tag plante"><svg class="type-icon" aria-hidden="true"><use href="#type-plante"/></svg>Plante</span></h3>
       <label class="slider-label">Taille du repas : <strong id="portion-name">Repas normal</strong></label>
       <input type="range" id="portion-slider" min="1" max="5" step="1" value="3" aria-label="Curseur portions, de frugal à festin">
@@ -168,6 +185,7 @@
 
     <!-- COMBAT : échelle d'effort + ressenti + salle -->
     <div class="card saisie-card" id="card-combat">
+      <img class="okuba-deco-card" src="assets/okuba/okuba-11.png" alt="" aria-hidden="true">
       <h3><img class="pix-icon" src="assets/icons/protein.png" alt="" aria-hidden="true"> Effort <span class="axe-tag combat"><svg class="type-icon" aria-hidden="true"><use href="#type-combat"/></svg>Combat</span></h3>
       <div class="stamp-plaque hidden" id="stamp-plaque-combat"></div>
       <div class="btn-row effort-row" id="effort-row">
@@ -211,6 +229,21 @@
     <button class="back-btn bottom-back" data-back="home">← Retour à l'accueil</button>
   </section>
 
+  <!-- ══════════ ÉCRAN ÉVÉNEMENT (paliers) ══════════ -->
+  <section id="screen-event" class="screen hidden">
+    <button class="back-btn" data-back="home">← Accueil</button>
+    <h2>Événement</h2>
+    <div id="event-body"></div>
+    <button class="back-btn bottom-back" data-back="home">← Retour à l'accueil</button>
+  </section>
+
+  <!-- ══════════ ÉCRAN DE LIEU (dédié, SANS la carte) ══════════ -->
+  <section id="screen-lieu" class="screen hidden">
+    <button class="back-btn lieu-back" id="lieu-back-top">← Retour au village</button>
+    <div id="lieu-body"></div>
+    <button class="back-btn bottom-back lieu-back" id="lieu-back-bottom">← Retour au village</button>
+  </section>
+
   <!-- ══════════ ÉCRAN VILLAGE ══════════ -->
   <section id="screen-village" class="screen hidden">
     <button class="back-btn" data-back="home">← Accueil</button>
@@ -218,6 +251,7 @@
 
     <div class="village-frame">
       <canvas id="village-canvas" width="720" height="2880"></canvas>
+      <div id="okuba-bubble" class="okuba-bubble hidden" role="status"><span class="okuba-bubble-name">Okuba</span><p id="okuba-bubble-text"></p></div>
       <button id="btn-missions" class="missions-fab"><img class="pix-icon" src="assets/icons/clipboard.png" alt="" aria-hidden="true"> Missions <span class="fab-badge" id="missions-badge"></span></button>
     </div>
     <p class="screen-sub">Les habitants se baladent entre les lieux. <strong>Touche un Pokémon</strong> pour découvrir sa fiche ; la <strong>Maison Commune</strong>, la <strong>Boutique</strong> et la <strong>Pointeuse</strong> s'ouvrent aussi au toucher, et tous les lieux depuis les boutons ci-dessous.</p>
@@ -244,6 +278,7 @@
     <!-- BOUTIQUE À APARTÉS -->
     <div id="vpanel-boutique" class="vpanel hidden">
       <div class="shop-head">
+        <img class="okuba-deco" src="assets/okuba/okuba-04.png" alt="" aria-hidden="true">
         <p>Okuba transmet les demandes d'aparté sans jamais en dévoiler le contenu. « C'est le principe d'un potin. » Le MJ propose le premier personnage ; <strong>tu choisis librement le second</strong> parmi tous les habitants. Si la scène du duo est déjà écrite, elle arrive tout de suite ; sinon, le MJ l'écrit de son côté et te prévient quand elle est prête.</p>
         <button class="action-btn reroll" id="btn-reroll">↻ Relancer la sélection — 5 Potins</button>
       </div>
@@ -284,6 +319,7 @@
     <div class="overlay-box">
       <div class="overlay-head">
         <h3><img class="pix-icon" src="assets/icons/clipboard.png" alt="" aria-hidden="true"> Tableau des missions — Maison Commune</h3>
+        <img class="okuba-deco-head" src="assets/okuba/okuba-08.png" alt="" aria-hidden="true">
         <button class="close-btn" id="btn-close-missions">✕</button>
       </div>
       <div id="missions-list"></div>
@@ -310,6 +346,7 @@
     <div class="vn-stage aparte-stage">
       <div class="curtain left"></div>
       <div class="curtain right"></div>
+      <div id="ap-event-banner" class="ap-event-banner hidden">★ Événement ★</div>
       <img id="ap-art-left" class="vn-art left hidden" alt="">
       <img id="ap-art-right" class="vn-art right hidden" alt="">
       <div class="vn-box" id="ap-box">
@@ -326,6 +363,7 @@
 
 <footer class="app-footer">
   <span>Bourg Pointage — V1 · État du village publié par le MJ</span>
+  <span id="sync-note" class="sync-note hidden"></span>
   <button class="link-btn" id="btn-replay-opening">Revoir la scène d'ouverture</button>
 </footer>
 

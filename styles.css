@@ -183,16 +183,15 @@ img{image-rendering:auto}
 }
 .link-btn{background:none;border:none;color:var(--eau-fonce);font-weight:700;text-decoration:underline;font-size:.85rem}
 
-/* ── Accueil : titre doré + bannière du village ── */
+/* ── Accueil : LOGO-titre (choix du joueur, 2026-12-01) + bannière ──
+   Le titre texte doré (jugé trop discret) est remplacé par le logo
+   officiel : lettres pixel art dorées à gros contour noir, ombre
+   portée, théière dorée à gauche (assets/title-logo.png, fond
+   transparent). Le bandeau du haut (nom + jauges + Potins) est un
+   élément distinct, inchangé. */
 .home-hero{text-align:center;padding:10px 2px 4px}
-.home-hero h1{
-  font-family:var(--font-jeu);font-size:2.15rem;font-weight:400;letter-spacing:1px;line-height:1.15;
-  background:linear-gradient(180deg,#DFA92E 15%,#B57E1E 55%,#8A5A10 100%);
-  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:#B57E1E;
-  filter:drop-shadow(0 1px 0 rgba(255,246,214,.9)) drop-shadow(0 2px 3px rgba(90,60,10,.18));
-}
-.h1-leaf{-webkit-text-fill-color:#7C9A6D;color:#7C9A6D;font-size:1.5rem;vertical-align:.35em}
-.h1-leaf.flip{display:inline-block;transform:scaleX(-1)}
+.home-logo-wrap{margin:0;line-height:0}
+.home-logo{display:block;width:min(94%,440px);height:auto;margin:0 auto 8px;image-rendering:pixelated}
 .home-banner{
   position:relative;margin:12px 0 10px;border:4px solid var(--ink);border-radius:20px;overflow:hidden;
   box-shadow:0 0 0 3px #F4F1E4, 0 0 0 6.5px rgba(20,24,40,.85), var(--ombre-forte);
@@ -236,9 +235,7 @@ img{image-rendering:auto}
 .big-choice .bc-text small{opacity:.85;font-size:.88rem}
 .big-choice.saisies{background:linear-gradient(160deg,#FBE3A1 0%,#F6CD6B 60%,#F0B84E 100%);color:#503314}
 .big-choice.saisies .bc-text small{color:#7A5A24}
-.big-choice.village{background:linear-gradient(160deg,#BCD9AE 0%,#9DBE8C 60%,#86AB74 100%);color:#203D22}
-.big-choice.village .bc-text small{color:#39543A}
-.big-choice.village::after{right:118px}
+.big-choice.saisies::after{right:118px} /* la vignette pointeuse occupe la droite, comme l'ancienne vignette village */
 .big-choice .bc-thumb{
   margin-left:auto;flex:none;width:96px;height:66px;object-fit:cover;object-position:50% 35%;
   border-radius:13px;border:2.5px solid var(--ink);box-shadow:0 4px 10px rgba(19,40,20,.35);
@@ -381,6 +378,30 @@ img{image-rendering:auto}
 .home-results-card .aa-text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
 .home-results-card .aa-text strong{font-family:var(--font-jeu);font-weight:400;font-size:1.15rem;letter-spacing:.4px}
 .home-results-card .aa-text small{opacity:.9;font-size:.86rem;font-style:italic}
+/* Carte « Pendant ton absence » (accueil) : même gabarit, palette dorée
+   (récap bien visible, distinct des résultats et des apartés). */
+.home-absence-card{
+  display:flex;align-items:center;gap:12px;margin-top:14px;
+  background:linear-gradient(150deg,#8A6414,#6E4E0E 55%,#54390A);color:#FFF6DE;
+  border:var(--ds-frame);border-radius:var(--radius);
+  box-shadow:var(--ds-lisere), 0 4px 14px rgba(30,42,68,.25);padding:13px 14px;
+}
+.home-absence-card .aa-emoji{font-size:1.7rem}
+.home-absence-card .aa-text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.home-absence-card .aa-text strong{font-family:var(--font-jeu);font-weight:400;font-size:1.15rem;letter-spacing:.4px}
+.home-absence-card .aa-text small{opacity:.92;font-size:.86rem}
+.home-absence-card .aa-btn{flex:none;background:linear-gradient(180deg,var(--dore-clair),var(--dore));color:var(--nuit-fonce)}
+/* Journée de jeu affichée en en-tête des saisies (frontière 04:00). */
+.saisies-day{
+  display:inline-block;margin:2px 0 0;padding:4px 12px;
+  font-family:var(--font-jeu);font-size:.92rem;letter-spacing:.3px;color:var(--nuit);
+  background:linear-gradient(180deg,#FFFFFF,var(--ds-paper) 60%,#F0EDDC);
+  border:2.5px solid var(--ink);border-radius:999px;
+  box-shadow:0 0 0 2px var(--ds-paper), 0 0 0 3.5px var(--ink);
+}
+/* Mention de synchro discrète (pied de page, état de secours seulement). */
+#sync-note{display:block;font-size:.72rem;color:#8A8FA3;margin-top:3px}
+#sync-note.hidden{display:none}
 .drink-btn small{display:block;font-size:.72rem;opacity:.75;font-weight:400;margin-top:2px}
 /* ── Icônes pixel art de l'interface (2026-12-01) : objets officiels
    des jeux + icônes maison même style, jamais d'emoji-icône. ── */
@@ -485,6 +506,25 @@ img{image-rendering:auto}
 .skill-dots{letter-spacing:2px;color:var(--dore-fonce);font-size:.9rem}
 .status-pill{font-size:.72rem;font-weight:800;padding:3px 10px;border-radius:999px;color:#fff;background:var(--sauge-fonce);border:2px solid rgba(18,21,29,.55);box-shadow:inset 0 -2px 0 rgba(0,0,0,.18)}
 .status-pill.mission{background:var(--terre-fonce)}
+/* Pastille « revient dans… » à côté du badge En mission (2026-12-01) :
+   compte à rebours de retour, rafraîchi chaque seconde par le ticker. */
+.retour-pill{font-size:.72rem;font-weight:700;padding:3px 9px;border-radius:999px;color:var(--ink);background:#F3E9C8;border:2px solid rgba(18,21,29,.45);white-space:nowrap}
+.retour-pill.done{background:#BFE3C0;color:#1E4620}
+
+/* ── Sprites décoratifs d'Okuba (demande du joueur, 2026-12-01) ──
+   Planche de poses validée par le joueur (21 sprites retenus,
+   assets/okuba/okuba-NN.png) : petites touches en coin d'écran ou
+   de section, JAMAIS au-dessus du contenu ni des boutons —
+   pointer-events: none partout, taille discrète. */
+.okuba-deco{height:58px;width:auto;image-rendering:pixelated;pointer-events:none;float:right;margin:0 0 6px 10px}
+.okuba-deco-sm{height:44px;width:auto;image-rendering:pixelated;pointer-events:none;float:right;margin:0 0 4px 8px}
+.okuba-deco-flex{height:48px;width:auto;image-rendering:pixelated;pointer-events:none;flex:none}
+.okuba-deco-head{height:46px;width:auto;image-rendering:pixelated;pointer-events:none;margin-left:auto;flex:none}
+.okuba-deco-btn{height:52px;width:auto;image-rendering:pixelated;pointer-events:none;margin-left:auto;flex:none}
+.okuba-deco-card{position:absolute;top:6px;right:10px;height:46px;width:auto;image-rendering:pixelated;pointer-events:none}
+.saisie-card{position:relative}
+.home-hero{position:relative}
+.home-deco{float:right;height:48px;width:auto;image-rendering:pixelated;pointer-events:none;margin:2px 0 4px 8px}
 
 /* ── Missions ─────────────────────────────────── */
 .overlay{
@@ -545,9 +585,6 @@ img{image-rendering:auto}
 .mission-obj{font-size:.88rem;margin:3px 0;line-height:1.45}
 .mission-meta{font-size:.8rem;color:var(--texte-doux);display:flex;gap:10px;flex-wrap:wrap}
 .mission-meta .reward{color:var(--dore-fonce);font-weight:800}
-.reco-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:7px;font-size:.8rem}
-.reco-row img{width:30px;height:30px;object-fit:contain;image-rendering:pixelated}
-.reco-tag{background:var(--sauge-fonce);color:#fff;font-weight:700;border-radius:999px;padding:2px 9px;font-size:.72rem;border:1.5px solid rgba(18,21,29,.55)}
 .assign-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
 .assign-chip{
   display:inline-flex;align-items:center;gap:5px;background:var(--carte);
@@ -566,6 +603,7 @@ img{image-rendering:auto}
 .assign-btn:disabled{opacity:.45}
 .team-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:7px 0 9px;font-size:.8rem}
 .team-count{font-weight:800;color:var(--nuit)}
+.req-line{font-weight:700;color:var(--sauge-fonce)}
 .req-skill{padding:2px 9px;border-radius:999px;border:2px solid var(--ink);font-weight:700;background:var(--creme)}
 .req-skill.ok{background:#e2f0da;color:var(--sauge-fonce)}
 .req-skill.miss{background:#fbe9e9;color:#a03434}
@@ -717,6 +755,167 @@ img{image-rendering:auto}
 }
 .aparte-title-card .at-kicker{color:var(--dore-clair);letter-spacing:3px;font-size:.8rem;font-weight:700}
 .aparte-title-card .at-title{font-family:Georgia,"Times New Roman",serif;font-size:1.5rem;font-style:italic;max-width:80%}
+
+/* ── Écran de chargement (2026-12-01) ──
+   Okuba « animé épuré » EN ENTIER (object-fit: contain, jamais
+   tronqué) sur le crème exact de l'illustration (#FCECCF) : l'image
+   se fond dans l'écran. Affiché pendant le boot, fondu sortant dès
+   que l'appli est prête (classe .done, puis retrait du DOM). */
+.splash{
+  position:fixed;inset:0;z-index:200;
+  background:#FCECCF;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+  padding:24px 16px;
+  transition:opacity .5s ease;
+}
+.splash img{
+  max-height:66vh;max-width:min(86vw,400px);object-fit:contain;
+  filter:drop-shadow(0 10px 18px rgba(46,58,82,.18));
+}
+.splash-title{font-family:var(--font-jeu);font-size:1.7rem;color:var(--ink);margin:6px 0 0;letter-spacing:.5px}
+.splash-sub{color:var(--ink-soft,#5A6478);font-size:.95rem;margin:0}
+.splash.done{opacity:0;pointer-events:none}
+
+/* ── Écrans de lieu (2026-12-01) ──
+   Écran dédié par lieu, SANS la carte : grande illustration du lieu
+   en en-tête (recadrage du fond du village), couleur d'accent
+   propre (--lieu-accent), habitants présents, contenu du lieu.
+   Boutons « Retour au village » en haut et en bas (markup). */
+.lieu-hero{
+  position:relative;border:var(--ds-frame);border-radius:14px;overflow:hidden;
+  box-shadow:0 0 0 3px var(--ds-paper), 0 0 0 5.5px var(--ink), 0 10px 22px rgba(0,0,0,.25);
+  margin-bottom:6px;
+}
+.lieu-hero-img{display:block;width:100%;height:190px;object-fit:cover;image-rendering:pixelated}
+.lieu-hero-text{
+  position:absolute;left:0;right:0;bottom:0;padding:30px 14px 10px;
+  background:linear-gradient(180deg,transparent,rgba(20,24,38,.85) 58%);color:#FAF5E9;
+}
+.lieu-hero-text h2{margin:2px 0 0;font-family:var(--font-jeu);font-size:1.5rem;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.4)}
+.lieu-hero-text p{margin:2px 0 0;font-size:.88rem;opacity:.94}
+.lieu-kicker{
+  font-size:.66rem;letter-spacing:.14em;text-transform:uppercase;font-weight:700;
+  background:var(--lieu-accent);color:#fff;padding:2px 9px;border-radius:99px;
+}
+.lieu-h3{
+  font-family:var(--font-jeu);color:var(--ink);font-size:1.05rem;
+  border-left:6px solid var(--lieu-accent,#2E3A52);padding-left:9px;margin:18px 0 8px;
+}
+.lieu-presence{display:flex;flex-wrap:wrap;gap:7px}
+.lieu-pres-chip{
+  display:inline-flex;align-items:center;gap:6px;
+  background:var(--ds-paper);border:2px solid var(--ink);border-radius:99px;
+  padding:3px 11px 3px 5px;font-weight:600;font-size:.88rem;
+}
+.lieu-pres-chip img{width:26px;height:26px;object-fit:contain;image-rendering:pixelated}
+.lieu-pres-chip small{color:#5A6478;font-weight:400}
+.lieu-empty{color:#5A6478;font-style:italic}
+.lieu-action-card{
+  background:linear-gradient(180deg,#FFFFFF,var(--ds-paper) 60%,#F0EDDC);color:var(--ink);
+  border:var(--ds-frame);border-radius:12px;
+  box-shadow:0 0 0 3px var(--ds-paper), 0 0 0 5.5px var(--ink);
+  padding:14px;
+}
+.lieu-action-card p{margin:0 0 10px}
+.lieu-back{margin-bottom:12px}
+
+/* ── Bulle de dialogue d'Okuba (2026-12-01) ──
+   Petite bulle façon boîte de dialogue DS, ancrée au-dessus de sa
+   tête dans le cadre du village (elle défile avec lui). Disparaît
+   toute seule après quelques secondes ; clics traversants. */
+.okuba-bubble{
+  position:absolute;z-index:4;transform:translate(-50%,-100%);pointer-events:none;
+  max-width:min(250px,72vw);
+  background:linear-gradient(180deg,#FFFFFF,var(--ds-paper) 60%,#F0EDDC);color:var(--ink);
+  border:var(--ds-frame);border-radius:12px;
+  box-shadow:0 0 0 3px var(--ds-paper), 0 0 0 5.5px var(--ink), 0 10px 22px rgba(0,0,0,.35);
+  padding:13px 13px 9px;font-size:.92rem;line-height:1.45;
+  animation:fadein .18s ease;
+}
+.okuba-bubble::after{
+  content:"";position:absolute;left:50%;bottom:-10px;transform:translateX(-50%);
+  border:9px solid transparent;border-top-color:var(--ink);border-bottom:none;
+}
+.okuba-bubble-name{
+  position:absolute;top:-13px;left:10px;
+  background:linear-gradient(180deg,#FFFFFF,var(--ds-paper) 60%,#EFEAD6);color:var(--ink);
+  border:var(--ds-frame);border-radius:8px;padding:2px 10px;
+  font-family:var(--font-jeu);font-size:.82rem;letter-spacing:.4px;
+  box-shadow:0 0 0 2px var(--ds-paper), 0 2px 5px rgba(0,0,0,.3);
+}
+.okuba-bubble p{margin:0}
+
+/* ── Événements à paliers (2026-12-01) ───────────────────
+   Le doré est la couleur signature des événements : bandeau
+   d'accueil, badges et liserés de missions, rubans, album, et le
+   plateau VN en mode événement (bordure dorée + bandeau). */
+.home-event-banner{
+  display:flex;align-items:center;gap:12px;margin-top:14px;
+  background:linear-gradient(150deg,#F6E3A1,#E9CE7A 45%,var(--dore) 82%,#B08A28);color:var(--nuit-fonce);
+  border:var(--ds-frame);border-radius:var(--radius);
+  box-shadow:var(--ds-lisere), 0 0 0 3px rgba(201,162,39,.40), 0 6px 18px rgba(138,109,47,.40);padding:13px 14px;
+}
+.home-event-banner .aa-emoji{font-size:1.7rem}
+.home-event-banner .aa-text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.home-event-banner .aa-text strong{font-family:var(--font-jeu);font-weight:400;font-size:1.15rem;letter-spacing:.4px}
+.home-event-banner .aa-text small{opacity:.88;font-size:.86rem}
+.home-event-banner .aa-btn{flex:none;background:linear-gradient(180deg,var(--nuit-clair),var(--nuit));color:var(--creme)}
+.event-countdown{font-variant-numeric:tabular-nums;font-weight:800}
+.event-ribbon{
+  display:inline-block;background:linear-gradient(180deg,var(--dore-clair),var(--dore));color:var(--nuit-fonce);
+  border:2px solid var(--ink);border-radius:999px;padding:3px 13px;margin-bottom:8px;
+  font-family:var(--font-jeu);font-size:.78rem;letter-spacing:2.5px;
+  box-shadow:inset 0 -2px 0 rgba(0,0,0,.18), 0 2px 5px rgba(138,109,47,.3);
+}
+.event-head{background:linear-gradient(160deg,#FFF8E2,#F6E3A1 60%,#EED88F)}
+.event-count-line{font-size:.95rem;line-height:1.5;margin-top:2px}
+.event-section-title{font-family:var(--font-jeu);font-weight:400;letter-spacing:.4px;color:var(--nuit);font-size:1.12rem;margin:16px 0 8px}
+.event-badge{
+  display:inline-flex;align-items:center;gap:4px;vertical-align:2px;margin-left:6px;
+  background:linear-gradient(180deg,var(--dore-clair),var(--dore));color:var(--nuit-fonce);
+  font-size:.7rem;font-weight:800;border-radius:999px;padding:2px 9px;border:2px solid var(--ink);
+  box-shadow:inset 0 -2px 0 rgba(0,0,0,.18);
+}
+.mission-card.event-mission{
+  border-color:var(--dore-fonce);
+  box-shadow:0 0 0 3px rgba(201,162,39,.45), var(--ds-lisere), 0 4px 14px rgba(30,42,68,.13);
+}
+.event-closed-note{font-size:.85rem;color:var(--texte-doux);font-weight:700;margin-top:6px;line-height:1.45}
+.card.event-scene-card{border-left:6px solid var(--dore);background:linear-gradient(180deg,#FFF8E2,#FBEFC6)}
+.aparte-card.event-scene-card{border-left:6px solid var(--dore);background:linear-gradient(180deg,#FFF8E2,#FBEFC6)}
+.buy-btn.event-read-btn,.action-btn.event-read-btn{background:linear-gradient(180deg,var(--dore-clair),var(--dore));color:var(--nuit-fonce)}
+/* Plateau VN en mode événement : cadre doré double, lambrequin et
+   rideaux dorés, bandeau « Événement » — les apartés gardent leurs
+   rideaux rouges et n'ont ni cadre ni bandeau. */
+.ap-event-banner{
+  position:absolute;top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:6;
+  background:linear-gradient(180deg,var(--dore-clair),var(--dore));color:var(--nuit-fonce);
+  border:var(--ds-frame);border-radius:999px;padding:7px 20px;
+  font-family:var(--font-jeu);font-size:1rem;letter-spacing:3px;white-space:nowrap;
+  box-shadow:0 0 0 2px rgba(233,206,122,.55), 0 6px 16px rgba(0,0,0,.5);
+}
+.aparte-stage.event-mode{
+  box-shadow:
+    inset 0 0 0 5px var(--dore), inset 0 0 0 10px var(--dore-fonce),
+    inset 0 0 120px rgba(60,45,5,.55);
+}
+.aparte-stage.event-mode::before{
+  background:
+    radial-gradient(circle at 18px -6px, transparent 15px, #B8912B 16px, #8A6D2F 60%, transparent 61px) 0 0/36px 46px repeat-x,
+    linear-gradient(180deg,#E9CE7A,#C9A227);
+  border-bottom-color:var(--dore-fonce);
+}
+.aparte-stage.event-mode .curtain{
+  background:
+    linear-gradient(90deg, rgba(0,0,0,.35), transparent 30%, rgba(255,240,190,.16) 50%, transparent 72%, rgba(0,0,0,.4)),
+    repeating-linear-gradient(90deg,#6E5518 0 9px,#A8842F 9px 17px,#D9B84A 17px 24px,#8A6D2F 24px 34px);
+}
+.aparte-stage.event-mode .vn-box{
+  box-shadow:
+    0 0 0 3px #F7E7B0, 0 0 0 6px var(--dore-fonce),
+    0 16px 36px rgba(0,0,0,.55),
+    inset 0 -12px 20px rgba(122,110,70,.14), inset 0 2px 0 #fff;
+}
 
 /* ── Toast : mini boîte système façon DS ──────── */
 .toast{
