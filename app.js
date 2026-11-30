@@ -1,11 +1,16 @@
 /* ══════════════════════════════════════════════════════════════
    BOURG POINTAGE — V1
    Modèle (comme l'appli JDR avec Ryo) :
-   - le MJ publie l'état du village (state.json en V1, Supabase ensuite) :
-     habitants, missions, offres de la boutique, scripts des apartés, scène d'ouverture.
+   - le MJ publie l'état du village dans Supabase (tables game_state,
+     residents, missions, shop_offers, aparte_scripts — voir
+     ../supabase/schema.sql) ; state.json reste le REPLI automatique
+     si la base est injoignable.
    - le joueur a un état local (localStorage) : Potins, jauges, pointages,
-     missions assignées, apartés vus. À la migration Supabase, cet état
-     deviendra des tables (voir ../supabase/schema.sql).
+     missions assignées, apartés vus. Chaque pointage est AUSSI journalisé
+     dans la table player_inputs et l'état joueur est poussé dans
+     player_state : c'est la boucle MJ bidirectionnelle. Hors ligne,
+     l'état local fait foi et les écritures attendent dans une file
+     locale, retentée à l'ouverture suivante.
    Aucune personnalité d'habitant n'existe dans ce code ni dans les
    données : les traits sont internes au MJ et ne se découvrent qu'en scènes.
    ══════════════════════════════════════════════════════════════ */
@@ -47,13 +52,113 @@ function defaultPlayer() {
     createdAt: new Date().toISOString()
   };
 }
-function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); }
+function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
   try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
 const todayStr = () => new Date().toISOString().slice(0, 10);
+
+/* ── Supabase : boucle MJ bidirectionnelle ────────────────────────
+   Lecture MJ : loadMJState() (plus bas, au démarrage) lit la base
+   quand elle est joignable, sinon state.json.
+   Écritures joueur : logInput() journalise chaque pointage dans
+   player_inputs ; pushPlayerState() pousse l'état joueur dans
+   player_state (upsert id='joueur'). Tout échec réseau est silencieux :
+   l'état local fait foi, les saisies en attente vivent dans une file
+   (localStorage) retentée à chaque save() et à chaque ouverture. */
+const SB_CFG = window.APP_CONFIG || {};
+const SB_ON = SB_CFG.STATE_SOURCE === "supabase" && !!SB_CFG.SUPABASE_URL && !!SB_CFG.SUPABASE_ANON_KEY;
+const SBQ_KEY = "bourgPointage.sbQueue.v1";
+let sbQueue = [];
+try { sbQueue = JSON.parse(localStorage.getItem(SBQ_KEY) || "[]"); if (!Array.isArray(sbQueue)) sbQueue = []; } catch (e) { sbQueue = []; }
+let sbSyncTimer = null;
+
+function sbHeaders(extra) {
+  return Object.assign({
+    apikey: SB_CFG.SUPABASE_ANON_KEY,
+    Authorization: "Bearer " + SB_CFG.SUPABASE_ANON_KEY,
+    "Content-Type": "application/json"
+  }, extra || {});
+}
+async function sbFetch(path, opts = {}, timeoutMs = 6000) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const res = await fetch(SB_CFG.SUPABASE_URL + "/rest/v1/" + path,
+      Object.assign({}, opts, { signal: ctl.signal, headers: sbHeaders(opts.headers) }));
+    if (!res.ok) throw new Error("Supabase HTTP " + res.status);
+    return res;
+  } finally { clearTimeout(t); }
+}
+function sbPersistQueue() { try { localStorage.setItem(SBQ_KEY, JSON.stringify(sbQueue)); } catch (e) {} }
+function logInput(kind, data) {
+  if (!SB_ON) return;
+  sbQueue.push({ kind, data: Object.assign({}, data, { at: new Date().toISOString() }) });
+  sbPersistQueue();
+  flushSbQueue();
+}
+async function flushSbQueue() {
+  if (!SB_ON) return;
+  while (sbQueue.length) {
+    const item = sbQueue[0];
+    try {
+      await sbFetch("player_inputs", { method: "POST", headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ kind: item.kind, data: item.data }) });
+      sbQueue.shift(); sbPersistQueue();
+    } catch (e) { return; } // réseau ou base injoignable : on retentera plus tard
+  }
+}
+async function pushPlayerState() {
+  if (!SB_ON || !P) return;
+  try {
+    await sbFetch("player_state", { method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+      body: JSON.stringify({ id: "joueur", data: P, updated_at: new Date().toISOString() }) });
+  } catch (e) { /* l'état local fait foi */ }
+}
+function scheduleSbSync() {
+  if (!SB_ON) return;
+  clearTimeout(sbSyncTimer);
+  sbSyncTimer = setTimeout(() => { flushSbQueue(); pushPlayerState(); }, 600);
+}
+/* Lit l'état MJ depuis Supabase et le réassemble dans la forme exacte
+   de state.json (les champs `_ord` du seed sont retirés au passage). */
+async function loadMJFromSupabase() {
+  const rows = async p => (await sbFetch(p)).json();
+  const [gs, residents, missions, offers, scripts] = await Promise.all([
+    rows("game_state?id=eq.1&select=data"),
+    rows("residents?select=data"),
+    rows("missions?select=data"),
+    rows("shop_offers?select=data"),
+    rows("aparte_scripts?select=id,data")
+  ]);
+  if (!gs.length || !gs[0].data || !gs[0].data.village) throw new Error("game_state vide");
+  const core = gs[0].data;
+  const clean = list => list.map(r => { const d = Object.assign({}, r.data); const ord = d._ord || 0; delete d._ord; return { d, ord }; })
+                            .sort((a, b) => a.ord - b.ord).map(x => x.d);
+  const scriptMap = {};
+  for (const row of scripts) scriptMap[row.id] = row.data;
+  return {
+    version: core.version, publishedAt: core.publishedAt,
+    village: core.village, gauges: core.gauges, opening: core.opening,
+    residents: clean(residents), missions: clean(missions),
+    shop: { offers: clean(offers), rerollCost: core.shopMeta.rerollCost, visibleCount: core.shopMeta.visibleCount },
+    scripts: scriptMap
+  };
+}
+async function loadMJState() {
+  if (SB_ON) {
+    try { return await loadMJFromSupabase(); }
+    catch (e) { /* base injoignable ou vide : repli state.json */ }
+  }
+  try {
+    const res = await fetch(window.APP_CONFIG.STATE_URL, { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return await res.json();
+  } catch (e) { return null; }
+}
 
 /* ── Utilitaires ──────────────────────────────────────────────── */
 let toastTimer = null;
@@ -218,6 +323,7 @@ $("#btn-meal-slider").addEventListener("click", () => {
   const cran = +$("#portion-slider").value;
   addGauge("plante", PORTION_PLANTE[cran], `Repas (${PORTIONS[cran].toLowerCase()}${selSatiety ? ", " + selSatiety.toLowerCase() : ""})`);
   addPotins(2, null); P.dayLog.push({ date: todayStr(), label: "Pointage du repas", potins: 2 });
+  logInput("repas", { mode: "curseur", portion: PORTIONS[cran], satiety: selSatiety, plante: PORTION_PLANTE[cran], potins: 2 });
   save(); renderDayLog();
   toast("🍽️ Repas tamponné par Okuba. La jauge Plante avance selon l'équilibre du repas.");
 });
@@ -226,6 +332,7 @@ $("#meal-photo").addEventListener("change", e => {
   addGauge("plante", 2, "Photo de repas (calories)");
   addGauge("combat", 1, "Photo de repas (protéines)");
   addPotins(3, null); P.dayLog.push({ date: todayStr(), label: "📷 Photo de repas envoyée au MJ", potins: 3 });
+  logInput("repas", { mode: "photo", plante: 2, combat: 1, potins: 3 });
   save(); renderDayLog();
   toast("📷 Photo reçue ! Le MJ la lira trois fois : calories → Plante, protéines → Combat, boisson → Eau.");
   e.target.value = "";
@@ -235,6 +342,7 @@ $$("#drink-grid .drink-btn").forEach(b => b.addEventListener("click", () => {
   const sweet = b.dataset.sweet === "1";
   if (!sweet) addGauge("eau", 1, `Boisson : ${b.dataset.drink}`);
   addPotins(1, null); P.dayLog.push({ date: todayStr(), label: `Boisson : ${b.dataset.drink}`, potins: 1 });
+  logInput("boisson", { drink: b.dataset.drink, sweet, eau: sweet ? 0 : 1, potins: 1 });
   stampAxis("eau", b.dataset.drink);
   save(); renderDayLog(); renderSaisieLocks();
   toast(sweet ? `🥤 ${b.dataset.drink} — tamponné, sans commentaire. (0 point Eau)` : `${b.dataset.drink} — +1 point Eau. La source te remercie.`);
@@ -250,6 +358,7 @@ $("#btn-effort").addEventListener("click", () => {
   const label = `Effort ${["", "léger", "moyen", "gros"][selEffort]}${selFeeling ? " (" + selFeeling.toLowerCase() + ")" : ""}`;
   addGauge("combat", pts, `Effort (${["", "léger", "moyen", "gros"][selEffort]}${selFeeling ? ", ressenti " + selFeeling.toLowerCase() : ""})`);
   addPotins(3, null); P.dayLog.push({ date: todayStr(), label: "Pointage d'effort", potins: 3 });
+  logInput("effort", { niveau: selEffort, ressenti: selFeeling, points: pts, potins: 3 });
   stampAxis("combat", label);
   save(); renderDayLog(); renderSaisieLocks();
   toast("💪 Effort tamponné. Machoc hoche la tête depuis le dojo.");
@@ -258,6 +367,7 @@ $("#btn-effort-none").addEventListener("click", () => {
   if (axisStamp("combat")) return; // consomme le pointage du jour, comme les autres
   stampAxis("combat", "Aucun effort");
   addPotins(1, null); P.dayLog.push({ date: todayStr(), label: "Effort : aucun aujourd'hui", potins: 1 });
+  logInput("effort", { aucun: true, potins: 1 });
   save(); renderDayLog(); renderSaisieLocks();
   toast("🚶 Aucun effort aujourd'hui — pointé par Okuba. Le repos fait partie de l'entraînement.");
 });
@@ -267,6 +377,7 @@ $("#btn-gym").addEventListener("click", () => {
   P.lastGymDate = todayStr();
   addGauge("combat", 3, "Séance à la salle");
   addPotins(100, null); P.dayLog.push({ date: todayStr(), label: "🏋️ Séance à la salle", potins: 100 });
+  logInput("salle", { combat: 3, potins: 100 });
   stampAxis("combat", "Séance à la salle");
   save(); renderDayLog(); renderSaisieLocks();
   toast("🏋️ +100 Potins ! La plus grosse prime du village. La Boutique à Apartés t'attend…", 5000);
@@ -276,6 +387,7 @@ $("#btn-study").addEventListener("click", () => {
   const label = `Étude JLPT${selConfidence ? " (" + selConfidence.toLowerCase() + ")" : ""}`;
   addGauge("psy", 2, label);
   addPotins(2, null); P.dayLog.push({ date: todayStr(), label: "Pointage d'étude", potins: 2 });
+  logInput("etude", { confidence: selConfidence, psy: 2, potins: 2 });
   stampAxis("psy", label);
   save(); renderDayLog(); renderSaisieLocks();
   toast("📚 Étude tamponnée. Tarsal a rangé un livre de plus à la bibliothèque.");
@@ -284,6 +396,7 @@ $("#btn-study-none").addEventListener("click", () => {
   if (axisStamp("psy")) return; // consomme le pointage du jour, comme les autres
   stampAxis("psy", "Aucun");
   addPotins(1, null); P.dayLog.push({ date: todayStr(), label: "Japonais : aucun aujourd'hui", potins: 1 });
+  logInput("etude", { aucun: true, potins: 1 });
   save(); renderDayLog(); renderSaisieLocks();
   toast("📚 Pas de japonais aujourd'hui — pointé. Tarsal garde la bibliothèque au chaud pour demain.");
 });
@@ -597,6 +710,7 @@ function renderMissions() {
     const m = MJ.missions.find(x => x.id === mid);
     const now = Date.now(); // un seul « maintenant » : fin − début = durée annoncée, à la ms près
     P.missions[mid] = { status: "encours", assignee: rid, startedAt: now, endsAt: now + missionDurationMs(m) };
+    logInput("assignation", { mission: mid, resident: rid, endsAt: P.missions[mid].endsAt });
     save(); renderMissions(); renderVillagePanels(); initWalkers();
     toast(`🔨 ${residentById(rid).name} part en mission pour ${fmtDurationExact(m.durationMinutes || 180)}. Jamais d'échec à Bourg Pointage : seule la durée varie.`);
   }));
@@ -665,7 +779,9 @@ function buyAparte(offerId) {
   const dejaVu = P.watched.some(w => w.scriptId === o.scriptId);
   if (!dejaVu) {
     if (P.potins < o.price) { toast(`🪙 Il te manque ${o.price - P.potins} Potins. Les missions et la salle sont tes amies…`); return; }
-    P.potins -= o.price; save(); renderBandeau();
+    P.potins -= o.price;
+    logInput("achat_aparte", { offer: offerId, scriptId: o.scriptId, partner, price: o.price });
+    save(); renderBandeau();
   }
   playAparte(o.scriptId);
 }
@@ -757,16 +873,16 @@ $("#ap-close").addEventListener("click", () => { $("#aparte-overlay").classList.
 
 /* ═══════════════ DÉMARRAGE ═══════════════ */
 async function boot() {
-  try {
-    const res = await fetch(window.APP_CONFIG.STATE_URL, { cache: "no-store" });
-    MJ = await res.json();
-  } catch (e) {
-    document.body.innerHTML = `<div style="color:#FAF5E9;padding:30px;font-family:sans-serif"><h1>Bourg Pointage</h1><p>Impossible de charger l'état du village (state.json). L'appli doit être servie en HTTP (serveur local ou GitHub Pages), pas ouverte en fichier local.</p></div>`;
+  MJ = await loadMJState(); // Supabase d'abord, repli automatique sur state.json
+  if (!MJ) {
+    document.body.innerHTML = `<div style="color:#FAF5E9;padding:30px;font-family:sans-serif"><h1>Bourg Pointage</h1><p>Impossible de charger l'état du village (ni Supabase, ni state.json). L'appli doit être servie en HTTP (serveur local ou GitHub Pages), pas ouverte en fichier local.</p></div>`;
     return;
   }
   loadPlayer();
   renderBandeau(); renderHome(); renderDayLog();
   showScreen("home");
   if (!P.openingSeen) setTimeout(() => toast("🎬 Bienvenue ! Commence par la scène d'ouverture : Okuba t'attend devant la pointeuse."), 400);
+  // Boucle MJ : retenter les écritures en attente et pousser l'état joueur.
+  flushSbQueue(); pushPlayerState();
 }
 boot();

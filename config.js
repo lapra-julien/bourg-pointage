@@ -1,17 +1,19 @@
 // Configuration de Bourg Pointage — valeurs publiques, conçues pour être embarquées dans l'appli.
 //
-// V1 (2026-11-30) : pas encore de projet Supabase dédié (sa création demande une action
-// sur le compte de l'utilisateur). L'état du jeu publié par le MJ est donc lu depuis
-// un fichier JSON statique publié avec le site : state.json.
-// Le format de state.json EST le futur schéma Supabase (voir ../supabase/schema.sql) :
-// le jour où le projet Supabase « bourg-pointage » existe, il suffira de renseigner
-// SUPABASE_URL / SUPABASE_ANON_KEY ci-dessous et de basculer STATE_SOURCE sur "supabase"
-// (le chargeur d'état dans app.js sait déjà lire les deux formes : un objet unique
-// équivalent à la ligne `game_state` + les listes `residents`, `missions`, `apartes`).
+// Depuis le 2026-12-01 : projet Supabase « bourg-pointage » créé (région Tokyo).
+// L'état du jeu publié par le MJ est lu depuis la base (tables game_state,
+// residents, missions, shop_offers, aparte_scripts) et les écritures du joueur
+// partent dans player_inputs / player_state — c'est la boucle MJ bidirectionnelle.
+// REPLI AUTOMATIQUE : si Supabase est injoignable, l'appli retombe sur
+// state.json (état MJ) + localStorage (état joueur) et ne casse jamais ;
+// les écritures en attente sont conservées dans une file locale et
+// retentées à l'ouverture suivante (voir app.js, section Supabase).
+// La clé ci-dessous est la clé « anon » publique du projet (conçue pour être
+// embarquée côté client, accès encadré par les policies RLS).
 window.APP_CONFIG = {
-  STATE_SOURCE: "json", // "json" (V1) -> "supabase" (migration)
+  STATE_SOURCE: "supabase", // "supabase" (boucle MJ) — repli auto sur "json" si la base est injoignable
   STATE_URL: "state.json",
-  SUPABASE_URL: "", // ex. "https://xxxx.supabase.co" — à remplir à la migration
-  SUPABASE_ANON_KEY: "", // clé anon publique du projet Supabase — à remplir à la migration
-  APP_URL: "" // ex. "https://lapra-julien.github.io/bourg-pointage/" — après publication GitHub Pages
+  SUPABASE_URL: "https://uqcimnusfjnenzdexdip.supabase.co",
+  SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVxY2ltbnVzZmpuZW56ZGV4ZGlwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNTAxMDAsImV4cCI6MjExMTYyNjEwMH0.n6pICCzhfeXXeM3NOVU5zc9LFyxzwYWmKGIhl64Pp9o",
+  APP_URL: "https://lapra-julien.github.io/bourg-pointage/"
 };
