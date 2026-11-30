@@ -1,0 +1,388 @@
+{
+ "gauges": {
+  "combat": {
+   "label": "Combat",
+   "lieu": "le dojo",
+   "seuil": 8
+  },
+  "eau": {
+   "label": "Eau",
+   "lieu": "la source",
+   "seuil": 20
+  },
+  "plante": {
+   "label": "Plante",
+   "lieu": "les jardins",
+   "seuil": 14
+  },
+  "psy": {
+   "label": "Psy",
+   "lieu": "la bibliothèque",
+   "seuil": 18
+  }
+ },
+ "missions": [
+  {
+   "desc": "Les herbes ont envahi le sentier entre la place et la source. Un jardinier ferait ça très bien — un autre s'en sortira aussi, plus lentement.",
+   "durationLabel": "Quelques heures",
+   "id": "m1",
+   "rewardPotins": 10,
+   "suggestedSkill": "Jardinier",
+   "title": "Désherber le chemin de la Source",
+   "type": "travaux",
+   "lieu": "La Source",
+   "emoji": "🌊"
+  },
+  {
+   "desc": "Trois planches tiennent par habitude. Le dojo mérite une barrière qui tienne par des clous.",
+   "durationLabel": "Quelques heures",
+   "id": "m2",
+   "rewardPotins": 10,
+   "suggestedSkill": "Bâtisseur",
+   "title": "Réparer la barrière du dojo",
+   "type": "travaux",
+   "lieu": "Le dojo",
+   "emoji": "🥋"
+  },
+  {
+   "desc": "Les livres sont rangés par taille depuis 2019. Personne ne retrouve rien, mais c'est très régulier.",
+   "durationLabel": "Quelques heures",
+   "id": "m3",
+   "rewardPotins": 10,
+   "suggestedSkill": "Médiateur",
+   "title": "Trier les livres de la bibliothèque",
+   "type": "travaux",
+   "lieu": "La bibliothèque",
+   "emoji": "📚"
+  },
+  {
+   "desc": "La place centrale doit être impeccable : c'est la première chose que voient les visiteurs. Et Okuba.",
+   "durationLabel": "Quelques heures",
+   "id": "m4",
+   "rewardPotins": 10,
+   "suggestedSkill": "Éclaireur",
+   "title": "Nettoyer la place de la pointeuse",
+   "type": "travaux",
+   "lieu": "La place",
+   "emoji": "🕰️"
+  },
+  {
+   "desc": "Le premier grand chantier de Bourg Pointage : dresser le moulin ouvrira l'axe Électrik et fera venir son ambassadeur. Okuba ouvrira le chantier quand le village sera prêt.",
+   "durationLabel": "Plusieurs jours",
+   "id": "chantier-moulin",
+   "locked": true,
+   "rewardPotins": 0,
+   "title": "GRAND CHANTIER — Construire le moulin",
+   "type": "chantier",
+   "lieu": "Le moulin — emplacement",
+   "emoji": "🌾"
+  }
+ ],
+ "opening": [
+  {
+   "speaker": "narrateur",
+   "text": "Un matin comme les autres, un chemin comme les autres — et au bout, un village que tu ne connais pas encore : Bourg Pointage."
+  },
+  {
+   "speaker": "narrateur",
+   "text": "La place est charmante. Elle est aussi presque vide : des bâtiments sous bâche, une Grande Maison Commune avec exactement quatre chaises, et au centre, une belle pointeuse de cuivre."
+  },
+  {
+   "speaker": "narrateur",
+   "text": "Devant la pointeuse, un homme en costume-cravate dort debout, un tampon à la main. Il se réveille en sursaut."
+  },
+  {
+   "speaker": "okuba",
+   "text": "…Bienvenue à Bourg Pointage. Vous êtes en avance de quatre habitants."
+  },
+  {
+   "speaker": "okuba",
+   "text": "Je suis Okuba. Je tiens la pointeuse, le registre, et — faute de personnel — à peu près tout le reste. Ne vous excusez pas d'arriver : ici, arriver est déjà une activité déclarée."
+  },
+  {
+   "speaker": "okuba",
+   "text": "Le tour du propriétaire sera court. Le dojo, en chantier. Les jardins, en friche — enfin, en « potentiel ». La source, impeccable, c'est la seule qui se gère toute seule. La bibliothèque, silencieuse, comme il se doit."
+  },
+  {
+   "speaker": "okuba",
+   "text": "Et tous ces emplacements vides, là-bas, attendent leurs services. Un village, c'est comme un registre : ça se remplit ligne par ligne, pas d'un coup."
+  },
+  {
+   "speaker": "narrateur",
+   "text": "Au fil de la visite, les quatre premiers habitants se présentent d'eux-mêmes."
+  },
+  {
+   "speaker": "machoc",
+   "text": "Machoc. Je m'occupe du dojo. Enfin, je m'occuperai du dojo quand il aura un toit. Pour l'instant, je m'occupe du trou où il y aura le dojo."
+  },
+  {
+   "speaker": "mystherbe",
+   "text": "Mystherbe, les jardins. Ne faites pas attention à l'état des plates-bandes : la terre réfléchit. Elle prend son temps, comme tout le monde ici."
+  },
+  {
+   "speaker": "stari",
+   "text": "Stari, éclaireur de la source. Si quelque chose approche du village, je le verrai en premier. Enfin, si ça approche par l'eau. Ou si ça brille."
+  },
+  {
+   "speaker": "tarsal",
+   "text": "Tarsal, la bibliothèque. Si deux habitants ne sont pas d'accord, ils viennent me voir. Ensuite, ils ne sont toujours pas d'accord, mais ils ont lu quelque chose en attendant."
+  },
+  {
+   "speaker": "okuba",
+   "text": "Voici votre carnet de pointage. Tout ce que vous ferez pour le village y sera tamponné : repas, efforts, études. Et voici votre prime d'embauche : 30 Potins."
+  },
+  {
+   "speaker": "okuba",
+   "text": "Les Potins sont notre monnaie locale. Ils s'échangent contre des apartés, à la boutique. Non, je ne dirai pas ce qu'on y entend. C'est le principe d'un potin."
+  },
+  {
+   "speaker": "narrateur",
+   "text": "À la Maison Commune, Okuba montre le tableau des missions : quelques petits travaux… et une grande carte dorée, encore vierge — le premier Grand Chantier."
+  },
+  {
+   "speaker": "okuba",
+   "text": "Chaque chose en son temps. Le temps, c'est mon rayon. Faites votre première journée, pointez honnêtement, et le village s'occupera du reste."
+  },
+  {
+   "speaker": "okuba",
+   "text": "…Premier jour terminé avant même d'avoir commencé. C'est un excellent rythme. Essayez de le garder. Ou pas. Je tamponnerai quand même."
+  }
+ ],
+ "publishedAt": "2026-11-30",
+ "residents": [
+  {
+   "arrivedNote": "Ambassadeur de l'axe Combat — arrivé le jour de l'ouverture du village.",
+   "axis": "combat",
+   "dex": 66,
+   "id": "machoc",
+   "name": "Machoc",
+   "skill": "Bâtisseur",
+   "skillLevel": 1,
+   "species": "Machoc",
+   "status": "resident"
+  },
+  {
+   "arrivedNote": "Ambassadeur de l'axe Plante — arrivé le jour de l'ouverture du village.",
+   "axis": "plante",
+   "dex": 43,
+   "id": "mystherbe",
+   "name": "Mystherbe",
+   "skill": "Jardinier",
+   "skillLevel": 1,
+   "species": "Mystherbe",
+   "status": "resident"
+  },
+  {
+   "arrivedNote": "Ambassadeur de l'axe Eau — arrivé le jour de l'ouverture du village.",
+   "axis": "eau",
+   "dex": 120,
+   "id": "stari",
+   "name": "Stari",
+   "skill": "Éclaireur",
+   "skillLevel": 1,
+   "species": "Stari",
+   "status": "resident"
+  },
+  {
+   "arrivedNote": "Ambassadeur de l'axe Psy — arrivé le jour de l'ouverture du village.",
+   "axis": "psy",
+   "dex": 280,
+   "id": "tarsal",
+   "name": "Tarsal",
+   "skill": "Médiateur",
+   "skillLevel": 1,
+   "species": "Tarsal",
+   "status": "resident"
+  }
+ ],
+ "scripts": {
+  "sc-bibliotheque": {
+   "lines": [
+    {
+     "speaker": "narrateur",
+     "text": "Mystherbe a apporté des plantes à la bibliothèque. Pour « tenir compagnie aux livres ». Tarsal est venu faire la médiation."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Résumons calmement. Tu as installé onze plantes entre les romans."
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "Douze. Il y en a une petite derrière le dictionnaire. Elle est timide."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Les livres ne se sentent pas seuls, Mystherbe. Ce sont des livres."
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "Alors pourquoi les gens leur parlent quand ils cherchent un passage ? « Où est-ce que je t'ai mis, toi… » Je l'ai entendu. Trois fois."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "…C'est une façon de parler."
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "Et les plantes écoutent très bien. Mieux que les étagères. Une étagère, ça ne pousse jamais vers la lumière, ça attend. Les livres aussi attendent. Ils se comprennent."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Je suis censé être le médiateur, mais là, je dois admettre que le dossier est… végétalement solide."
+    },
+    {
+     "speaker": "mystherbe",
+     "text": "Tu vois. La petite derrière le dictionnaire a déjà fait une feuille."
+    },
+    {
+     "speaker": "tarsal",
+     "text": "Accord conclu : les plantes restent. Mais tu arroses AVANT l'ouverture, et pas sur les livres."
+    },
+    {
+     "speaker": "narrateur",
+     "text": "Depuis ce jour, la bibliothèque de Bourg Pointage est la seule au monde où le rayon botanique entretient lui-même le reste du catalogue."
+    }
+   ],
+   "pair": [
+    "tarsal",
+    "mystherbe"
+   ],
+   "title": "Ce que la bibliothèque a entendu"
+  },
+  "sc-meuble": {
+   "lines": [
+    {
+     "speaker": "narrateur",
+     "text": "La Maison Commune a reçu un meuble en kit pour ranger les programmes de la Boutique à Apartés. Machoc s'en charge. Stari « supervise »."
+    },
+    {
+     "speaker": "machoc",
+     "text": "Il y a 214 vis. J'ai compté. Deux fois. Le plan dit qu'il en faut 60."
+    },
+    {
+     "speaker": "stari",
+     "text": "Donc on a des vis d'avance. C'est une bonne nouvelle."
+    },
+    {
+     "speaker": "machoc",
+     "text": "Non. Ça veut dire que ce meuble contient les vis d'un AUTRE meuble. Quelque part, un meuble attend ses vis en regardant le plafond."
+    },
+    {
+     "speaker": "stari",
+     "text": "Tu penses trop aux meubles des autres. Tiens, passe-moi le plan, je vais t'éclairer."
+    },
+    {
+     "speaker": "machoc",
+     "text": "…Tu tiens le plan à l'envers."
+    },
+    {
+     "speaker": "stari",
+     "text": "Je le tiens du point de vue du meuble. C'est lui qui doit comprendre, pas nous."
+    },
+    {
+     "speaker": "machoc",
+     "text": "Le meuble est une étagère, Stari. Il ne comprend rien. Il subit."
+    },
+    {
+     "speaker": "stari",
+     "text": "Alors pourquoi tu lui parles depuis dix minutes ?"
+    },
+    {
+     "speaker": "machoc",
+     "text": "Parce que toi, tu tiens le plan à l'envers, et lui, au moins, il écoute dans le bon sens."
+    },
+    {
+     "speaker": "narrateur",
+     "text": "L'étagère fut montée en quarante minutes. Elle avait une porte en trop et il manquait une étagère. Machoc déclara que c'était « un modèle ouvert ». Stari déclara que c'était « de l'art ». Okuba tamponna le rapport sans le lire."
+    }
+   ],
+   "pair": [
+    "machoc",
+    "stari"
+   ],
+   "title": "Le repas où la facture n'est jamais arrivée"
+  }
+ },
+ "shop": {
+  "offers": [
+   {
+    "id": "ap1",
+    "imposed": "machoc",
+    "price": 25,
+    "scriptId": "sc-meuble",
+    "title": "Le repas où la facture n'est jamais arrivée"
+   },
+   {
+    "id": "ap2",
+    "imposed": "tarsal",
+    "price": 15,
+    "scriptId": "sc-bibliotheque",
+    "title": "Ce que la bibliothèque a entendu"
+   },
+   {
+    "id": "ap3",
+    "imposed": "stari",
+    "price": 35,
+    "scriptId": null,
+    "title": "Une silhouette près de la Source"
+   },
+   {
+    "id": "ap4",
+    "imposed": "mystherbe",
+    "price": 15,
+    "scriptId": null,
+    "title": "Deux chaises, un dessert, aucune conclusion"
+   },
+   {
+    "id": "ap5",
+    "imposed": "stari",
+    "price": 45,
+    "scriptId": null,
+    "title": "Le jour où Okuba a souri (presque)"
+   },
+   {
+    "id": "ap6",
+    "imposed": "mystherbe",
+    "price": 25,
+    "scriptId": null,
+    "title": "Inventaire général des jardins"
+   },
+   {
+    "id": "ap7",
+    "imposed": "machoc",
+    "price": 35,
+    "scriptId": null,
+    "title": "La barrière, encore"
+   },
+   {
+    "id": "ap8",
+    "imposed": "tarsal",
+    "price": 25,
+    "scriptId": null,
+    "title": "Silence de lecture"
+   },
+   {
+    "id": "ap9",
+    "imposed": "stari",
+    "price": 15,
+    "scriptId": null,
+    "title": "Essais de lumière à la Source"
+   },
+   {
+    "id": "ap10",
+    "imposed": "machoc",
+    "price": 45,
+    "scriptId": null,
+    "title": "Réunion de chantier n° 4"
+   }
+  ],
+  "rerollCost": 5,
+  "visibleCount": 8
+ },
+ "version": 1,
+ "village": {
+  "name": "Bourg Pointage",
+  "prosperity": 0,
+  "startingPotins": 30
+ }
+}

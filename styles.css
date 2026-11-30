@@ -1,0 +1,338 @@
+/* ══════════════════════════════════════════════════════════════
+   BOURG POINTAGE — styles
+   Règle de direction : le JEU est en pixel art (canvas du village,
+   sprites), l'INTERFACE est moderne et lisible — cartes arrondies,
+   panneaux crème, gros boutons, ombres discrètes.
+   Palette : Crème · Bleu nuit · Sauge · Doré · Bleu eau · Terre cuite
+   ══════════════════════════════════════════════════════════════ */
+:root{
+  --creme:#FAF5E9;
+  --creme-fonce:#F1E8D2;
+  --nuit:#1E2A44;
+  --nuit-clair:#2C3D5F;
+  --sauge:#8FA98F;
+  --sauge-fonce:#5F7F5F;
+  --dore:#C9A227;
+  --dore-clair:#E9CE7A;
+  --eau:#7FB3C8;
+  --eau-fonce:#4A829B;
+  --terre:#C96F4A;
+  --terre-fonce:#A5522F;
+  --texte:#2B2B26;
+  --texte-doux:#6B675A;
+  --carte:#FFFDF6;
+  --ombre:0 4px 14px rgba(30,42,68,.13);
+  --ombre-forte:0 10px 30px rgba(30,42,68,.28);
+  --radius:18px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{
+  font-family:"Segoe UI",system-ui,-apple-system,Roboto,"Hiragino Sans","Noto Sans JP",sans-serif;
+  background:var(--nuit);
+  color:var(--texte);
+  min-height:100vh;
+}
+.hidden{display:none !important}
+button{font-family:inherit;cursor:pointer}
+img{image-rendering:auto}
+
+/* ── Bandeau état ─────────────────────────────── */
+#bandeau{
+  position:sticky;top:0;z-index:40;
+  background:linear-gradient(180deg,var(--nuit) 0%,var(--nuit-clair) 100%);
+  color:var(--creme);
+  padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px)*0);
+  box-shadow:0 2px 10px rgba(0,0,0,.35);
+}
+.bandeau-left{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.bandeau-village{font-weight:700;font-size:1.02rem;letter-spacing:.2px}
+.bandeau-potins{
+  background:var(--dore);color:var(--nuit);font-weight:800;
+  padding:3px 12px;border-radius:999px;font-size:.95rem;
+  box-shadow:inset 0 -2px 0 rgba(0,0,0,.18);
+}
+.bandeau-gauges{display:flex;gap:6px;margin-top:7px;flex-wrap:wrap}
+.mini-gauge{
+  flex:1 1 70px;background:rgba(250,245,233,.1);border:1px solid rgba(250,245,233,.22);
+  border-radius:10px;padding:4px 7px;font-size:.72rem;line-height:1.25;
+}
+.mini-gauge .mg-label{display:flex;justify-content:space-between;font-weight:700}
+.mini-gauge .mg-bar{height:6px;background:rgba(0,0,0,.35);border-radius:99px;margin-top:3px;overflow:hidden}
+.mini-gauge .mg-fill{height:100%;border-radius:99px;transition:width .5s ease}
+.mg-combat .mg-fill{background:var(--terre)} .mg-plante .mg-fill{background:var(--sauge)}
+.mg-eau .mg-fill{background:var(--eau)} .mg-psy .mg-fill{background:#B79BD6}
+
+/* ── Structure générale ───────────────────────── */
+#app{max-width:760px;margin:0 auto;padding:14px 12px 30px;background:var(--creme);min-height:calc(100vh - 60px)}
+.screen h2{color:var(--nuit);font-size:1.45rem;margin:6px 0 2px}
+.screen-sub{color:var(--texte-doux);font-size:.92rem;margin-bottom:12px}
+.back-btn{
+  background:var(--nuit);color:var(--creme);border:none;border-radius:999px;
+  padding:8px 16px;font-size:.92rem;font-weight:700;box-shadow:var(--ombre);
+}
+.back-btn:active{transform:scale(.97)}
+.app-footer{
+  max-width:760px;margin:0 auto;padding:10px 14px 22px;background:var(--creme);
+  color:var(--texte-doux);font-size:.8rem;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;
+}
+.link-btn{background:none;border:none;color:var(--eau-fonce);font-weight:700;text-decoration:underline;font-size:.85rem}
+
+/* ── Accueil : deux choix ─────────────────────── */
+.home-hero{text-align:center;padding:18px 6px 8px}
+.home-pointeuse{font-size:3.2rem;filter:drop-shadow(0 4px 6px rgba(30,42,68,.25))}
+.home-hero h1{color:var(--nuit);font-size:2rem;letter-spacing:.3px}
+.home-sub{color:var(--texte-doux);margin-top:4px}
+.home-choices{display:flex;flex-direction:column;gap:12px;margin-top:16px}
+.big-choice{
+  display:flex;align-items:center;gap:14px;text-align:left;width:100%;
+  border:none;border-radius:var(--radius);padding:18px 16px;color:#fff;
+  box-shadow:var(--ombre);transition:transform .08s ease;
+}
+.big-choice:active{transform:scale(.98)}
+.big-choice .bc-emoji{font-size:2rem}
+.big-choice .bc-text{display:flex;flex-direction:column}
+.big-choice .bc-text strong{font-size:1.2rem}
+.big-choice .bc-text small{opacity:.92;font-size:.85rem}
+.big-choice.saisies{background:linear-gradient(135deg,var(--sauge-fonce),var(--sauge))}
+.big-choice.village{background:linear-gradient(135deg,var(--nuit),var(--nuit-clair))}
+.big-choice.opening{background:linear-gradient(135deg,var(--terre),var(--terre-fonce))}
+.opening-cta{margin-top:14px}
+.home-etat{
+  margin-top:16px;background:var(--carte);border:1px solid var(--creme-fonce);
+  border-radius:var(--radius);box-shadow:var(--ombre);padding:12px 14px;font-size:.93rem;
+}
+.home-etat h3{color:var(--nuit);font-size:1rem;margin-bottom:6px}
+.home-etat ul{list-style:none}
+.home-etat li{padding:3px 0}
+.home-etat .alert{color:var(--terre-fonce);font-weight:700}
+
+/* ── Cartes & saisies ─────────────────────────── */
+.card{
+  background:var(--carte);border:1px solid var(--creme-fonce);border-radius:var(--radius);
+  box-shadow:var(--ombre);padding:16px;margin-bottom:14px;
+}
+.card h3{color:var(--nuit);font-size:1.12rem;margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.axe-tag{font-size:.72rem;font-weight:800;color:#fff;padding:2px 9px;border-radius:999px;letter-spacing:.3px}
+.axe-tag.plante{background:var(--sauge-fonce)} .axe-tag.eau{background:var(--eau-fonce)}
+.axe-tag.combat{background:var(--terre-fonce)} .axe-tag.psy{background:#7A5FA3}
+.card-note{color:var(--texte-doux);font-size:.83rem;margin-top:10px}
+.slider-label{display:block;margin-bottom:6px}
+#portion-slider{width:100%;height:38px;accent-color:var(--sauge-fonce);cursor:pointer}
+.slider-scale{display:flex;justify-content:space-between;font-size:.72rem;color:var(--texte-doux);margin-top:-4px}
+.chip-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:10px 0}
+.chip-row-label{font-size:.85rem;color:var(--texte-doux);font-weight:600}
+.chip{
+  background:var(--creme);border:2px solid var(--creme-fonce);border-radius:999px;
+  padding:7px 13px;font-size:.9rem;font-weight:600;color:var(--texte);
+}
+.chip.selected{background:var(--nuit);color:var(--creme);border-color:var(--nuit)}
+.btn-row{display:flex;gap:9px;flex-wrap:wrap;margin-top:10px}
+.action-btn{
+  background:var(--nuit);color:var(--creme);border:none;border-radius:14px;
+  padding:13px 18px;font-size:1rem;font-weight:700;box-shadow:var(--ombre);
+  display:inline-flex;align-items:center;gap:8px;justify-content:center;
+}
+.action-btn:active{transform:scale(.98)}
+.action-btn:disabled{opacity:.45;cursor:not-allowed}
+.action-btn.photo{background:var(--dore);color:var(--nuit)}
+.action-btn.gym{background:linear-gradient(135deg,var(--terre),var(--terre-fonce));width:100%;margin-top:10px}
+.action-btn.gym .gym-bonus{background:rgba(255,255,255,.25);padding:2px 9px;border-radius:999px;font-size:.85rem}
+.action-btn.study{background:linear-gradient(135deg,#7A5FA3,#9378C2);width:100%}
+.action-btn.reroll{background:var(--dore);color:var(--nuit)}
+.hidden-file{display:none}
+.drink-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.drink-btn{
+  background:var(--creme);border:2px solid var(--eau);border-radius:14px;
+  padding:14px 8px;font-size:1rem;font-weight:700;color:var(--nuit);
+}
+.drink-btn:active{transform:scale(.97);background:var(--eau);color:#fff}
+.drink-btn.sweet{border-color:var(--creme-fonce);color:var(--texte-doux)}
+.effort-row{display:flex;gap:9px}
+.effort-btn{
+  flex:1;background:var(--creme);border:2px solid var(--terre);border-radius:14px;
+  padding:14px 6px;font-size:1rem;font-weight:700;color:var(--nuit);
+}
+.effort-btn.selected{background:var(--terre);color:#fff}
+.day-log{list-style:none;font-size:.92rem}
+.day-log li{padding:5px 0;border-bottom:1px dashed var(--creme-fonce);display:flex;justify-content:space-between;gap:8px}
+.day-log li:last-child{border-bottom:none}
+.day-log .dl-potins{color:var(--dore);font-weight:800;white-space:nowrap}
+.day-log-empty{color:var(--texte-doux)}
+
+/* ── Village ──────────────────────────────────── */
+.village-frame{position:relative;border-radius:var(--radius);overflow:hidden;box-shadow:var(--ombre-forte);border:3px solid var(--nuit)}
+#village-canvas{display:block;width:100%;height:auto;image-rendering:pixelated;background:#79A85B}
+.missions-fab{
+  position:absolute;right:10px;bottom:10px;background:var(--dore);color:var(--nuit);
+  border:none;border-radius:999px;padding:12px 18px;font-size:1rem;font-weight:800;
+  box-shadow:var(--ombre-forte);
+}
+.missions-fab:active{transform:scale(.97)}
+.fab-badge{background:var(--terre-fonce);color:#fff;border-radius:999px;padding:1px 8px;font-size:.8rem}
+.lieux-chips{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0 4px}
+.lieu-chip{
+  background:var(--carte);border:2px solid var(--creme-fonce);border-radius:999px;
+  padding:8px 13px;font-size:.88rem;font-weight:700;color:var(--nuit);box-shadow:var(--ombre);
+}
+.lieu-chip:active{transform:scale(.97);border-color:var(--dore)}
+.village-tabs{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0 12px}
+.vtab{
+  flex:1 1 auto;background:var(--creme-fonce);border:none;border-radius:12px;
+  padding:11px 8px;font-size:.92rem;font-weight:700;color:var(--texte-doux);
+}
+.vtab.active{background:var(--nuit);color:var(--creme)}
+.vpanel{animation:fadein .25s ease}
+@keyframes fadein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+/* ── Registre ─────────────────────────────────── */
+.reg-head{background:var(--carte);border:1px solid var(--creme-fonce);border-radius:var(--radius);box-shadow:var(--ombre);padding:12px 14px;margin-bottom:12px;font-size:.93rem}
+.resident-card{
+  display:flex;gap:13px;background:var(--carte);border:1px solid var(--creme-fonce);
+  border-radius:var(--radius);box-shadow:var(--ombre);padding:13px;margin-bottom:11px;align-items:flex-start;
+}
+.resident-card .res-sprite{
+  width:64px;height:64px;object-fit:contain;image-rendering:pixelated;flex:none;
+  background:var(--creme);border-radius:12px;padding:4px;
+}
+.resident-card h4{color:var(--nuit);font-size:1.08rem}
+.resident-card .res-meta{font-size:.86rem;color:var(--texte-doux);margin:2px 0}
+.resident-card .res-note{font-size:.85rem;margin-top:5px}
+.skill-dots{letter-spacing:2px;color:var(--dore);font-size:.9rem}
+.status-pill{font-size:.72rem;font-weight:800;padding:2px 9px;border-radius:999px;color:#fff;background:var(--sauge-fonce)}
+.status-pill.mission{background:var(--terre-fonce)}
+
+/* ── Missions ─────────────────────────────────── */
+.overlay{
+  position:fixed;inset:0;z-index:60;background:rgba(20,26,43,.66);
+  display:flex;align-items:flex-end;justify-content:center;
+}
+.overlay-box{
+  background:var(--creme);width:100%;max-width:760px;max-height:88vh;overflow-y:auto;
+  border-radius:22px 22px 0 0;padding:16px 14px calc(20px + env(safe-area-inset-bottom,0px));
+  box-shadow:var(--ombre-forte);
+}
+.overlay-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.overlay-head h3{color:var(--nuit);font-size:1.15rem}
+.close-btn{background:var(--nuit);color:var(--creme);border:none;border-radius:999px;width:38px;height:38px;font-size:1rem}
+.mission-cat{color:var(--nuit);font-size:1.02rem;margin:14px 0 8px;border-bottom:2px solid var(--dore-clair);padding-bottom:4px}
+.mission-cat .count{color:var(--texte-doux);font-size:.85rem;font-weight:600}
+.mission-card{
+  display:flex;gap:12px;background:var(--carte);border:1px solid var(--creme-fonce);
+  border-radius:var(--radius);box-shadow:var(--ombre);padding:12px;margin-bottom:10px;
+}
+.mission-card.locked{opacity:.88;border:2px dashed var(--dore)}
+.mission-vignette{
+  flex:none;width:74px;height:74px;border-radius:14px;display:flex;align-items:center;justify-content:center;
+  font-size:2rem;background:linear-gradient(160deg,var(--creme-fonce),var(--dore-clair));
+}
+.mission-body{flex:1;min-width:0}
+.mission-body h4{color:var(--nuit);font-size:1rem}
+.mission-obj{font-size:.88rem;margin:3px 0}
+.mission-meta{font-size:.8rem;color:var(--texte-doux);display:flex;gap:10px;flex-wrap:wrap}
+.mission-meta .reward{color:var(--dore);font-weight:800}
+.reco-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:7px;font-size:.8rem}
+.reco-row img{width:30px;height:30px;object-fit:contain;image-rendering:pixelated}
+.reco-tag{background:var(--sauge);color:#fff;font-weight:700;border-radius:999px;padding:1px 8px;font-size:.72rem}
+.assign-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+.assign-chip{
+  display:inline-flex;align-items:center;gap:5px;background:var(--creme);
+  border:2px solid var(--creme-fonce);border-radius:999px;padding:5px 11px;font-weight:700;font-size:.85rem;
+}
+.assign-chip img{width:26px;height:26px;object-fit:contain;image-rendering:pixelated}
+.assign-chip.selected{border-color:var(--nuit);background:var(--nuit);color:var(--creme)}
+.assign-btn{
+  margin-top:9px;background:var(--sauge-fonce);color:#fff;border:none;border-radius:12px;
+  padding:10px 16px;font-weight:800;font-size:.95rem;width:100%;
+}
+.assign-btn:disabled{opacity:.45}
+.mission-status{font-size:.85rem;font-weight:700;color:var(--terre-fonce);margin-top:6px}
+.mission-done-note{font-size:.85rem;color:var(--sauge-fonce);font-weight:700;margin-top:6px}
+.empty-note{color:var(--texte-doux);font-size:.9rem;padding:6px 0 2px}
+
+/* ── Boutique à apartés ───────────────────────── */
+.shop-head{background:var(--carte);border:1px solid var(--creme-fonce);border-radius:var(--radius);box-shadow:var(--ombre);padding:12px 14px;margin-bottom:12px;font-size:.92rem}
+.shop-head .action-btn{margin-top:10px}
+.aparte-card{
+  background:var(--carte);border:1px solid var(--creme-fonce);border-radius:var(--radius);
+  box-shadow:var(--ombre);padding:13px;margin-bottom:11px;
+}
+.aparte-card h4{color:var(--nuit);font-size:1.05rem;font-style:italic}
+.aparte-imposed{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:.9rem}
+.aparte-imposed img{width:74px;height:74px;object-fit:contain}
+.aparte-price{
+  margin-left:auto;background:var(--dore);color:var(--nuit);font-weight:800;
+  border-radius:999px;padding:5px 13px;font-size:1rem;white-space:nowrap;
+}
+.partner-row{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.partner-chip{
+  display:inline-flex;align-items:center;gap:5px;background:var(--creme);
+  border:2px solid var(--creme-fonce);border-radius:999px;padding:5px 11px;font-weight:700;font-size:.85rem;
+}
+.partner-chip img{width:30px;height:30px;object-fit:contain;image-rendering:pixelated}
+.partner-chip.selected{border-color:var(--nuit);background:var(--nuit);color:var(--creme)}
+.scene-badge{font-size:.78rem;font-weight:800;border-radius:999px;padding:3px 10px}
+.scene-badge.ready{background:var(--sauge);color:#fff}
+.scene-badge.pending{background:var(--creme-fonce);color:var(--texte-doux)}
+.buy-btn{
+  margin-top:9px;background:linear-gradient(135deg,var(--terre),var(--terre-fonce));color:#fff;border:none;
+  border-radius:12px;padding:12px 16px;font-weight:800;font-size:1rem;width:100%;
+}
+.buy-btn:disabled{opacity:.45}
+.buy-btn.replay{background:var(--nuit)}
+
+/* ── Visual novel (scènes & apartés) ──────────── */
+.vn-overlay{position:fixed;inset:0;z-index:80;background:#000}
+.vn-stage{position:relative;width:100%;height:100%;overflow:hidden}
+.vn-bg{
+  position:absolute;inset:0;
+  background:linear-gradient(180deg,#BFE0EE 0%,#EAF4D8 55%,#79A85B 100%);
+}
+.vn-art{
+  position:absolute;bottom:19%;max-height:62%;max-width:56%;object-fit:contain;
+  filter:drop-shadow(0 8px 14px rgba(0,0,0,.35));transition:opacity .2s ease, filter .2s ease;z-index:3;
+}
+.vn-art.left{left:2%}
+.vn-art.right{right:2%}
+.vn-art.dim{opacity:.55;filter:brightness(.75) drop-shadow(0 8px 14px rgba(0,0,0,.35))}
+.vn-box{
+  position:absolute;left:3%;right:3%;bottom:calc(3% + env(safe-area-inset-bottom,0px));z-index:5;
+  background:rgba(24,30,48,.93);border:2px solid var(--dore);border-radius:16px;
+  padding:20px 16px 14px;color:#FFFDF6;cursor:pointer;min-height:110px;
+}
+.vn-name{
+  position:absolute;top:-14px;left:14px;background:var(--dore);color:var(--nuit);
+  font-weight:800;padding:3px 14px;border-radius:999px;font-size:.95rem;
+}
+.vn-text{font-size:1.06rem;line-height:1.5}
+.vn-next{position:absolute;right:14px;bottom:8px;color:var(--dore-clair);animation:bob 1s infinite}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(3px)}}
+.vn-skip{
+  position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:12px;z-index:6;
+  background:rgba(24,30,48,.8);color:var(--creme);border:1px solid var(--dore);
+  border-radius:999px;padding:8px 14px;font-weight:700;
+}
+/* Plateau unique des apartés : fond noir + rideaux de théâtre */
+.aparte-stage{background:#000}
+.aparte-stage .curtain{
+  position:absolute;top:0;bottom:0;width:11%;z-index:2;pointer-events:none;
+  background:repeating-linear-gradient(90deg,#7E1420 0 12px,#A31B2C 12px 24px,#5F0E18 24px 34px);
+  box-shadow:inset -14px 0 22px rgba(0,0,0,.55);
+}
+.aparte-stage .curtain.left{left:0;border-right:3px solid var(--dore)}
+.aparte-stage .curtain.right{right:0;transform:scaleX(-1);border-right:3px solid var(--dore)}
+.aparte-stage .vn-art{bottom:21%}
+.aparte-title-card{
+  position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;gap:10px;
+  align-items:center;justify-content:center;color:var(--creme);text-align:center;padding:20px;
+}
+.aparte-title-card .at-kicker{color:var(--dore-clair);letter-spacing:3px;font-size:.8rem;font-weight:700}
+.aparte-title-card .at-title{font-size:1.5rem;font-style:italic;max-width:80%}
+
+/* ── Toast ────────────────────────────────────── */
+.toast{
+  position:fixed;left:50%;transform:translateX(-50%);bottom:calc(22px + env(safe-area-inset-bottom,0px));z-index:100;
+  background:var(--nuit);color:var(--creme);border:2px solid var(--dore);border-radius:14px;
+  padding:12px 18px;font-size:.95rem;font-weight:600;box-shadow:var(--ombre-forte);
+  max-width:92vw;text-align:center;animation:fadein .25s ease;pointer-events:none;
+}
