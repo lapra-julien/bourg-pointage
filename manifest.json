@@ -1,0 +1,20 @@
+{
+  "name": "Bourg Pointage",
+  "short_name": "Bourg Pointage",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#f6ead2",
+  "theme_color": "#2e3a52",
+  "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
