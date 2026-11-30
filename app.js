@@ -99,6 +99,50 @@ function renderBandeau() {
     const g = MJ.gauges[a], v = P.gauges[a];
     return `<div class="mini-gauge mg-${a}"><span class="mg-label"><span>${g.label}</span><span>${v}/${g.seuil}</span></span><span class="mg-bar"><span class="mg-fill" style="width:${Math.min(100, v / g.seuil * 100)}%"></span></span></div>`;
   }).join("");
+  renderArrivals();
+}
+
+/* ── Prochaines arrivées : LE cœur du jeu ─────────────────────────
+   Chaque jauge d'axe remplit vers l'arrivée d'un nouveau Pokémon.
+   À mi-jauge, une silhouette se dessine au bord du village (arrivée
+   annoncée) ; jauge pleine = arrivée en attente d'annonce par le MJ. */
+const AXIS_ICONS = { combat: "🥊", plante: "🌿", eau: "💧", psy: "🔮" };
+const AXIS_REAL = {
+  combat: "ton sport et tes protéines",
+  plante: "tes repas équilibrés",
+  eau: "tes boissons non sucrées",
+  psy: "ton japonais"
+};
+function arrivalsHTML() {
+  const pending = P.arrivalsPending > 0;
+  const rows = AXES.map(a => {
+    const g = MJ.gauges[a], v = P.gauges[a], reste = g.seuil - v;
+    const pct = Math.min(100, Math.round(v / g.seuil * 100));
+    const mi = pct >= 50;
+    return `<div class="arr-row arr-${a}">
+      <div class="arr-icon">${AXIS_ICONS[a]}</div>
+      <div class="arr-body">
+        <div class="arr-top"><strong>${g.label}</strong><span class="arr-seuil" title="${v} points sur ${g.seuil}"><span class="pokeball sm" aria-hidden="true"></span>${v}/${g.seuil}</span></div>
+        <div class="arr-bar-wrap"><span class="exp-tag">EXP</span><div class="arr-bar"><div class="arr-fill" style="width:${pct}%"></div>${mi ? `<div class="arr-silhouette" title="Une silhouette au bord du village">?</div>` : ""}</div></div>
+        <p class="arr-reste">${reste > 1 ? `Plus que <strong>${reste} points</strong> avant une arrivée` : `Plus que <strong>1 point</strong> avant une arrivée !`}</p>
+        <p class="arr-real">Se remplit avec ${AXIS_REAL[a]}.</p>
+        ${mi ? `<p class="arr-teaser">🌫️ Une silhouette se dessine au bord du village, côté ${g.lieu}…</p>` : ""}
+      </div>
+    </div>`;
+  }).join("");
+  return `
+    <h3 class="arr-title">✨ Prochaines arrivées</h3>
+    <p class="arr-sub">Chaque jauge pleine fait venir un <strong>nouveau Pokémon</strong> habiter le village. C'est ta vraie vie qui les attire.</p>
+    ${pending ? `<div class="arr-pending">🎉 <strong>Arrivée en attente !</strong> Un nouveau visiteur est au bord du village — le MJ annoncera son arrivée très bientôt.</div>` : ""}
+    ${rows}`;
+}
+function renderArrivals() {
+  if (!MJ || !P) return;
+  const html = arrivalsHTML();
+  const home = $("#arrivals-home"), village = $("#arrivals-village");
+  if (home) home.innerHTML = html;
+  if (village) village.innerHTML = html;
+  document.querySelectorAll(".arrivals-panel").forEach(p => p.classList.toggle("has-pending", P.arrivalsPending > 0));
 }
 function renderHome() {
   $("#home-opening-cta").classList.toggle("hidden", P.openingSeen);
@@ -191,20 +235,26 @@ function renderDayLog() {
 
 /* ═══════════════ VILLAGE (canvas, lieux cliquables, balades) ═══════════════ */
 // Carte : grille 24×18 tuiles de 30 px (canvas 720×540).
+// Le décor est une illustration pixel art riche (assets/village-bg.png,
+// aucun Pokémon dedans) ; les zones cliquables ci-dessous sont ALIGNÉES
+// sur les bâtiments de l'image (mesurées sur l'illustration finale).
 const TILE = 30, COLS = 24, ROWS = 18;
 const BUILDINGS = [
-  { id: "maisonCommune", nom: "Maison Commune", x: 9, y: 1, w: 6, h: 3, toit: "#A5522F", mur: "#F1E8D2", emoji: "🏠", action: "missions" },
-  { id: "dojo",          nom: "Dojo",           x: 1, y: 2, w: 4, h: 3, toit: "#7A4A2B", mur: "#EAD9B0", emoji: "🥋", action: "saisie-combat" },
-  { id: "bibliotheque",  nom: "Bibliothèque",   x: 19, y: 2, w: 4, h: 3, toit: "#2C3D5F", mur: "#E8E2CE", emoji: "📚", action: "saisie-psy" },
-  { id: "moulin",        nom: "Chantier du moulin", x: 1, y: 8, w: 4, h: 3, toit: "#9A958A", mur: "#CFC9BA", emoji: "🌾", action: "chantier" },
-  { id: "boutique",      nom: "Boutique à Apartés", x: 19, y: 8, w: 4, h: 3, toit: "#7E1420", mur: "#F6E7C8", emoji: "🎭", action: "boutique" },
-  { id: "jardins",       nom: "Jardins",        x: 1, y: 14, w: 5, h: 3, toit: "#5F7F5F", mur: "#A9C29A", emoji: "🌱", action: "saisie-plante" },
-  { id: "maisonJoueur",  nom: "Maison du joueur (chantier)", x: 10, y: 15, w: 4, h: 2, toit: "#9A958A", mur: "#CFC9BA", emoji: "🔨", action: "chantier" },
-  { id: "source",        nom: "La Source",      x: 18, y: 14, w: 5, h: 3, toit: "#4A829B", mur: "#7FB3C8", emoji: "💧", action: "saisie-eau" }
+  { id: "maisonCommune", nom: "Maison Commune", x: 9.7, y: 0.5, w: 6.3, h: 3.4, action: "missions" },
+  { id: "dojo",          nom: "Dojo",           x: 2.2, y: 1.0, w: 2.9, h: 2.9, action: "saisie-combat" },
+  { id: "bibliotheque",  nom: "Bibliothèque",   x: 17.9, y: 1.0, w: 4.8, h: 2.9, action: "saisie-psy" },
+  { id: "moulin",        nom: "Chantier du moulin", x: 2.7, y: 6.7, w: 3.4, h: 3.5, action: "chantier" },
+  { id: "boutique",      nom: "Boutique à Apartés", x: 17.6, y: 7.0, w: 4.1, h: 3.4, action: "boutique" },
+  { id: "jardins",       nom: "Jardins",        x: 1.0, y: 12.2, w: 7.0, h: 4.7, action: "saisie-plante" },
+  { id: "maisonJoueur",  nom: "Maison du joueur (chantier)", x: 9.1, y: 12.7, w: 5.8, h: 4.5, action: "chantier" },
+  { id: "source",        nom: "La Source",      x: 17.1, y: 12.8, w: 5.6, h: 4.0, action: "saisie-eau" }
 ];
-const POINTEUSE = { x: 11.4, y: 8.2, w: 1.2, h: 1.8 };
-const WAYPOINTS = [[12, 10], [6, 10], [18, 10], [12, 6], [6, 6], [18, 6], [12, 13], [4, 12], [20, 12], [12, 10]];
+const POINTEUSE = { x: 10.6, y: 7.2, w: 2.8, h: 2.9 };
+// Points de balade : sur les chemins de terre et la place de l'image.
+const WAYPOINTS = [[12, 5.4], [4.1, 5.4], [20.4, 5.4], [12, 11.1], [4.1, 11.1], [20.4, 11.1], [12, 8.6], [7.5, 5.4], [16.5, 11.1], [12, 5.4]];
 let walkers = [], villageRAF = null, hoverBuilding = null;
+const villageBg = new Image();
+villageBg.src = "assets/village-bg.png";
 
 function initWalkers() {
   walkers = MJ.residents.filter(r => residentStatus(r.id) === "resident").map((r, i) => {
@@ -217,49 +267,58 @@ function residentStatus(id) {
   const m = Object.entries(P.missions).find(([, v]) => v.assignee === id && v.status === "encours");
   return m ? "mission" : "resident";
 }
+function roundRectPath(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+function drawNamePill(ctx, cx, y, text) {
+  ctx.font = "bold 12px 'Segoe UI', sans-serif";
+  const w = ctx.measureText(text).width + 18;
+  ctx.fillStyle = "rgba(24,32,52,.82)";
+  roundRectPath(ctx, cx - w / 2, y, w, 19, 9.5); ctx.fill();
+  ctx.strokeStyle = "rgba(233,206,122,.75)"; ctx.lineWidth = 1;
+  roundRectPath(ctx, cx - w / 2, y, w, 19, 9.5); ctx.stroke();
+  ctx.fillStyle = "#FAF5E9"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(text, cx, y + 10);
+  ctx.textBaseline = "alphabetic";
+}
 function drawVillage() {
   const cv = $("#village-canvas"); if (!cv) return;
   const ctx = cv.getContext("2d");
-  // herbe (damier pixel art)
-  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
-    ctx.fillStyle = (x + y) % 2 ? "#7DB364" : "#74A85B";
-    ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
-  }
-  // chemins (croix centrale + allées)
-  ctx.fillStyle = "#D9BE8C";
-  ctx.fillRect(0, 9.6 * TILE, COLS * TILE, 1.6 * TILE);
-  ctx.fillRect(11.2 * TILE, 0, 1.6 * TILE, ROWS * TILE);
-  ctx.fillRect(0, 5.7 * TILE, COLS * TILE, 1.1 * TILE);
-  ctx.fillRect(0, 12.7 * TILE, COLS * TILE, 1.1 * TILE);
-  // bâtiments
+  // fond : l'illustration pixel art du village (repli : herbe unie)
+  if (villageBg.complete && villageBg.naturalWidth) ctx.drawImage(villageBg, 0, 0, COLS * TILE, ROWS * TILE);
+  else { ctx.fillStyle = "#79A85B"; ctx.fillRect(0, 0, COLS * TILE, ROWS * TILE); }
+  // surbrillance du lieu survolé + pastilles de nom des lieux
   for (const b of BUILDINGS) {
     const px = b.x * TILE, py = b.y * TILE, pw = b.w * TILE, ph = b.h * TILE;
-    ctx.fillStyle = "rgba(0,0,0,.18)"; ctx.fillRect(px + 4, py + 6, pw, ph);
-    ctx.fillStyle = b.mur; ctx.fillRect(px, py + ph * .32, pw, ph * .68);
-    ctx.fillStyle = b.toit;
-    ctx.beginPath(); ctx.moveTo(px - 4, py + ph * .38); ctx.lineTo(px + pw / 2, py - 2); ctx.lineTo(px + pw + 4, py + ph * .38); ctx.closePath(); ctx.fill();
-    if (b.id === "jardins") { ctx.fillStyle = "#5F7F5F"; for (let i = 0; i < 4; i++) ctx.fillRect(px + 12 + i * 32, py + ph * .5, 22, 10); }
-    if (b.id === "source") { ctx.fillStyle = "#7FB3C8"; ctx.beginPath(); ctx.ellipse(px + pw / 2, py + ph * .62, pw * .38, ph * .26, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = "#AED6E6"; ctx.beginPath(); ctx.ellipse(px + pw / 2, py + ph * .58, pw * .26, ph * .16, 0, 0, Math.PI * 2); ctx.fill(); }
-    if (hoverBuilding === b.id) { ctx.strokeStyle = "#C9A227"; ctx.lineWidth = 4; ctx.strokeRect(px - 2, py - 2, pw + 4, ph + 4); }
-    ctx.font = "20px sans-serif"; ctx.textAlign = "center"; ctx.fillText(b.emoji, px + pw / 2, py + ph * .78);
-    ctx.font = "bold 12px sans-serif"; ctx.fillStyle = "#1E2A44";
-    ctx.fillText(b.nom, px + pw / 2, py + ph + 14);
+    if (hoverBuilding === b.id) {
+      ctx.fillStyle = "rgba(255,244,190,.16)"; roundRectPath(ctx, px - 2, py - 2, pw + 4, ph + 4, 10); ctx.fill();
+      ctx.strokeStyle = "#E9CE7A"; ctx.lineWidth = 3.5; roundRectPath(ctx, px - 2, py - 2, pw + 4, ph + 4, 10); ctx.stroke();
+    }
+    drawNamePill(ctx, px + pw / 2, py + ph - 21, b.nom);
   }
-  // la pointeuse (place centrale)
   const px = POINTEUSE.x * TILE, py = POINTEUSE.y * TILE;
-  ctx.fillStyle = "#8A6D2F"; ctx.fillRect(px, py, POINTEUSE.w * TILE, POINTEUSE.h * TILE);
-  ctx.fillStyle = "#C9A227"; ctx.fillRect(px + 4, py + 6, POINTEUSE.w * TILE - 8, 20);
-  ctx.fillStyle = "#FFFDF6"; ctx.beginPath(); ctx.arc(px + POINTEUSE.w * TILE / 2, py + 16, 8, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "#1E2A44"; ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center";
-  ctx.fillText("POINTEUSE", px + POINTEUSE.w * TILE / 2, py + POINTEUSE.h * TILE + 13);
-  if (hoverBuilding === "pointeuse") { ctx.strokeStyle = "#C9A227"; ctx.lineWidth = 4; ctx.strokeRect(px - 3, py - 3, POINTEUSE.w * TILE + 6, POINTEUSE.h * TILE + 6); }
-  // habitants en balade
+  if (hoverBuilding === "pointeuse") {
+    ctx.fillStyle = "rgba(255,244,190,.16)"; roundRectPath(ctx, px - 2, py - 2, POINTEUSE.w * TILE + 4, POINTEUSE.h * TILE + 4, 10); ctx.fill();
+    ctx.strokeStyle = "#E9CE7A"; ctx.lineWidth = 3.5; roundRectPath(ctx, px - 2, py - 2, POINTEUSE.w * TILE + 4, POINTEUSE.h * TILE + 4, 10); ctx.stroke();
+  }
+  drawNamePill(ctx, px + POINTEUSE.w * TILE / 2, py + POINTEUSE.h * TILE - 21, "Pointeuse");
+  // habitants en balade (sprites officiels, par-dessus le décor)
   const now = performance.now();
   for (const w of walkers) {
     const bob = Math.sin(now / 180 + w.x) * 2;
     if (w.img && w.img.complete && w.img.naturalWidth) ctx.drawImage(w.img, w.x * TILE - 6, w.y * TILE - 14 + bob, 42, 42);
-    ctx.font = "bold 11px sans-serif"; ctx.fillStyle = "rgba(30,42,68,.85)"; ctx.textAlign = "center";
-    ctx.fillText(w.name, w.x * TILE + 15, w.y * TILE + 36);
+    ctx.font = "bold 11px 'Segoe UI', sans-serif";
+    const label = w.name, lw = ctx.measureText(label).width + 10;
+    ctx.fillStyle = "rgba(24,32,52,.68)";
+    roundRectPath(ctx, w.x * TILE + 15 - lw / 2, w.y * TILE + 27, lw, 15, 7.5); ctx.fill();
+    ctx.fillStyle = "#FAF5E9"; ctx.textAlign = "center";
+    ctx.fillText(label, w.x * TILE + 15, w.y * TILE + 38);
   }
 }
 function stepWalkers() {
@@ -322,10 +381,12 @@ function renderRegistre() {
       const st = residentStatus(r.id);
       return `<div class="resident-card">
         <img class="res-sprite" src="${villageSprite(r.dex)}" alt="${r.name}">
-        <div>
+        <div class="fiche-body">
           <h4>${r.name} <span class="status-pill ${st === "mission" ? "mission" : ""}">${st === "mission" ? "En mission" : "Au village"}</span></h4>
-          <p class="res-meta">Espèce : ${r.species} · Axe ${MJ.gauges[r.axis].label} (${MJ.gauges[r.axis].lieu})</p>
-          <p class="res-meta">Compétence : <strong>${r.skill}</strong> <span class="skill-dots">${"●".repeat(r.skillLevel)}${"○".repeat(3 - r.skillLevel)}</span> niveau ${r.skillLevel}/3</p>
+          <p class="fiche-row"><span class="fiche-label">N°</span><span>${String(r.dex).padStart(3, "0")}</span></p>
+          <p class="fiche-row"><span class="fiche-label">Espèce</span><span>${r.species}</span></p>
+          <p class="fiche-row"><span class="fiche-label">Type</span><span>${MJ.gauges[r.axis].label} · ${MJ.gauges[r.axis].lieu}</span></p>
+          <p class="fiche-row"><span class="fiche-label">Compétence</span><span><strong>${r.skill}</strong> <span class="skill-dots">${"●".repeat(r.skillLevel)}${"○".repeat(3 - r.skillLevel)}</span> niv. ${r.skillLevel}/3</span></p>
           <p class="res-note">${r.arrivedNote}</p>
         </div></div>`;
     }).join("")}`;
