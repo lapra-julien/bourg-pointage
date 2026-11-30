@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Bourg Pointage — Projet Métamorph</title>
 <meta name="description" content="Le village de Bourg Pointage : pointe ta journée réelle, fais grandir le village, gagne des Potins, offre-toi des apartés.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🕰️</text></svg>">
+<link rel="icon" type="image/png" href="assets/icons/hourglass.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
@@ -74,7 +74,7 @@
   <div class="bandeau-left">
     <span class="bandeau-village"><span class="pokeball" aria-hidden="true"></span> Bourg Pointage</span>
     <span class="ds-leds" aria-hidden="true"><i class="led r"></i><i class="led g"></i><i class="led b"></i></span>
-    <span class="bandeau-potins" id="bandeau-potins">🪙 0 Potins</span>
+    <span class="bandeau-potins" id="bandeau-potins"><img class="pix-icon" src="assets/icons/nugget.png" alt="" aria-hidden="true"> 0 Potins</span>
   </div>
   <div class="bandeau-gauges" id="bandeau-gauges"></div>
 </header>
@@ -94,16 +94,18 @@
 
     <div id="home-opening-cta" class="opening-cta hidden">
       <button class="big-choice opening" id="btn-opening">
-        <span class="bc-emoji">🎬</span>
+        <span class="bc-emoji"><img class="pix-icon-xl" src="assets/icons/curtains.png" alt="" aria-hidden="true"></span>
         <span class="bc-text"><strong>Scène d'ouverture</strong><small>Okuba t'accueille au village (première fois)</small></span>
       </button>
     </div>
 
     <div id="home-aparte-card" class="home-aparte-card hidden" aria-label="Aparté prêt à regarder"></div>
 
+    <div id="home-results-card" class="home-results-card hidden" aria-label="Résultats d'hier"></div>
+
     <div class="home-choices">
       <button class="big-choice saisies" id="btn-go-saisies">
-        <span class="bc-emoji">✅</span>
+        <span class="bc-emoji"><img class="pix-icon-xl" src="assets/icons/check.png" alt="" aria-hidden="true"></span>
         <span class="bc-text"><strong>Faire mes saisies</strong><small>Repas, boissons, effort, étude — en quelques touchers</small></span>
       </button>
       <button class="big-choice village" id="btn-go-village">
@@ -123,7 +125,7 @@
 
     <!-- PLANTE : curseur portions + photo -->
     <div class="card saisie-card" id="card-plante">
-      <h3>🍽️ Repas <span class="axe-tag plante"><svg class="type-icon" aria-hidden="true"><use href="#type-plante"/></svg>Plante</span></h3>
+      <h3><img class="pix-icon" src="assets/icons/plate.png" alt="" aria-hidden="true"> Repas <span class="axe-tag plante"><svg class="type-icon" aria-hidden="true"><use href="#type-plante"/></svg>Plante</span></h3>
       <label class="slider-label">Taille du repas : <strong id="portion-name">Repas normal</strong></label>
       <input type="range" id="portion-slider" min="1" max="5" step="1" value="3" aria-label="Curseur portions, de frugal à festin">
       <div class="slider-scale"><span>Frugal</span><span>Léger</span><span>Normal</span><span>Copieux</span><span>Festin</span></div>
@@ -135,30 +137,38 @@
       </div>
       <div class="btn-row">
         <button class="action-btn" id="btn-meal-slider">Tamponner ce repas</button>
-        <label class="action-btn photo" for="meal-photo">📷 Photo du repas</label>
+        <label class="action-btn photo" for="meal-photo"><img class="pix-icon" src="assets/icons/camera.png" alt="" aria-hidden="true"> Photo du repas</label>
         <input type="file" id="meal-photo" accept="image/*" capture="environment" class="hidden-file">
       </div>
-      <p class="card-note" id="meal-note">Une photo vaut réponse complète : le MJ la lira (calories → Plante, protéines → Combat, boisson → Eau).</p>
+      <p class="card-note" id="meal-note">Les repas du jour s'accumulent au journal ci-dessous : le score Plante est calculé sur l'ensemble de la journée, jugé le soir — résultat demain matin. Une photo vaut réponse complète.</p>
+    </div>
+
+    <!-- JOURNAL DES REPAS DU JOUR + SCORE PROVISOIRE -->
+    <div class="card meal-journal-card">
+      <h3><img class="pix-icon" src="assets/icons/plate.png" alt="" aria-hidden="true"> Journal des repas du jour</h3>
+      <ul id="meal-journal" class="day-log meal-journal"></ul>
+      <p class="card-note">Modifiable et supprimable tant que la journée n'est pas close (elle se termine à 4 h du matin).</p>
+    </div>
+
+    <div class="card provisional-card" id="provisional-card">
+      <h3><img class="pix-icon" src="assets/icons/chart.png" alt="" aria-hidden="true"> Score provisoire</h3>
+      <div id="provisional-body"></div>
     </div>
 
     <!-- EAU : boutons boissons -->
     <div class="card saisie-card" id="card-eau">
-      <h3>🥤 Boisson <span class="axe-tag eau"><svg class="type-icon" aria-hidden="true"><use href="#type-eau"/></svg>Eau</span></h3>
+      <h3><img class="pix-icon" src="assets/icons/soda-pop.png" alt="" aria-hidden="true"> Boisson <span class="axe-tag eau"><svg class="type-icon" aria-hidden="true"><use href="#type-eau"/></svg>Eau</span></h3>
       <div class="stamp-plaque hidden" id="stamp-plaque-eau"></div>
       <div class="drink-grid" id="drink-grid">
-        <button class="drink-btn" data-drink="Eau" data-sweet="0"><svg class="type-icon" aria-hidden="true"><use href="#type-eau"/></svg> Eau</button>
-        <button class="drink-btn" data-drink="Thé non sucré" data-sweet="0">🍵 Thé non sucré</button>
-        <button class="drink-btn" data-drink="Café non sucré" data-sweet="0">☕ Café non sucré</button>
-        <button class="drink-btn" data-drink="Soda zéro" data-sweet="0">🥤 Soda zéro</button>
-        <button class="drink-btn sweet" data-drink="Soda sucré" data-sweet="1">🧃 Soda sucré</button>
-        <button class="drink-btn sweet" data-drink="Boisson sucrée" data-sweet="1">🍹 Boisson sucrée</button>
+        <button class="drink-btn" data-drink="Boisson non sucrée" data-sweet="0"><svg class="type-icon" aria-hidden="true"><use href="#type-eau"/></svg> Boisson non sucrée<small>eau, thé, café, soda zéro…</small></button>
+        <button class="drink-btn sweet" data-drink="Écart — boisson sucrée" data-sweet="1"><img class="pix-icon" src="assets/icons/soda-pop.png" alt="" aria-hidden="true"> Écart — boisson sucrée<small>0 point, sans commentaire — déclarer compte</small></button>
       </div>
-      <p class="card-note">Une seule boisson pointée par jour. Non sucré = points Eau ; sucré = 0, sans malus ni commentaire.</p>
+      <p class="card-note">Une seule boisson pointée par jour, au choix. Non sucrée = +1 point Eau ; écart sucré = 0 point, mais le pointage et son Potin comptent pareil.</p>
     </div>
 
     <!-- COMBAT : échelle d'effort + ressenti + salle -->
     <div class="card saisie-card" id="card-combat">
-      <h3>💪 Effort <span class="axe-tag combat"><svg class="type-icon" aria-hidden="true"><use href="#type-combat"/></svg>Combat</span></h3>
+      <h3><img class="pix-icon" src="assets/icons/protein.png" alt="" aria-hidden="true"> Effort <span class="axe-tag combat"><svg class="type-icon" aria-hidden="true"><use href="#type-combat"/></svg>Combat</span></h3>
       <div class="stamp-plaque hidden" id="stamp-plaque-combat"></div>
       <div class="btn-row effort-row" id="effort-row">
         <button class="effort-btn" data-effort="1">Léger</button>
@@ -173,28 +183,28 @@
         <button class="chip" data-feeling="Épuisant">Épuisant</button>
       </div>
       <button class="action-btn" id="btn-effort" disabled>Tamponner cet effort</button>
-      <button class="action-btn none-btn" id="btn-effort-none">🚶 Aucun effort aujourd'hui</button>
-      <button class="action-btn gym" id="btn-gym">🏋️ Séance à la salle terminée <span class="gym-bonus">+100 Potins</span></button>
+      <button class="action-btn none-btn" id="btn-effort-none">Aucun effort aujourd'hui</button>
+      <button class="action-btn gym" id="btn-gym"><img class="pix-icon" src="assets/icons/dumbbell.png" alt="" aria-hidden="true"> Séance à la salle terminée <span class="gym-bonus">+100 Potins</span></button>
       <p class="card-note">La salle est la source de Potins la plus rentable du village. La présence suffit — aucune performance demandée.</p>
     </div>
 
     <!-- PSY : j'ai étudié + confiance -->
     <div class="card saisie-card" id="card-psy">
-      <h3>📚 Japonais <span class="axe-tag psy"><svg class="type-icon" aria-hidden="true"><use href="#type-psy"/></svg>Psy · JLPT</span></h3>
+      <h3><img class="pix-icon" src="assets/icons/book.png" alt="" aria-hidden="true"> Japonais <span class="axe-tag psy"><svg class="type-icon" aria-hidden="true"><use href="#type-psy"/></svg>Psy · JLPT</span></h3>
       <div class="stamp-plaque hidden" id="stamp-plaque-psy"></div>
-      <button class="action-btn study" id="btn-study">📖 J'ai étudié</button>
+      <button class="action-btn study" id="btn-study"><img class="pix-icon" src="assets/icons/book.png" alt="" aria-hidden="true"> J'ai étudié</button>
       <div class="chip-row" id="confidence-row">
         <span class="chip-row-label">C'était :</span>
         <button class="chip" data-confidence="Facile">Facile</button>
         <button class="chip" data-confidence="Ça allait">Ça allait</button>
         <button class="chip" data-confidence="Dur">Dur</button>
       </div>
-      <button class="action-btn none-btn" id="btn-study-none">🌙 Aucun aujourd'hui</button>
+      <button class="action-btn none-btn" id="btn-study-none"><img class="pix-icon" src="assets/icons/moon-stone.png" alt="" aria-hidden="true"> Aucun aujourd'hui</button>
       <p class="card-note">Le mini-cours du matin et l'examen du lundi sont comptés automatiquement par le MJ.</p>
     </div>
 
     <div class="card day-log-card">
-      <h3>🧾 Pointages d'aujourd'hui</h3>
+      <h3><img class="pix-icon" src="assets/icons/clipboard.png" alt="" aria-hidden="true"> Pointages d'aujourd'hui</h3>
       <ul id="day-log" class="day-log"></ul>
     </div>
 
@@ -208,13 +218,13 @@
 
     <div class="village-frame">
       <canvas id="village-canvas" width="720" height="2880"></canvas>
-      <button id="btn-missions" class="missions-fab">📋 Missions <span class="fab-badge" id="missions-badge"></span></button>
+      <button id="btn-missions" class="missions-fab"><img class="pix-icon" src="assets/icons/clipboard.png" alt="" aria-hidden="true"> Missions <span class="fab-badge" id="missions-badge"></span></button>
     </div>
-    <p class="screen-sub">Les habitants se baladent entre les lieux. <strong>Touche un Pokémon</strong> pour découvrir sa fiche ; les lieux s'ouvrent depuis les boutons ci-dessous.</p>
+    <p class="screen-sub">Les habitants se baladent entre les lieux. <strong>Touche un Pokémon</strong> pour découvrir sa fiche ; la <strong>Maison Commune</strong>, la <strong>Boutique</strong> et la <strong>Pointeuse</strong> s'ouvrent aussi au toucher, et tous les lieux depuis les boutons ci-dessous.</p>
     <div class="lieux-chips" id="lieux-chips">
-      <button class="lieu-chip" data-lieu="pointeuse">🕰️ Pointeuse · Saisies</button>
-      <button class="lieu-chip" data-lieu="maisonCommune">🏠 Maison Commune · Missions</button>
-      <button class="lieu-chip" data-lieu="boutique">🎭 Boutique · Apartés</button>
+      <button class="lieu-chip" data-lieu="pointeuse"><img class="pix-icon" src="assets/icons/hourglass.png" alt="" aria-hidden="true"> Pointeuse · Saisies</button>
+      <button class="lieu-chip" data-lieu="maisonCommune"><img class="pix-icon" src="assets/icons/house.png" alt="" aria-hidden="true"> Maison Commune · Missions</button>
+      <button class="lieu-chip" data-lieu="boutique"><img class="pix-icon" src="assets/icons/curtains.png" alt="" aria-hidden="true"> Boutique · Apartés</button>
       <button class="lieu-chip" data-lieu="dojo"><svg class="type-icon ti-chip" aria-hidden="true"><use href="#type-combat"/></svg> Dojo</button>
       <button class="lieu-chip" data-lieu="jardins"><svg class="type-icon ti-chip" aria-hidden="true"><use href="#type-plante"/></svg> Jardins</button>
       <button class="lieu-chip" data-lieu="source"><svg class="type-icon ti-chip" aria-hidden="true"><use href="#type-eau"/></svg> Source</button>
@@ -222,10 +232,10 @@
     </div>
 
     <div class="village-tabs" role="tablist">
-      <button class="vtab active" data-vtab="registre">📖 Registre des habitants</button>
-      <button class="vtab" data-vtab="absents">🚪 Absents</button>
-      <button class="vtab" data-vtab="boutique">🎭 Boutique à Apartés</button>
-      <button class="vtab" data-vtab="souvenirs">💭 Souvenirs</button>
+      <button class="vtab active" data-vtab="registre"><img class="pix-icon" src="assets/icons/book.png" alt="" aria-hidden="true"> Registre des habitants</button>
+      <button class="vtab" data-vtab="absents"><img class="pix-icon" src="assets/icons/house.png" alt="" aria-hidden="true"> Absents</button>
+      <button class="vtab" data-vtab="boutique"><img class="pix-icon" src="assets/icons/curtains.png" alt="" aria-hidden="true"> Boutique à Apartés</button>
+      <button class="vtab" data-vtab="souvenirs"><img class="pix-icon" src="assets/icons/heart-scale.png" alt="" aria-hidden="true"> Souvenirs</button>
     </div>
 
     <div id="vpanel-registre" class="vpanel"></div>
@@ -235,7 +245,7 @@
     <div id="vpanel-boutique" class="vpanel hidden">
       <div class="shop-head">
         <p>Okuba transmet les demandes d'aparté sans jamais en dévoiler le contenu. « C'est le principe d'un potin. » Le MJ propose le premier personnage ; <strong>tu choisis librement le second</strong> parmi tous les habitants. Si la scène du duo est déjà écrite, elle arrive tout de suite ; sinon, le MJ l'écrit de son côté et te prévient quand elle est prête.</p>
-        <button class="action-btn reroll" id="btn-reroll">🔀 Relancer la sélection — 5 Potins</button>
+        <button class="action-btn reroll" id="btn-reroll">↻ Relancer la sélection — 5 Potins</button>
       </div>
       <div id="shop-ready"></div>
       <div id="shop-pending"></div>
@@ -251,7 +261,7 @@
   <div id="fiche-overlay" class="overlay center hidden">
     <div class="overlay-box fiche-box">
       <div class="overlay-head">
-        <h3>📖 Fiche d'habitant</h3>
+        <h3><img class="pix-icon" src="assets/icons/book.png" alt="" aria-hidden="true"> Fiche d'habitant</h3>
         <button class="close-btn" id="btn-close-fiche">✕</button>
       </div>
       <div id="fiche-content"></div>
@@ -262,7 +272,7 @@
   <div id="gauge-overlay" class="overlay center hidden">
     <div class="overlay-box fiche-box">
       <div class="overlay-head">
-        <h3>📊 Détail de la jauge</h3>
+        <h3><img class="pix-icon" src="assets/icons/chart.png" alt="" aria-hidden="true"> Détail de la jauge</h3>
         <button class="close-btn" id="btn-close-gauge">✕</button>
       </div>
       <div id="gauge-content"></div>
@@ -273,7 +283,7 @@
   <div id="missions-overlay" class="overlay hidden">
     <div class="overlay-box">
       <div class="overlay-head">
-        <h3>📋 Tableau des missions — Maison Commune</h3>
+        <h3><img class="pix-icon" src="assets/icons/clipboard.png" alt="" aria-hidden="true"> Tableau des missions — Maison Commune</h3>
         <button class="close-btn" id="btn-close-missions">✕</button>
       </div>
       <div id="missions-list"></div>

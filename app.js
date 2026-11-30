@@ -46,6 +46,9 @@ function defaultPlayer() {
     _fresh: true,          // état créé par défaut, jamais synchronisé : il adopte l'état de la base dès qu'il existe (voir syncPlayerFromMJ)
     openingSeen: false,
     dayLog: [],            // {date, label, potins}
+    meals: [],             // journal des repas du jour : {id, date, label, mode:'curseur'|'photo', portion, cran, satiety, potins, at} — jugés en fin de journée par le MJ (aucun point de jauge immédiat)
+    provisional: null,     // score provisoire écrit par le MJ : {gameDate, kcalEst, proteinEst, mealsCount, updatedAt}
+    dayResults: null,      // résultats définitifs de la veille écrits par le MJ : {gameDate, plante, combatProteines, note}
     missions: {},          // id -> {status:'encours'|'terminee', team:[ids] (ancien format : assignee seul), startedAt, endsAt, doneAt}
     shopOffset: 0,
     watched: [],           // {scriptId, title, date}
@@ -58,7 +61,7 @@ function defaultPlayer() {
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -71,7 +74,9 @@ const residentById = id => MJ.residents.find(r => r.id === id);
    quotidiens des pointages (stamps), dayLog (entrées et affichages
    « aujourd'hui »), tampon de salle (lastGymDate). Les durées de
    missions, elles, restent en temps réel (horodatages absolus). */
-const todayStr = () => new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
+const gameDateOf = ms => new Date(ms + 5 * 3600 * 1000).toISOString().slice(0, 10);
+const todayStr = () => gameDateOf(Date.now());
+const prevGameDateStr = () => gameDateOf(Date.now() - 86400 * 1000); // journée de jeu précédente
 
 /* ── Supabase : boucle MJ bidirectionnelle ────────────────────────
    Lecture MJ : loadMJState() (plus bas, au démarrage) lit la base
@@ -285,7 +290,7 @@ function showScreen(name) {
   window.scrollTo({ top: 0 });
   if (name === "village") { renderVillagePanels(); startVillageAnim(); }
   else stopVillageAnim();
-  if (name === "saisies") { renderDayLog(); renderSaisieLocks(); }
+  if (name === "saisies") { renderDayLog(); renderSaisieLocks(); renderMealJournal(); renderProvisional(); }
   if (name === "home") renderHome();
 }
 $$("[data-back]").forEach(b => b.addEventListener("click", () => showScreen(b.dataset.back)));
@@ -295,7 +300,7 @@ $("#home-banner").addEventListener("click", () => showScreen("village"));
 
 /* ── Bandeau & accueil ────────────────────────────────────────── */
 function renderBandeau() {
-  $("#bandeau-potins").textContent = `🪙 ${P.potins} Potins`;
+  $("#bandeau-potins").innerHTML = `${icon("nugget")} ${P.potins} Potins`;
   $("#bandeau-gauges").innerHTML = AXES.map(a => {
     const g = MJ.gauges[a], v = P.gauges[a];
     return `<button type="button" class="mini-gauge mg-${a}" data-gauge="${a}" title="Jauge ${g.label} — toucher pour le détail"><span class="mg-label"><span class="mg-name">${axisIcon(a, "ti-mini")}${g.label}</span><span>${v}/${g.seuil}</span></span><span class="mg-bar"><span class="mg-fill" style="width:${Math.min(100, v / g.seuil * 100)}%"></span></span></button>`;
@@ -326,7 +331,7 @@ function openGauge(axis) {
       <p class="fiche-row"><span class="fiche-label">Progression</span><span><strong>${v}/${g.seuil}</strong> points</span></p>
       <p class="fiche-row"><span class="fiche-label">Avant l'arrivée</span><span>${reste > 1 ? `Plus que <strong>${reste} points</strong>` : `Plus que <strong>1 point</strong> !`}</span></p>
       <p class="gauge-how">Se remplit avec ${AXIS_REAL[axis]}.</p>
-      ${P.arrivalsPending ? `<p class="gauge-how">🎉 Une arrivée est déjà en attente — le MJ l'annoncera très bientôt !</p>` : ""}
+      ${P.arrivalsPending ? `<p class="gauge-how">${icon("lucky-egg")} Une arrivée est déjà en attente — le MJ l'annoncera très bientôt !</p>` : ""}
     </div>`;
   $("#gauge-overlay").classList.remove("hidden");
 }
@@ -344,6 +349,17 @@ $("#gauge-overlay").addEventListener("click", e => { if (e.target.id === "gauge-
 /* Icônes de types officielles : sprite SVG défini dans index.html
    (pastille ronde colorée + pictogramme blanc, comme la planche des jeux). */
 const axisIcon = (a, cls = "") => `<svg class="type-icon ${cls}" aria-hidden="true"><use href="#type-${a}"/></svg>`;
+/* Icônes PIXEL ART de l'interface (demande du joueur, 2026-12-01 :
+   aucune icône « qui ressemble à un emoji ») — sprites d'objets
+   officiels des jeux (PokeAPI/sprites, dossier items : nugget,
+   lucky-egg, miracle-seed, soda-pop, protein, moon-stone, sun-stone,
+   heart-scale, town-map, poke-ball) + icônes dessinées dans le même
+   style DS (assets/icons/, générées par work/gen-icons.py). Les
+   emojis restants vivent dans les TEXTES (toasts, contenus de
+   scènes, vignettes de missions venues des données MJ), pas dans
+   les pictogrammes de l'interface. */
+const icon = n => `<img class="pix-icon" src="assets/icons/${n}.png" alt="" aria-hidden="true">`;
+const iconXL = n => `<img class="pix-icon-xl" src="assets/icons/${n}.png" alt="" aria-hidden="true">`;
 /* « Comment ça se remplit » par axe (ancien texte des cartes détaillées). */
 const AXIS_REAL = {
   combat: "ton sport et tes protéines",
@@ -354,18 +370,19 @@ const AXIS_REAL = {
 function renderHome() {
   $("#home-opening-cta").classList.toggle("hidden", P.openingSeen);
   renderAparteAlert();
+  renderDayResults();
   const enCours = Object.values(P.missions).filter(m => m.status === "encours").length;
   const today = P.dayLog.filter(l => l.date === todayStr()).length;
   const closest = AXES.map(a => ({ a, reste: MJ.gauges[a].seuil - P.gauges[a] })).sort((x, y) => x.reste - y.reste)[0];
   $("#home-etat").innerHTML = `
-    <h3>📋 L'état du village, en un coup d'œil</h3>
+    <h3>${icon("clipboard")} L'état du village, en un coup d'œil</h3>
     <ul>
-      <li>🏘️ ${MJ.residents.length} habitants présents · 🪙 ${P.potins} Potins</li>
-      <li>✅ ${today} pointage(s) aujourd'hui · 📋 ${enCours} mission(s) en cours</li>
-      <li>🎭 ${MJ.shop.offers.length} apartés proposés à la boutique · 💭 ${P.watched.length} souvenir(s)</li>
-      ${P.pendingApartes.length ? `<li>⏳ ${P.pendingApartes.length} demande(s) d'aparté chez le MJ — la scène s'écrit de son côté…</li>` : ""}
-      ${P.arrivalsPending ? `<li class="alert">✨ ${P.arrivalsPending} arrivée en attente d'annonce par le MJ !</li>` : ""}
-      <li>🌱 Prochaine arrivée la plus proche : axe ${MJ.gauges[closest.a].label} (plus que ${closest.reste} point(s))</li>
+      <li>${icon("house")} ${MJ.residents.length} habitants présents · ${icon("nugget")} ${P.potins} Potins</li>
+      <li>${icon("check")} ${today} pointage(s) aujourd'hui · ${icon("clipboard")} ${enCours} mission(s) en cours</li>
+      <li>${icon("curtains")} ${MJ.shop.offers.length} apartés proposés à la boutique · ${icon("heart-scale")} ${P.watched.length} souvenir(s)</li>
+      ${P.pendingApartes.length ? `<li>${icon("hourglass")} ${P.pendingApartes.length} demande(s) d'aparté chez le MJ — la scène s'écrit de son côté…</li>` : ""}
+      ${P.arrivalsPending ? `<li class="alert">${icon("lucky-egg")} ${P.arrivalsPending} arrivée en attente d'annonce par le MJ !</li>` : ""}
+      <li>${icon("miracle-seed")} Prochaine arrivée la plus proche : axe ${MJ.gauges[closest.a].label} (plus que ${closest.reste} point(s))</li>
     </ul>`;
 }
 /* Carte d'annonce de l'accueil : un aparté livré et pas encore regardé
@@ -380,16 +397,31 @@ function renderAparteAlert() {
   const r0 = prets[0];
   const duo = [residentById(r0.firstId)?.name, residentById(r0.secondId)?.name].filter(Boolean).join(" & ");
   card.innerHTML = `
-    <span class="aa-emoji">🎭</span>
+    <span class="aa-emoji">${iconXL("curtains")}</span>
     <span class="aa-text"><strong>${prets.length > 1 ? `${prets.length} apartés t'attendent` : "Un aparté t'attend"}</strong><small>« ${r0.title} »${duo ? ` — ${duo}` : ""}</small></span>
     <button class="action-btn aa-btn" data-ready-play="${r0.id}">Regarder</button>`;
   card.classList.remove("hidden");
   card.querySelector("[data-ready-play]").addEventListener("click", () => playReadyAparte(r0.id));
 }
 
+/* Carte « Résultats d'hier » de l'accueil : points DÉFINITIFS de la
+   journée close, écrits par le MJ dans P.dayResults à la clôture
+   (jugement de fin de journée sur l'ensemble des repas). Visible
+   uniquement pendant la journée de jeu qui suit celle du jugement
+   (gameDate = journée précédente) ; remplacée au jugement suivant. */
+function renderDayResults() {
+  const card = $("#home-results-card");
+  if (!card || !P) return;
+  const r = P.dayResults;
+  if (!r || r.gameDate !== prevGameDateStr()) { card.classList.add("hidden"); card.innerHTML = ""; return; }
+  card.innerHTML = `
+    <span class="aa-emoji">${iconXL("sun-stone")}</span>
+    <span class="aa-text"><strong>Résultats d'hier</strong><small>${icon("miracle-seed")} Plante +${r.plante} · ${icon("protein")} Protéines (Combat) +${r.combatProteines}${r.note ? ` — « ${r.note} »` : ""}</small></span>`;
+  card.classList.remove("hidden");
+}
+
 /* ═══════════════ SAISIES ═══════════════ */
 const PORTIONS = ["", "Frugal", "Léger", "Repas normal", "Copieux", "Festin"];
-const PORTION_PLANTE = { 1: 1, 2: 2, 3: 3, 4: 2, 5: 1 }; // viser juste rapporte le plus
 let selSatiety = null, selEffort = null, selFeeling = null, selConfidence = null;
 
 $("#portion-slider").addEventListener("input", e => { $("#portion-name").textContent = PORTIONS[+e.target.value]; });
@@ -438,33 +470,132 @@ function renderSaisieLocks() {
   $("#btn-study-none").classList.toggle("pointed", !!(j && j.label.indexOf("Aucun") === 0));
 }
 
+/* ── Repas : journal du jour + jugement de fin de journée ──
+   (refonte demandée par le joueur, 2026-12-01) Les repas/snacks de
+   la journée s'ACCUMULENT dans P.meals (journal visible ci-dessous,
+   modifiable/supprimable tant que la journée n'est pas close) et
+   n'attribuent AUCUN point de jauge immédiat : le calcul Plante (et
+   les protéines Combat des photos) se fait sur l'ENSEMBLE de la
+   journée, jugé par le MJ en fin de journée — résultats le lendemain
+   (carte « Résultats d'hier »). Seuls les Potins de saisie restent
+   immédiats. Le MJ suit le journal via player_inputs : « repas »
+   (ajout), « repas_modif » (portion corrigée), « repas_retrait »
+   (entrée supprimée, ses Potins de saisie sont repris). */
+let mealSeq = 0, editingMealId = null;
+function mealLabel(m) {
+  return m.mode === "photo"
+    ? "Photo de repas (envoyée au MJ)"
+    : `Repas — ${m.portion.toLowerCase()}${m.satiety ? ", " + m.satiety.toLowerCase() : ""}`;
+}
+function addMeal(entry) {
+  entry.id = "m" + Date.now().toString(36) + (mealSeq++);
+  entry.date = todayStr();
+  entry.at = new Date().toISOString();
+  entry.label = mealLabel(entry);
+  P.meals.push(entry);
+  addPotins(entry.potins, null); // Potins de saisie : immédiats, eux
+  logInput("repas", { mealId: entry.id, mode: entry.mode, portion: entry.portion || null, satiety: entry.satiety || null, potins: entry.potins });
+  save(); renderDayLog(); renderMealJournal();
+}
+function deleteMeal(id) {
+  const i = P.meals.findIndex(m => m.id === id && m.date === todayStr());
+  if (i < 0) return; // journée close ou entrée inconnue : rien à retirer
+  const [m] = P.meals.splice(i, 1);
+  if (editingMealId === id) editingMealId = null;
+  if (m.potins) P.potins = Math.max(0, P.potins - m.potins);
+  logInput("repas_retrait", { mealId: id });
+  save(); renderBandeau(); renderDayLog(); renderMealJournal();
+  toast("🗑️ Entrée retirée du journal du jour — le jugement de ce soir n'en tiendra pas compte.");
+}
+function editMealPortion(id, cran) {
+  const m = P.meals.find(x => x.id === id && x.date === todayStr());
+  if (!m || m.mode !== "curseur") return;
+  m.cran = cran; m.portion = PORTIONS[cran]; m.label = mealLabel(m);
+  editingMealId = null;
+  logInput("repas_modif", { mealId: id, portion: m.portion });
+  save(); renderMealJournal();
+}
+function renderMealJournal() {
+  const el = $("#meal-journal");
+  if (!el || !P) return;
+  const items = P.meals.filter(m => m.date === todayStr());
+  el.innerHTML = items.length ? items.map(m => `
+    <li class="meal-row">
+      <span class="meal-label">${m.label}</span>
+      <span class="meal-actions">
+        ${m.potins ? `<span class="dl-potins">+${m.potins} ${icon("nugget")}</span>` : ""}
+        ${m.mode === "curseur" ? `<button class="meal-btn" data-meal-edit="${m.id}" title="Corriger la portion">✎</button>` : ""}
+        <button class="meal-btn" data-meal-del="${m.id}" title="Retirer cette entrée">✕</button>
+      </span>
+      ${editingMealId === m.id ? `<span class="meal-edit-row">${[1, 2, 3, 4, 5].map(c => `<button class="meal-portion${c === m.cran ? " selected" : ""}" data-meal-portion="${m.id}:${c}">${PORTIONS[c]}</button>`).join("")}</span>` : ""}
+    </li>`).join("")
+    : `<li class="day-log-empty">Aucun repas noté pour l'instant aujourd'hui.</li>`;
+}
+$("#meal-journal").addEventListener("click", e => {
+  const del = e.target.closest("[data-meal-del]");
+  if (del) { deleteMeal(del.dataset.mealDel); return; }
+  const ed = e.target.closest("[data-meal-edit]");
+  if (ed) { editingMealId = editingMealId === ed.dataset.mealEdit ? null : ed.dataset.mealEdit; renderMealJournal(); return; }
+  const po = e.target.closest("[data-meal-portion]");
+  if (po) { const [id, cran] = po.dataset.mealPortion.split(":"); editMealPortion(id, +cran); }
+});
+
+/* ── Score provisoire (estimations du MJ en cours de journée) ──
+   Le MJ écrit P.provisional au fil des repas (player_state) :
+   {gameDate, kcalEst, proteinEst, mealsCount, updatedAt}. L'appli
+   affiche les calories cumulées vs la cible, la bande Plante
+   provisoire correspondante et les protéines — toujours étiqueté
+   provisoire : le jugement définitif tombe le lendemain matin.
+   Provisional absent ou d'une autre journée de jeu → état neutre. */
+const KCAL_TARGET = 2400;
+function planteBand(kcal) {
+  const ecart = Math.abs(kcal - KCAL_TARGET) / KCAL_TARGET;
+  return ecart <= .10 ? 5 : ecart <= .20 ? 3 : ecart <= .30 ? 1 : 0;
+}
+function renderProvisional() {
+  const el = $("#provisional-body");
+  if (!el || !P) return;
+  const pv = P.provisional;
+  if (!pv || pv.gameDate !== todayStr()) {
+    el.innerHTML = `<p class="card-note">Aucun repas pointé pour l'instant — le MJ estimera ta journée au fil de tes repas.</p>`;
+    return;
+  }
+  el.innerHTML = `
+    <p class="prov-line">${icon("flame")} Calories estimées : <strong>${pv.kcalEst} / ${KCAL_TARGET} kcal</strong> <span class="prov-sub">(${pv.mealsCount} repas pris en compte)</span></p>
+    <p class="prov-line">${icon("miracle-seed")} Bande Plante provisoire : <strong>${planteBand(pv.kcalEst)} point(s)</strong> <span class="prov-sub">(±10 % → 5 · ±20 % → 3 · ±30 % → 1 · au-delà → 0)</span></p>
+    <p class="prov-line">${icon("protein")} Protéines estimées : <strong>${pv.proteinEst} g</strong></p>
+    <p class="card-note prov-note">Score provisoire — jugement définitif demain matin.</p>`;
+}
+
 $("#btn-meal-slider").addEventListener("click", () => {
   const cran = +$("#portion-slider").value;
-  addGauge("plante", PORTION_PLANTE[cran], `Repas (${PORTIONS[cran].toLowerCase()}${selSatiety ? ", " + selSatiety.toLowerCase() : ""})`);
-  addPotins(2, null); P.dayLog.push({ date: todayStr(), label: "Pointage du repas", potins: 2 });
-  logInput("repas", { mode: "curseur", portion: PORTIONS[cran], satiety: selSatiety, plante: PORTION_PLANTE[cran], potins: 2 });
-  save(); renderDayLog();
-  toast("🍽️ Repas tamponné par Okuba. La jauge Plante avance selon l'équilibre du repas.");
+  addMeal({ mode: "curseur", portion: PORTIONS[cran], cran, satiety: selSatiety, potins: 2 });
+  toast("🍽️ Repas noté au journal du jour. Le score sera jugé ce soir sur l'ensemble de la journée — résultat demain matin.");
 });
 $("#meal-photo").addEventListener("change", e => {
   if (!e.target.files || !e.target.files.length) return;
-  addGauge("plante", 2, "Photo de repas (calories)");
-  addGauge("combat", 1, "Photo de repas (protéines)");
-  addPotins(3, null); P.dayLog.push({ date: todayStr(), label: "📷 Photo de repas envoyée au MJ", potins: 3 });
-  logInput("repas", { mode: "photo", plante: 2, combat: 1, potins: 3 });
-  save(); renderDayLog();
-  toast("📷 Photo reçue ! Le MJ la lira trois fois : calories → Plante, protéines → Combat, boisson → Eau.");
+  addMeal({ mode: "photo", portion: null, cran: null, satiety: null, potins: 3 });
+  toast("📷 Photo reçue ! Elle rejoint le journal du jour : le MJ l'estimera pour le score provisoire, puis pour le jugement de fin de journée.");
   e.target.value = "";
 });
+/* Boisson : DEUX boutons seulement (simplification demandée par le
+   joueur, 2026-12-01, qui remplace l'ancienne grille détaillée).
+   « Boisson non sucrée » = le pointage à points habituel (+1 Eau).
+   « Écart — boisson sucrée » = 0 point d'affinité, AUCUN message
+   culpabilisant, mais le pointage du jour est consommé exactement
+   comme l'autre et le Potin de saisie est crédité (déclarer un
+   écart compte). Le log player_inputs distingue les deux cas sans
+   ambiguïté pour le jugement MJ : data.drink (libellé complet) +
+   data.sweet (booléen) + data.eau (1 ou 0). */
 $$("#drink-grid .drink-btn").forEach(b => b.addEventListener("click", () => {
   if (axisStamp("eau")) return; // déjà pointé aujourd'hui : carte verrouillée
   const sweet = b.dataset.sweet === "1";
   if (!sweet) addGauge("eau", 1, `Boisson : ${b.dataset.drink}`);
-  addPotins(1, null); P.dayLog.push({ date: todayStr(), label: `Boisson : ${b.dataset.drink}`, potins: 1 });
+  addPotins(1, null); P.dayLog.push({ date: todayStr(), label: b.dataset.drink, potins: 1 });
   logInput("boisson", { drink: b.dataset.drink, sweet, eau: sweet ? 0 : 1, potins: 1 });
   stampAxis("eau", b.dataset.drink);
   save(); renderDayLog(); renderSaisieLocks();
-  toast(sweet ? `🥤 ${b.dataset.drink} — tamponné, sans commentaire. (0 point Eau)` : `${b.dataset.drink} — +1 point Eau. La source te remercie.`);
+  toast(sweet ? "🧃 Écart noté par Okuba — 0 point Eau, aucun commentaire. Déclarer un écart compte aussi." : "💧 Boisson non sucrée — +1 point Eau. La source te remercie.");
 }));
 $$("#effort-row .effort-btn").forEach(b => b.addEventListener("click", () => {
   $$("#effort-row .effort-btn").forEach(x => x.classList.remove("selected"));
@@ -495,7 +626,7 @@ $("#btn-gym").addEventListener("click", () => {
   if (P.lastGymDate === todayStr()) { toast("🏋️ Séance déjà tamponnée aujourd'hui. Okuba a rangé le tampon de la salle."); return; }
   P.lastGymDate = todayStr();
   addGauge("combat", 3, "Séance à la salle");
-  addPotins(100, null); P.dayLog.push({ date: todayStr(), label: "🏋️ Séance à la salle", potins: 100 });
+  addPotins(100, null); P.dayLog.push({ date: todayStr(), label: "Séance à la salle", potins: 100 });
   logInput("salle", { combat: 3, potins: 100 });
   stampAxis("combat", "Séance à la salle");
   save(); renderDayLog(); renderSaisieLocks();
@@ -522,7 +653,7 @@ $("#btn-study-none").addEventListener("click", () => {
 function renderDayLog() {
   const items = P.dayLog.filter(l => l.date === todayStr());
   $("#day-log").innerHTML = items.length
-    ? items.map(l => `<li><span>${l.label}</span>${l.potins ? `<span class="dl-potins">+${l.potins} 🪙</span>` : ""}</li>`).join("")
+    ? items.map(l => `<li><span>${l.label}</span>${l.potins ? `<span class="dl-potins">+${l.potins} ${icon("nugget")}</span>` : ""}</li>`).join("")
     : `<li class="day-log-empty">Aucun pointage pour l'instant aujourd'hui — la pointeuse est patiente.</li>`;
 }
 
@@ -532,8 +663,9 @@ function renderDayLog() {
 // s'étagent le long d'une rue principale nord→sud. Le décor est une
 // illustration pixel art composée en 4 sections raccordées
 // (assets/village-bg-tall.png, aucun Pokémon dedans). Les bâtiments
-// ci-dessous ne servent QU'aux pastilles de nom dessinées sur le
-// décor : ils ne sont pas cliquables (seuls les Pokémon le sont).
+// ci-dessous portent les pastilles de nom dessinées sur le décor ;
+// trois d'entre eux sont AUSSI cliquables (voir CLICK_ZONES plus
+// bas) : Maison Commune, Boutique et Pointeuse.
 const TILE = 30, COLS = 24, ROWS = 96;
 const BUILDINGS = [
   { id: "maisonCommune", nom: "Maison Commune", x: 0.6, y: 0.6, w: 8.6, h: 5.4, action: "missions" },
@@ -546,6 +678,35 @@ const BUILDINGS = [
   { id: "source",        nom: "La Source",      x: 13.8, y: 76.4, w: 8.6, h: 13.0, action: "saisie-eau" }
 ];
 const POINTEUSE = { x: 10.9, y: 32.6, w: 2.2, h: 4.2 };
+/* ── Bâtiments cliquables de la scène (demande du joueur, 2026-12-01 :
+   retour aux bâtiments cliquables, le village vertical étant devenu
+   assez grand pour des zones tactiles confortables — cela annule le
+   choix du 2026-11-30 où seuls les Pokémon l'étaient). Trois lieux
+   seulement : Maison Commune → vue Missions, Boutique → vue Boutique,
+   Pointeuse → vue des saisies (mêmes actions que les chips-lieux, qui
+   restent en place). Zone tactile = rectangle du lieu élargi d'une
+   tuile de marge de chaque côté, borné au canvas. Les autres
+   bâtiments (Dojo, Bibliothèque, moulin, Jardins, maisons, Source)
+   restent un décor non cliquable. En cas de toucher, les Pokémon en
+   balade gardent la priorité (ils sont dessinés par-dessus). ── */
+const CLICK_PAD = 1; // tuiles de marge autour du lieu
+function zoneRect(r) {
+  return {
+    x0: Math.max(0, (r.x - CLICK_PAD) * TILE),
+    y0: Math.max(0, (r.y - CLICK_PAD) * TILE),
+    x1: Math.min(COLS * TILE, (r.x + r.w + CLICK_PAD) * TILE),
+    y1: Math.min(ROWS * TILE, (r.y + r.h + CLICK_PAD) * TILE)
+  };
+}
+const CLICK_ZONES = [
+  ...BUILDINGS.filter(b => b.id === "maisonCommune" || b.id === "boutique")
+    .map(b => ({ lieu: b, rect: zoneRect(b) })),
+  { lieu: { id: "pointeuse", nom: "Pointeuse", action: "saisies" }, rect: zoneRect(POINTEUSE) }
+];
+let zoneFlash = null; // { rect, until } — surlignage doré bref au toucher
+function zoneAt(px, py) {
+  return CLICK_ZONES.find(z => px >= z.rect.x0 && px <= z.rect.x1 && py >= z.rect.y0 && py <= z.rect.y1) || null;
+}
 // Points de balade : le long de la rue principale et ses abords, du
 // nord (Maison Commune) au sud (la Source).
 const WAYPOINTS = [
@@ -612,14 +773,23 @@ function drawVillage() {
   // fond : l'illustration pixel art du village (repli : herbe unie)
   if (villageBg.complete && villageBg.naturalWidth) ctx.drawImage(villageBg, 0, 0, COLS * TILE, ROWS * TILE);
   else { ctx.fillStyle = "#79A85B"; ctx.fillRect(0, 0, COLS * TILE, ROWS * TILE); }
-  // pastilles de nom des lieux : purement décoratives — les bâtiments
-  // de l'image ne sont PAS cliquables ; seuls les Pokémon le sont.
+  // pastilles de nom des lieux (décoratives, dessinées pour tous les
+  // lieux, cliquables ou non)
   for (const b of BUILDINGS) {
     const px = b.x * TILE, py = b.y * TILE, pw = b.w * TILE, ph = b.h * TILE;
     drawNamePill(ctx, px + pw / 2, py + ph - 21, b.nom);
   }
   const px = POINTEUSE.x * TILE, py = POINTEUSE.y * TILE;
   drawNamePill(ctx, px + POINTEUSE.w * TILE / 2, py + POINTEUSE.h * TILE - 21, "Pointeuse");
+  // retour visuel au toucher d'un bâtiment cliquable : surlignage
+  // doré bref sur toute la zone tactile (posé par le pointerdown)
+  if (zoneFlash && performance.now() < zoneFlash.until) {
+    const r = zoneFlash.rect;
+    ctx.fillStyle = "rgba(233,206,122,.22)";
+    roundRectPath(ctx, r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0, 18); ctx.fill();
+    ctx.strokeStyle = "rgba(233,206,122,.9)"; ctx.lineWidth = 4;
+    roundRectPath(ctx, r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0, 18); ctx.stroke();
+  } else zoneFlash = null;
   // habitants en balade (sprites officiels GRAND FORMAT, par-dessus
   // le décor) + étiquette de nom lisible d'un coup d'œil
   const now = performance.now();
@@ -652,13 +822,17 @@ function startVillageAnim() {
   if (!villageRAF) loop();
 }
 function stopVillageAnim() { if (villageRAF) cancelAnimationFrame(villageRAF); villageRAF = null; }
-/* Hit-test des Pokémon en balade : seuls les Pokémon sont cliquables
-   dans la scène (les bâtiments sont un décor). La zone couvre le sprite
-   (grand format) et son étiquette de nom ; en cas de chevauchement,
-   le Pokémon le plus proche du point touché gagne. */
-function walkerAt(cx, cy) {
+/* Conversion coordonnées client → coordonnées canvas (720×2880). */
+function canvasPoint(cx, cy) {
   const cv = $("#village-canvas"), r = cv.getBoundingClientRect();
-  const px = (cx - r.left) / r.width * COLS * TILE, py = (cy - r.top) / r.height * ROWS * TILE;
+  return { px: (cx - r.left) / r.width * COLS * TILE, py: (cy - r.top) / r.height * ROWS * TILE };
+}
+/* Hit-test des Pokémon en balade : la zone couvre le sprite (grand
+   format) et son étiquette de nom ; en cas de chevauchement, le
+   Pokémon le plus proche du point touché gagne. Les Pokémon ont la
+   priorité sur les zones de bâtiments (dessinés par-dessus). */
+function walkerAt(cx, cy) {
+  const { px, py } = canvasPoint(cx, cy);
   let best = null, bestD = Infinity;
   for (const w of walkers) {
     const g = walkerGeom(w);
@@ -709,8 +883,24 @@ function lieuAction(b) {
 }
 document.addEventListener("DOMContentLoaded", () => {
   const cv = $("#village-canvas");
-  cv.addEventListener("click", e => { const w = walkerAt(e.clientX, e.clientY); if (w) openFiche(w.id); });
-  cv.addEventListener("mousemove", e => { cv.style.cursor = walkerAt(e.clientX, e.clientY) ? "pointer" : "default"; });
+  // toucher (pointerdown) : surlignage bref de la zone du bâtiment
+  cv.addEventListener("pointerdown", e => {
+    if (walkerAt(e.clientX, e.clientY)) return; // un Pokémon : pas de zone dessous
+    const { px, py } = canvasPoint(e.clientX, e.clientY);
+    const z = zoneAt(px, py);
+    if (z) zoneFlash = { rect: z.rect, until: performance.now() + 450 };
+  });
+  cv.addEventListener("click", e => {
+    const w = walkerAt(e.clientX, e.clientY);
+    if (w) { openFiche(w.id); return; }
+    const { px, py } = canvasPoint(e.clientX, e.clientY);
+    const z = zoneAt(px, py);
+    if (z) lieuAction(z.lieu);
+  });
+  cv.addEventListener("mousemove", e => {
+    const { px, py } = canvasPoint(e.clientX, e.clientY);
+    cv.style.cursor = (walkerAt(e.clientX, e.clientY) || zoneAt(px, py)) ? "pointer" : "default";
+  });
   $$("#lieux-chips .lieu-chip").forEach(ch => ch.addEventListener("click", () => {
     const b = ch.dataset.lieu === "pointeuse" ? { action: "saisies" } : BUILDINGS.find(x => x.id === ch.dataset.lieu);
     lieuAction(b);
@@ -729,7 +919,7 @@ $$(".vtab").forEach(t => t.addEventListener("click", () => switchVTab(t.dataset.
 function renderVillagePanels() { renderRegistre(); renderAbsents(); }
 function renderRegistre() {
   $("#vpanel-registre").innerHTML = `
-    <div class="reg-head">📖 <strong>Registre du Village</strong> — ${MJ.residents.length} espèce(s) rencontrée(s) sur le périmètre Gén. 1–4 (493). Le Registre garde la trace de tous les habitants, pour toujours.</div>
+    <div class="reg-head">${icon("book")} <strong>Registre du Village</strong> — ${MJ.residents.length} espèce(s) rencontrée(s) sur le périmètre Gén. 1–4 (493). Le Registre garde la trace de tous les habitants, pour toujours.</div>
     ${MJ.residents.map(r => {
       const st = residentStatus(r.id);
       return `<div class="resident-card">
@@ -747,7 +937,7 @@ function renderRegistre() {
 function renderAbsents() {
   const enMission = MJ.residents.filter(r => residentStatus(r.id) === "mission");
   $("#vpanel-absents").innerHTML = `
-    <div class="reg-head">🚪 <strong>Absents</strong> — les habitants en mission, à la Réserve ou en attente de retour. Personne n'est jamais perdu.</div>
+    <div class="reg-head">${icon("house")} <strong>Absents</strong> — les habitants en mission, à la Réserve ou en attente de retour. Personne n'est jamais perdu.</div>
     ${enMission.length ? enMission.map(r => `<div class="resident-card"><img class="res-sprite" src="${villageSprite(r.dex)}" alt="${r.name}"><div><h4>${r.name}</h4><p class="res-meta">En mission pour le village — retour prévu très bientôt.</p></div></div>`).join("") : `<p class="empty-note">Aucun absent pour le moment : tout le monde est au village.</p>`}`;
 }
 
@@ -838,14 +1028,14 @@ function renderMissions() {
       <div class="mission-vignette">${m.emoji}</div>
       <div class="mission-body"><h4>${m.title}</h4>
       <p class="mission-obj">${m.desc}</p>
-      <p class="mission-meta"><span>📍 ${m.lieu}</span><span>⏱️ ${dureeMission(m)}</span><span class="reward">+${m.rewardPotins} 🪙</span></p>
-      <p class="mission-status">🔨 En cours : ${teamNames(team)} ${team.length > 1 ? "sont" : "est"} sur le coup. <span class="mission-countdown" data-ends-at="${st.endsAt}">⏳ ${fmtRemaining(st.endsAt - Date.now())}</span></p></div></div>`;
+      <p class="mission-meta"><span>${icon("town-map")} ${m.lieu}</span><span>${icon("clock")} ${dureeMission(m)}</span><span class="reward">+${m.rewardPotins} ${icon("nugget")}</span></p>
+      <p class="mission-status">${icon("hammer")} En cours : ${teamNames(team)} ${team.length > 1 ? "sont" : "est"} sur le coup. <span class="mission-countdown" data-ends-at="${st.endsAt}">${icon("hourglass")} ${fmtRemaining(st.endsAt - Date.now())}</span></p></div></div>`;
     }
     if (st.status === "terminee") return `<div class="mission-card">
       <div class="mission-vignette">${m.emoji}</div>
-      <div class="mission-body"><h4>✅ ${m.title}</h4>
+      <div class="mission-body"><h4>${icon("check")} ${m.title}</h4>
       <p class="mission-obj">${m.desc}</p>
-      <p class="mission-done-note">Terminée le ${st.doneAt ? new Date(st.doneAt).toLocaleDateString("fr-FR") : ""} par ${teamNames(missionTeam(st))} · +${m.rewardPotins} 🪙 versés</p></div></div>`;
+      <p class="mission-done-note">Terminée le ${st.doneAt ? new Date(st.doneAt).toLocaleDateString("fr-FR") : ""} par ${teamNames(missionTeam(st))} · +${m.rewardPotins} ${icon("nugget")} versés</p></div></div>`;
     const size = missionTeamSize(m);
     const sel = (assignSel[m.id] || []).filter(id => libres.some(r => r.id === id));
     const manqueHabitants = size - MJ.residents.length;
@@ -853,13 +1043,13 @@ function renderMissions() {
       <div class="mission-vignette">${m.emoji}</div>
       <div class="mission-body"><h4>${m.title}</h4>
       <p class="mission-obj"><strong>Objectif :</strong> ${m.desc}</p>
-      <p class="mission-meta"><span>📍 ${m.lieu}</span><span>⏱️ Durée estimée : ${dureeMission(m)}</span><span class="reward">Récompense : +${m.rewardPotins} 🪙</span></p>
+      <p class="mission-meta"><span>${icon("town-map")} ${m.lieu}</span><span>${icon("clock")} Durée estimée : ${dureeMission(m)}</span><span class="reward">Récompense : +${m.rewardPotins} ${icon("nugget")}</span></p>
       ${reco.length ? `<div class="reco-row">Recommandé : ${reco.map(r => `<img src="${villageSprite(r.dex)}" alt="${r.name}">${r.name}`).join("")} <span class="reco-tag">${m.suggestedSkill}</span></div>` : ""}
       <div class="assign-row" data-assign-for="${m.id}">
         ${libres.map(r => `<button class="assign-chip${sel.includes(r.id) ? " selected" : ""}" data-mission="${m.id}" data-resident="${r.id}"><img src="${villageSprite(r.dex)}" alt="">${r.name}</button>`).join("") || `<span class="empty-note">Aucun habitant disponible.</span>`}
       </div>
       <div class="team-row">
-        <span class="team-count" data-team-count="${m.id}">👥 Équipe : ${sel.length}/${size}</span>
+        <span class="team-count" data-team-count="${m.id}">${icon("team")} Équipe : ${sel.length}/${size}</span>
         ${Object.keys(missionReqCombo(m)).map(sk => `<span class="req-skill" data-req-skill="${sk}" data-mission="${m.id}"></span>`).join("")}
         ${manqueHabitants > 0 ? `<span class="team-block">Équipe requise : ${size} Pokémon (village : ${MJ.residents.length}) — encore ${manqueHabitants} habitant${manqueHabitants > 1 ? "s" : ""} nécessaire${manqueHabitants > 1 ? "s" : ""}</span>` : ""}
       </div>
@@ -867,11 +1057,11 @@ function renderMissions() {
       </div></div>`;
   };
   $("#missions-list").innerHTML = `
-    <h4 class="mission-cat">🟢 Disponibles <span class="count">(${cats.dispo.length})</span></h4>
+    <h4 class="mission-cat">${icon("poke-ball")} Disponibles <span class="count">(${cats.dispo.length})</span></h4>
     ${cats.dispo.map(card).join("") || `<p class="empty-note">Rien de disponible — le MJ renouvellera le tableau.</p>`}
-    <h4 class="mission-cat">🔨 En cours <span class="count">(${cats.encours.length})</span></h4>
+    <h4 class="mission-cat">${icon("hammer")} En cours <span class="count">(${cats.encours.length})</span></h4>
     ${cats.encours.map(card).join("") || `<p class="empty-note">Aucune mission en cours.</p>`}
-    <h4 class="mission-cat">✅ Terminées <span class="count">(${cats.terminee.length})</span></h4>
+    <h4 class="mission-cat">${icon("check")} Terminées <span class="count">(${cats.terminee.length})</span></h4>
     ${cats.terminee.map(card).join("") || `<p class="empty-note">Aucune mission terminée pour l'instant.</p>`}`;
   // sélection d'équipe (multi-clic jusqu'à la taille requise)
   $$("#missions-list .assign-chip").forEach(ch => ch.addEventListener("click", () => {
@@ -915,7 +1105,7 @@ function refreshAssignUI(mid) {
     ch.classList.toggle("chip-off", !on && sel.length >= size);
   });
   const cnt = $(`#missions-list [data-team-count="${mid}"]`);
-  if (cnt) cnt.textContent = `👥 Équipe : ${sel.length}/${size}`;
+  if (cnt) cnt.innerHTML = `${icon("team")} Équipe : ${sel.length}/${size}`;
   let allCovered = true;
   const combo = missionReqCombo(m);
   const counts = skillCounts(sel);
@@ -933,7 +1123,7 @@ function refreshAssignUI(mid) {
 setInterval(() => {
   $$(".mission-countdown").forEach(el => {
     const left = +el.dataset.endsAt - Date.now();
-    el.textContent = left > 0 ? `⏳ ${fmtRemaining(left)}` : "⏳ retour imminent…";
+    el.innerHTML = left > 0 ? `${icon("hourglass")} ${fmtRemaining(left)}` : `${icon("hourglass")} retour imminent…`;
   });
 }, 1000);
 setInterval(() => {
@@ -1010,17 +1200,17 @@ function renderShop() {
     shopSelection[o.id] = sel;
     const st = aparteStateFor(o, sel);
     const badge = {
-      pret: `<span class="scene-badge ready">🎬 Prêt à regarder — il t'attend ci-dessus</span>`,
-      vu: `<span class="scene-badge ready">💭 Déjà dans tes souvenirs — relecture gratuite</span>`,
-      encours: `<span class="scene-badge pending">⏳ Demande déjà envoyée — le MJ écrit la scène</span>`,
-      stock: `<span class="scene-badge ready">🎬 Scène déjà écrite — livraison immédiate</span>`,
-      demande: `<span class="scene-badge pending">✍️ Sur demande — le MJ écrira ce duo de son côté</span>`
+      pret: `<span class="scene-badge ready">${icon("curtains")} Prêt à regarder — il t'attend ci-dessus</span>`,
+      vu: `<span class="scene-badge ready">${icon("heart-scale")} Déjà dans tes souvenirs — relecture gratuite</span>`,
+      encours: `<span class="scene-badge pending">${icon("hourglass")} Demande déjà envoyée — le MJ écrit la scène</span>`,
+      stock: `<span class="scene-badge ready">${icon("curtains")} Scène déjà écrite — livraison immédiate</span>`,
+      demande: `<span class="scene-badge pending">${icon("book")} Sur demande — le MJ écrira ce duo de son côté</span>`
     }[st.etat];
     const bouton = {
-      pret: `<button class="buy-btn" data-request="${o.id}">🎬 Regarder cet aparté</button>`,
+      pret: `<button class="buy-btn" data-request="${o.id}">${icon("curtains")} Regarder cet aparté</button>`,
       vu: `<button class="buy-btn replay" data-request="${o.id}">↻ Rejouer cet aparté (déjà dans tes souvenirs)</button>`,
-      encours: `<button class="buy-btn" data-request="${o.id}">⏳ Demande en cours…</button>`,
-      stock: `<button class="buy-btn" data-request="${o.id}">Demander cet aparté — ${o.price} Potins 🎬</button>`,
+      encours: `<button class="buy-btn" data-request="${o.id}">${icon("hourglass")} Demande en cours…</button>`,
+      stock: `<button class="buy-btn" data-request="${o.id}">Demander cet aparté — ${o.price} Potins ${icon("curtains")}</button>`,
       demande: `<button class="buy-btn" data-request="${o.id}">Demander cet aparté — ${o.price} Potins</button>`
     }[st.etat];
     return `<div class="aparte-card">
@@ -1028,7 +1218,7 @@ function renderShop() {
       <div class="aparte-imposed">
         <img src="${officialArt(imp.dex)}" alt="${imp.name}">
         <span><strong>${imp.name}</strong><br><small>proposé par le MJ — choisis LIBREMENT son partenaire de scène :</small></span>
-        <span class="aparte-price">${o.price} 🪙</span>
+        <span class="aparte-price">${o.price} ${icon("nugget")}</span>
       </div>
       <div class="partner-row">
         ${partners.map(r => `<button class="partner-chip ${r.id === sel ? "selected" : ""}" data-offer="${o.id}" data-partner="${r.id}"><img src="${villageSprite(r.dex)}" alt="">${r.name}</button>`).join("")}
@@ -1045,11 +1235,11 @@ function renderShopReady() {
   const box = $("#shop-ready"); if (!box) return;
   const prets = P.readyApartes || [];
   box.innerHTML = prets.length ? `
-    <h4 class="shop-section-title">🎬 Apartés prêts à regarder</h4>
+    <h4 class="shop-section-title">${icon("curtains")} Apartés prêts à regarder</h4>
     ${prets.map(r => `<div class="aparte-card ready-card">
       <h4>« ${r.title} »</h4>
       <p class="res-meta">${duoNames(r.firstId, r.secondId)} · ${r.watched ? "déjà regardé — il reste relisible ici et dans tes souvenirs" : "livré par le MJ, il t'attendait !"}</p>
-      <button class="buy-btn ${r.watched ? "replay" : ""}" data-ready-play="${r.id}">${r.watched ? "↻ Rejouer" : "🎬 Regarder"}</button>
+      <button class="buy-btn ${r.watched ? "replay" : ""}" data-ready-play="${r.id}">${r.watched ? "↻ Rejouer" : `${icon("curtains")} Regarder`}</button>
     </div>`).join("")}` : "";
   box.querySelectorAll("[data-ready-play]").forEach(b => b.addEventListener("click", () => playReadyAparte(b.dataset.readyPlay)));
 }
@@ -1057,11 +1247,11 @@ function renderShopPending() {
   const box = $("#shop-pending"); if (!box) return;
   const demandes = P.pendingApartes || [];
   box.innerHTML = demandes.length ? `
-    <h4 class="shop-section-title">⏳ Demandes en cours</h4>
+    <h4 class="shop-section-title">${icon("hourglass")} Demandes en cours</h4>
     ${demandes.map(p => `<div class="aparte-card pending-card">
       <h4>« ${p.title} »</h4>
-      <p class="res-meta">${duoNames(p.firstId, p.secondId)} · ${p.tier} 🪙 payés · demandée le ${new Date(p.requestedAt).toLocaleDateString("fr-FR")}</p>
-      <span class="scene-badge pending">✍️ Le MJ écrit la scène de son côté — tu seras prévenu quand elle sera prête</span>
+      <p class="res-meta">${duoNames(p.firstId, p.secondId)} · ${p.tier} ${icon("nugget")} payés · demandée le ${new Date(p.requestedAt).toLocaleDateString("fr-FR")}</p>
+      <span class="scene-badge pending">${icon("book")} Le MJ écrit la scène de son côté — tu seras prévenu quand elle sera prête</span>
     </div>`).join("")}` : "";
 }
 /* Le cœur du mode demande : débit immédiat, puis livraison immédiate
@@ -1113,7 +1303,7 @@ $("#btn-reroll").addEventListener("click", () => {
 });
 function renderSouvenirs() {
   $("#vpanel-souvenirs").innerHTML = `
-    <div class="reg-head">💭 <strong>Album de souvenirs</strong> — les apartés que tu as vécus restent ici, à revoir quand tu veux.</div>
+    <div class="reg-head">${icon("heart-scale")} <strong>Album de souvenirs</strong> — les apartés que tu as vécus restent ici, à revoir quand tu veux.</div>
     ${P.watched.length ? P.watched.map(w => `<div class="aparte-card"><h4>« ${w.title} »</h4><p class="res-meta">Vu le ${new Date(w.date).toLocaleDateString("fr-FR")}</p><button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button></div>`).join("") : `<p class="empty-note">Aucun souvenir pour l'instant. La Boutique à Apartés est ouverte, juste à côté.</p>`}`;
   $$("#vpanel-souvenirs [data-replay]").forEach(b => b.addEventListener("click", () => replayAparte(b.dataset.replay)));
 }
@@ -1204,7 +1394,7 @@ const apPlayer = makePlayer("ap", () => {
 function playScriptObject(sc, fallbackTitle) {
   const sides = {}; if (Array.isArray(sc.pair)) { sides[sc.pair[0]] = "left"; sides[sc.pair[1]] = "right"; }
   // carte de titre du plateau (première « ligne »)
-  const lines = [{ speaker: "narrateur", text: `🎭 Aparté — « ${sc.title || fallbackTitle} »` }, ...sc.lines];
+  const lines = [{ speaker: "narrateur", text: `Aparté — « ${sc.title || fallbackTitle} »` }, ...sc.lines];
   apPlayer.play(lines, sides);
 }
 function playAparte(scriptId) {

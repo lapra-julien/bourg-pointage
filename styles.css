@@ -358,6 +358,36 @@ img{image-rendering:auto}
 .day-log li:last-child{border-bottom:none}
 .day-log .dl-potins{color:var(--dore-fonce);font-weight:800;white-space:nowrap}
 .day-log-empty{color:var(--texte-doux)}
+/* ── Journal des repas du jour + score provisoire (2026-12-01) ── */
+.meal-journal li{flex-wrap:wrap;align-items:center}
+.meal-journal .meal-label{flex:1;min-width:0}
+.meal-journal .meal-actions{display:flex;align-items:center;gap:6px}
+.meal-btn{background:var(--surface-muted,rgba(32,36,46,.08));border:1px solid rgba(32,36,46,.25);border-radius:8px;min-width:30px;height:30px;font-size:.85rem;cursor:pointer;color:inherit}
+.meal-btn:active{transform:scale(.94)}
+.meal-edit-row{display:flex;flex-wrap:wrap;gap:5px;width:100%;padding-top:6px}
+.meal-portion{border:1px solid rgba(32,36,46,.3);background:transparent;border-radius:999px;padding:4px 10px;font-size:.8rem;cursor:pointer;color:inherit}
+.meal-portion.selected{background:var(--sauge,#7A9B6D);color:#fff;border-color:transparent;font-weight:700}
+.prov-line{margin:6px 0;font-size:.95rem}
+.prov-sub{opacity:.75;font-size:.82rem}
+.prov-note{font-weight:700}
+/* Carte « Résultats d'hier » (accueil) : même gabarit que la carte aparté, palette du matin */
+.home-results-card{
+  display:flex;align-items:center;gap:12px;margin-top:14px;
+  background:linear-gradient(150deg,#3E6B4F,#2F5741 55%,#234434);color:#F2F7EC;
+  border:var(--ds-frame);border-radius:var(--radius);
+  box-shadow:var(--ds-lisere), 0 4px 14px rgba(30,42,68,.25);padding:13px 14px;
+}
+.home-results-card .aa-emoji{font-size:1.7rem}
+.home-results-card .aa-text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.home-results-card .aa-text strong{font-family:var(--font-jeu);font-weight:400;font-size:1.15rem;letter-spacing:.4px}
+.home-results-card .aa-text small{opacity:.9;font-size:.86rem;font-style:italic}
+.drink-btn small{display:block;font-size:.72rem;opacity:.75;font-weight:400;margin-top:2px}
+/* ── Icônes pixel art de l'interface (2026-12-01) : objets officiels
+   des jeux + icônes maison même style, jamais d'emoji-icône. ── */
+.pix-icon{width:1.15em;height:1.15em;object-fit:contain;image-rendering:pixelated;vertical-align:-.18em}
+.pix-icon-xl{width:36px;height:36px;object-fit:contain;image-rendering:pixelated}
+.bc-emoji .pix-icon-xl{width:40px;height:40px}
+.dl-potins .pix-icon{width:1em;height:1em}
 /* ── Anti-abus : une pointage par jour pour Boisson / Effort / Japonais ──
    Après le pointage, la carte se verrouille jusqu'au lendemain :
    plaque « POINTÉ ✓ » + valeur choisie, contrôles désactivés. */
@@ -388,7 +418,7 @@ img{image-rendering:auto}
   content:"";position:absolute;inset:6px;border:2px solid rgba(251,249,239,.5);
   border-radius:14px;pointer-events:none;z-index:1;
 }
-#village-canvas{display:block;width:100%;height:auto;image-rendering:pixelated;background:#79A85B}
+#village-canvas{display:block;width:100%;height:auto;image-rendering:pixelated;background:#79A85B;-webkit-tap-highlight-color:transparent}
 .missions-fab{
   position:absolute;right:10px;bottom:10px;z-index:3;border-radius:999px;padding:12px 18px;
   font-size:1.02rem;font-weight:400;font-family:var(--font-jeu);letter-spacing:.4px;color:var(--nuit-fonce);
