@@ -1187,6 +1187,18 @@ img{image-rendering:auto}
 .exam-progress{height:8px;background:#EFE9D8;border-radius:999px;overflow:hidden;margin:8px 0 4px;border:1.5px solid rgba(32,36,46,.25)}
 .exam-progress-bar{height:100%;background:linear-gradient(90deg,#F0567A,#F58AA5);transition:width .25s ease}
 .exam-q{font-size:1.05rem;font-weight:700;line-height:1.5;margin:10px 0}
+/* Icône de la carte testée pendant les questions (examen de la
+   Bibliothèque + quiz d'Okuba, demande du joueur, 2026-12-02) :
+   sprite officiel du Pokémon de la carte, ou portrait du PNJ pour
+   une carte keigo, en repère visuel à côté de l'énoncé (56–72 px).
+   Sans icône (pas de cardId, catalogue absent, carte introuvable),
+   aucune rangée n'est rendue : mise en page historique inchangée. */
+.exam-q-row,.quiz-q-row{display:flex;gap:12px;align-items:flex-start}
+.exam-q-row .exam-q,.quiz-q-row .quiz-question{flex:1;min-width:0}
+.quiz-q-row .quiz-q-main{flex:1;min-width:0}
+.q-card-icon{width:64px;height:64px;flex:none;object-fit:contain;image-rendering:pixelated;margin-top:6px}
+.q-card-icon.npc{image-rendering:auto}
+.q-card-icon-initial{display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:900;color:#e0a91c;text-shadow:0 2px 0 #9a6d00;line-height:1}
 .exam-choices{display:flex;flex-direction:column;gap:8px;margin-top:6px}
 .exam-choice{
   text-align:left;background:var(--carte);border:2.5px solid var(--ink);border-radius:12px;
