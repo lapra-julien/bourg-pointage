@@ -59,6 +59,7 @@ function defaultPlayer() {
     event: null,           // événement à palier en cours, écrit par le MJ : {id, title, intro:[{speaker|name, text}], startsAt, endsAt, missionId, status:'actif'|'termine'|'expire'}
     eventScenes: [],       // scènes de conclusion d'événements écrites par le MJ : {id, eventId, title, script, at, watched?}
     missions: {},          // id -> {status:'encours'|'terminee', team:[ids] (ancien format : assignee seul), startedAt, endsAt, doneAt}
+    celebratedMissions: [], // ids des missions terminées déjà célébrées par la carte « Mission terminée » de l'accueil (affichée UNE seule fois par mission) — champ propre au joueur, le MJ ne le touche pas
     shopOffset: 0,
     watched: [],           // {scriptId, title, date}
     pendingApartes: [],    // demandes d'aparté en attente du MJ : {id, offerId, firstId, secondId, tier, title, requestedAt}
@@ -76,7 +77,7 @@ function defaultPlayer() {
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -233,6 +234,7 @@ async function syncPlayerFromMJ() {
     const prevExamResults = Array.isArray(P.examResults) ? P.examResults : [];
     const prevHistory = Array.isArray(P.history) ? P.history : [];
     const prevWeightLog = Array.isArray(P.weightLog) ? P.weightLog : [];
+    const prevCelebrated = Array.isArray(P.celebratedMissions) ? P.celebratedMissions : [];
     const prevStamps = (P && P.stamps) || {};
     P = remote;
     if (!P.stamps) P.stamps = {};
@@ -247,11 +249,16 @@ async function syncPlayerFromMJ() {
     if (!Array.isArray(P.examResults)) P.examResults = [];
     if (!Array.isArray(P.history)) P.history = [];
     if (!Array.isArray(P.weightLog)) P.weightLog = [];
+    if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = [];
     /* Filet « progression » : history et weightLog sont écrits par le
        MJ ; fusion par date (distant fait foi, dates locales gardées)
        pour qu'un instantané MJ ancien n'efface pas de jours adoptés. */
     P.history = mergeDailyEntries(prevHistory, P.history);
     P.weightLog = mergeDailyEntries(prevWeightLog, P.weightLog);
+    /* Filet « célébrations » : champ propre au joueur (le MJ ne
+       l'écrit jamais) — union des ids, pour qu'une mission déjà
+       célébrée ne soit jamais re-célébrée après une adoption. */
+    P.celebratedMissions = [...new Set([...P.celebratedMissions, ...prevCelebrated])];
     preserveTodayStamps(prevStamps, P); // un pointage du jour ne se déverrouille jamais par adoption
     /* Filet « demandes d'aparté » : l'adoption reste intégrale, sauf que
        les demandes locales créées après le dernier état lu par le MJ
@@ -496,6 +503,7 @@ function renderHome() {
   renderEventBanner();
   renderDayResults();
   renderAbsenceCard();
+  renderCelebrationCards();
   renderHomeMissionsCard();
   const enCours = Object.values(P.missions).filter(m => m.status === "encours").length;
   const today = P.dayLog.filter(l => l.date === todayStr()).length;
@@ -582,6 +590,68 @@ function renderAbsenceCard() {
     save(); renderBandeau(); renderHome();
     toast(`🎁 +${total2} Potins récupérés — les héros de ces missions sont rentrés au village.`, 4200);
   });
+}
+
+/* Cartes « Mission terminée » de l'accueil (demande du joueur,
+   2026-12-01) : petit événement ponctuel, en haut de l'accueil —
+   pour chaque mission terminée dont la récompense attend encore
+   (même source que la carte « Pendant ton absence » :
+   absencePending(), donc terminee + recapPending) et qui n'a pas
+   encore été célébrée, une carte présente le RÉSULTAT : titre,
+   équipe (sprites + noms), récompense en Potins, bouton
+   « Récupérer » (même flux que le tableau : recapPending repasse à
+   false et les Potins sont crédités — aucune double récupération
+   possible, le drapeau fait foi) et bouton ✕ (masque la carte SANS
+   récupérer : la mission reste récupérable ailleurs, comme
+   aujourd'hui). Chaque mission n'est célébrée qu'UNE fois : dès
+   l'affichage (accueil visible), son id rejoint
+   P.celebratedMissions, champ propre au joueur que le MJ ne touche
+   pas. Les missions déjà récupérées (recapPending à false) ne sont
+   jamais célébrées rétroactivement. */
+function renderCelebrationCards() {
+  const wrap = $("#home-celebration-cards");
+  if (!wrap || !P || !MJ) return;
+  if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = [];
+  const fresh = absencePending().filter(({ mid }) => !P.celebratedMissions.includes(mid));
+  if (!fresh.length) { wrap.classList.add("hidden"); wrap.innerHTML = ""; return; }
+  wrap.innerHTML = fresh.map(({ mid, m }) => {
+    const team = missionTeam(P.missions[mid]);
+    return `<div class="celeb-card" data-celeb="${mid}">
+      <button class="celeb-close" data-celeb-close="${mid}" aria-label="Fermer sans récupérer">✕</button>
+      <p class="celeb-kicker">${icon("check")} Mission terminée !</p>
+      <h4 class="celeb-name">« ${m.title} »</h4>
+      <p class="celeb-team">${team.map(id => { const r = residentById(id); return r ? `<span class="celeb-mate"><img src="${villageSprite(r.dex)}" alt="">${r.name}</span>` : ""; }).join("")}</p>
+      <p class="celeb-reward">+${m.rewardPotins || 0} ${icon("potins")} à récupérer</p>
+      <button class="action-btn celeb-claim" data-celeb-claim="${mid}">Récupérer</button>
+    </div>`;
+  }).join("");
+  wrap.classList.remove("hidden");
+  // Affichée = célébrée (une seule fois) — seulement si l'accueil
+  // est réellement à l'écran : un rendu en arrière-plan (boutique…)
+  // ne doit pas brûler la célébration sans qu'elle ait été vue.
+  const homeShown = $("#screen-home") && !$("#screen-home").classList.contains("hidden");
+  if (homeShown) { for (const { mid } of fresh) P.celebratedMissions.push(mid); save(); }
+  wrap.querySelectorAll("[data-celeb-close]").forEach(b => b.addEventListener("click", () => {
+    const card = b.closest(".celeb-card");
+    if (card) card.remove();
+    if (!wrap.querySelector(".celeb-card")) { wrap.classList.add("hidden"); wrap.innerHTML = ""; }
+  }));
+  wrap.querySelectorAll("[data-celeb-claim]").forEach(b => b.addEventListener("click", () => claimCelebration(b.dataset.celebClaim)));
+}
+/* Récupération depuis une carte de célébration : EXACTEMENT le flux
+   du tableau / de la carte « Pendant ton absence » pour CETTE
+   mission — recapPending repasse à false (la mission sort donc de
+   absencePending() partout : accueil, modale, tableau) et la
+   récompense est créditée une seule fois. */
+function claimCelebration(mid) {
+  const st = P.missions[mid];
+  const m = MJ.missions.find(x => x.id === mid);
+  if (!st || !m || !st.recapPending) { renderHome(); return; } // déjà récupérée ailleurs : rien à refaire
+  st.recapPending = false;
+  const gain = m.rewardPotins || 0;
+  if (gain) P.potins += gain;
+  save(); renderBandeau(); renderHome();
+  toast(`🎁 +${gain} Potins récupérés — ${teamNames(missionTeam(st))} rentre${missionTeam(st).length > 1 ? "nt" : ""} au village.`, 4200);
 }
 
 /* ═══════════════ ENCART « MISSIONS EN COURS » DE L'ACCUEIL ═══════════════
@@ -2609,13 +2679,30 @@ function renderMissions() {
   $("#missions-list").innerHTML = `
     ${quests.length ? `<h4 class="mission-cat quest-cat">${icon("moon-stone")} Quêtes d'évolution <span class="count">(${quests.length})</span></h4>
     ${quests.map(missionCardHTML).join("")}` : ""}
-    <h4 class="mission-cat">${icon("poke-ball")} Disponibles <span class="count">(${cats.dispo.length})</span></h4>
+    <h4 class="mission-cat cat-dispo">${icon("poke-ball")} Disponibles <span class="count">(${cats.dispo.length})</span></h4>
     ${cats.dispo.map(missionCardHTML).join("") || `<p class="empty-note">Rien de disponible — le MJ renouvellera le tableau.</p>`}
-    <h4 class="mission-cat">${icon("hammer")} En cours <span class="count">(${cats.encours.length})</span></h4>
+    <h4 class="mission-cat cat-encours">${icon("hammer")} En cours <span class="count">(${cats.encours.length})</span></h4>
     ${cats.encours.map(missionCardHTML).join("") || `<p class="empty-note">Aucune mission en cours.</p>`}
-    <h4 class="mission-cat">${icon("check")} Terminées <span class="count">(${cats.terminee.length})</span></h4>
-    ${cats.terminee.map(missionCardHTML).join("") || `<p class="empty-note">Aucune mission terminée pour l'instant.</p>`}`;
+    <h4 class="mission-cat cat-terminee cat-toggle" data-cat-toggle="terminee" role="button" tabindex="0" aria-expanded="false" aria-controls="missions-term-body">${icon("check")} Terminées <span class="cat-chevron" aria-hidden="true">▸</span> <span class="count">(${cats.terminee.length})</span></h4>
+    <div class="cat-body hidden" id="missions-term-body">${cats.terminee.map(missionCardHTML).join("") || `<p class="empty-note">Aucune mission terminée pour l'instant.</p>`}</div>`;
   bindMissionCards($("#missions-list"));
+  // Section « Terminées » DÉPLIABLE (demande du joueur, 2026-12-01) :
+  // la bannière sert de bouton, la liste est cachée par défaut.
+  // État purement visuel et local à ce rendu : chaque nouveau rendu
+  // du tableau (ouverture de la vue comprise) repart replié.
+  const termHead = $("#missions-list .cat-toggle");
+  if (termHead) {
+    const toggleTerm = () => {
+      const body = $("#missions-term-body");
+      const open = !!body && !body.classList.contains("hidden");
+      if (body) body.classList.toggle("hidden", open);
+      termHead.setAttribute("aria-expanded", String(!open));
+      const ch = termHead.querySelector(".cat-chevron");
+      if (ch) ch.textContent = open ? "▸" : "▾";
+    };
+    termHead.addEventListener("click", toggleTerm);
+    termHead.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleTerm(); } });
+  }
   for (const m of [...quests, ...cats.dispo]) refreshAssignUI(m.id);
 }
 /* Badge doré des missions spéciales d'événement. */
