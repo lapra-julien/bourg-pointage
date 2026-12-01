@@ -1873,26 +1873,31 @@ function refreshOkubaCostume() {
 
 /* ── Les phrases d'Okuba (demande du joueur, 2026-12-01) ──
    Toucher Okuba dans le village ouvre une petite bulle (pas le
-   lecteur VN) affichant UNE de ses phrases. Les textes (200 'jour'
-   + 3 'cloture', écrits côté MJ) sont lus, par priorité : (a) la
-   table Supabase `okuba_lines` (id, text, kind) ; (b) à défaut,
+   lecteur VN) affichant UNE de ses phrases. Les textes 'jour'
+   (écrits côté MJ) sont lus, par priorité : (a) la table Supabase
+   `okuba_lines` (id, text, kind) ; (b) à défaut,
    player_state.data.classicLines (état partagé) ; (c) à défaut,
    les phrases de secours codées en dur — voir ensureOkubaLines.
-   Aucune erreur visible dans tous les cas.
+   Aucune erreur visible dans tous les cas. Les données peuvent
+   encore contenir des lignes 'cloture' : elles sont chargées
+   (compatibilité) mais JAMAIS servies — les phrases de clôture
+   sont ABOLIES (correction du joueur, 2026-12-01).
    TIRAGE DU JOUR : à chaque journée de jeu (frontière 04:00,
    todayStr()), 13 textes 'jour' DISTINCTS sont tirés au sort —
    vrai aléatoire (Fisher-Yates), jamais déterministe par date.
    Chaque clic sert un texte au hasard parmi ceux du jour pas
-   encore dits : aucune répétition dans la journée. Les 13 épuisés,
-   les phrases 'cloture' défilent en rotation simple. L'état du
-   jour (date de jeu, ids tirés, ids dits, rotation clôture) est
-   persisté en localStorage (clé dédiée : état purement local et
-   cosmétique, il ne transite ni par player_state ni par le MJ). */
+   encore dits : aucune répétition tant que la sélection n'est pas
+   épuisée. Les 13 épuisés, le service TOURNE EN BOUCLE ALÉATOIRE
+   sur la sélection du jour : nouveau tirage au hasard à chaque
+   clic, indéfiniment, en évitant la phrase servie juste avant
+   quand la sélection en compte plus d'une. L'état du jour (date
+   de jeu, ids tirés, ids dits, dernier id servi) est persisté en
+   localStorage (clé dédiée : état purement local et cosmétique,
+   il ne transite ni par player_state ni par le MJ). */
 const OKUBA_FALLBACK_LINES = [
   { id: "secours-1", kind: "jour", text: "La pointeuse est en ordre. C'est déjà ça." },
   { id: "secours-2", kind: "jour", text: "Un jour ordinaire, pointé à l'heure. Parfait." },
-  { id: "secours-3", kind: "jour", text: "Je garde la pointeuse. Le village garde le reste." },
-  { id: "secours-cloture", kind: "cloture", text: "C'est tout pour aujourd'hui. La pointeuse se repose, elle aussi." }
+  { id: "secours-3", kind: "jour", text: "Je garde la pointeuse. Le village garde le reste." }
 ];
 let okubaLines = null; // null = pas encore chargées ; sinon [{id, text, kind}]
 let okubaLinesSource = null; // 'table' | 'classic' | 'secours'
@@ -1925,7 +1930,7 @@ async function ensureOkubaLines() {
   }
 }
 const OKUBA_DAY_KEY = "bourgPointage.okubaDay.v1";
-let okubaDay = null; // { date, costume (id ou null), drawn:[ids], said:[ids], clotureIdx }
+let okubaDay = null; // { date, costume (id ou null), drawn:[ids], said:[ids], last } — last = dernier id servi (anti-répétition immédiate en boucle) ; les anciens états persistés (champ clotureIdx) restent lisibles, le champ est simplement ignoré
 function saveOkubaDay() { try { localStorage.setItem(OKUBA_DAY_KEY, JSON.stringify(okubaDay)); } catch (e) {} }
 /* Résolution d'un id de phrase du jour : les ids « costume-<id>-<n> »
    pointent dans P.costumeLines (état partagé, écrit par le MJ) ; les
@@ -1957,11 +1962,11 @@ async function ensureOkubaDay() {
   } catch (e) {}
   if (mode) {
     const idxs = costumeLineIndexes(today, mode, cl.length);
-    okubaDay = { date: today, costume: mode, drawn: idxs.map(i => "costume-" + mode + "-" + i), said: [], clotureIdx: 0 };
+    okubaDay = { date: today, costume: mode, drawn: idxs.map(i => "costume-" + mode + "-" + i), said: [], last: null };
   } else {
     const pool = okubaLines.filter(l => l.kind === "jour");
     for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
-    okubaDay = { date: today, costume: null, drawn: pool.slice(0, Math.min(13, pool.length)).map(l => l.id), said: [], clotureIdx: 0 };
+    okubaDay = { date: today, costume: null, drawn: pool.slice(0, Math.min(13, pool.length)).map(l => l.id), said: [], last: null };
   }
   saveOkubaDay();
 }
@@ -1970,14 +1975,24 @@ function nextOkubaLine() {
   const restantes = okubaDay.drawn.filter(id => !okubaDay.said.includes(id) && okubaLineText(id) != null);
   if (restantes.length) {
     const id = restantes[Math.floor(Math.random() * restantes.length)];
-    okubaDay.said.push(id); saveOkubaDay();
+    okubaDay.said.push(id); okubaDay.last = id; saveOkubaDay();
     return okubaLineText(id);
   }
-  const clot = okubaLines.filter(l => l.kind === "cloture");
-  if (!clot.length) return null;
-  const line = clot[okubaDay.clotureIdx % clot.length];
-  okubaDay.clotureIdx++; saveOkubaDay();
-  return line.text;
+  /* Sélection du jour épuisée : BOUCLE ALÉATOIRE indéfinie sur la
+     sélection du jour (correction du joueur, 2026-12-01 : les
+     phrases de clôture sont abolies, plus jamais servies — même si
+     les données en contiennent encore). Nouveau tirage au hasard à
+     chaque clic, en évitant la phrase servie juste avant quand la
+     sélection en compte plus d'une. Les phrases servies en boucle
+     ne s'ajoutent PAS à `said` : `said` reste le compte des phrases
+     du jour dites une première fois. Vaut pour les jours classiques
+     (13 phrases) comme pour les jours en costume (5 phrases). */
+  const pool = okubaDay.drawn.filter(id => okubaLineText(id) != null);
+  if (!pool.length) return null;
+  const candidates = pool.length > 1 ? pool.filter(id => id !== okubaDay.last) : pool;
+  const id = candidates[Math.floor(Math.random() * candidates.length)];
+  okubaDay.last = id; saveOkubaDay();
+  return okubaLineText(id);
 }
 /* Hit-test d'Okuba (même boîte que les Pokémon en balade). Les
    Pokémon restent PRIORITAIRES : le clic teste walkerAt() d'abord,
