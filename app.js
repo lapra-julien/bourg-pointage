@@ -1264,19 +1264,23 @@ function walkerGeom(w) {
 let walkers = [], villageRAF = null;
 
 /* ── Ambiance selon l'heure (demande du joueur, 2026-12-01) ──
-   Le fond du village (et la bannière du village sur l'accueil)
-   change selon l'heure LOCALE du joueur : Jour de 06:00 à 16:59,
-   Crépuscule de 17:00 à 19:59, Nuit de 20:00 à 05:59. Les trois
-   fonds ont exactement le même layout : seul l'éclairage change.
-   Quand la tranche bascule pendant que l'appli est ouverte, la
-   transition se fait en FONDU (~1,2 s, dans drawVillage) ; à
-   l'ouverture, le bon fond est affiché d'emblée. Forçage pour les
-   tests : ?ambiance=jour|crepuscule|nuit dans l'URL, ou
-   setAmbiance("nuit") en console. */
+   Le fond de l'écran Village change selon l'heure LOCALE du
+   joueur : Jour de 06:00 à 16:59, Crépuscule de 17:00 à 19:59,
+   Nuit de 20:00 à 05:59. Les trois fonds ont exactement le même
+   layout : seul l'éclairage change. Quand la tranche bascule
+   pendant que l'appli est ouverte, la transition se fait en
+   FONDU (~1,2 s, dans drawVillage) ; à l'ouverture, le bon fond
+   est affiché d'emblée. Forçage pour les tests :
+   ?ambiance=jour|crepuscule|nuit dans l'URL, ou
+   setAmbiance("nuit") en console.
+   La bannière de l'ACCUEIL, elle, n'alterne plus : depuis la
+   passe « bannières aquarelle » (2026-12-01), elle affiche en
+   permanence l'illustration aquarelle fixe
+   assets/banniere-village.png (voir updateBanner). */
 const AMBIANCES = {
-  jour:       { bg: "assets/village-bg-tall.png",       banner: "assets/village-bg.png" },
-  crepuscule: { bg: "assets/village-bg-crepuscule.png", banner: "assets/village-banner-crepuscule.png" },
-  nuit:       { bg: "assets/village-bg-nuit.png",       banner: "assets/village-banner-nuit.png" }
+  jour:       { bg: "assets/village-bg-tall.png" },
+  crepuscule: { bg: "assets/village-bg-crepuscule.png" },
+  nuit:       { bg: "assets/village-bg-nuit.png" }
 };
 const bgImgs = {};
 for (const k in AMBIANCES) { const im = new Image(); im.src = AMBIANCES[k].bg; bgImgs[k] = im; }
@@ -1292,8 +1296,12 @@ function currentAmbiance() { return forcedAmbiance() || ambianceForHour(new Date
 function setAmbiance(name) { if (AMBIANCES[name]) ambianceOverride = name; }
 let bgShown = null, bgFade = null; // bgShown : ambiance affichée ; bgFade : {to, start} pendant le fondu
 function updateBanner() {
-  const img = document.querySelector("#home-banner img");
-  if (img && bgShown) { const src = AMBIANCES[bgShown].banner; if (!img.src.endsWith(src)) img.src = src; }
+  /* Ne fait plus rien : la bannière de l'accueil est FIXE
+     (illustration aquarelle assets/banniere-village.png, posée
+     dans index.html) — elle ne suit plus l'ambiance de l'heure.
+     L'alternance jour/crépuscule/nuit ne concerne plus que le
+     fond de l'écran Village (drawVillage). Fonction conservée
+     car appelée par drawVillage et au démarrage. */
 }
 document.addEventListener("DOMContentLoaded", () => { if (!bgShown) { bgShown = currentAmbiance(); updateBanner(); } });
 

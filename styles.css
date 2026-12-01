@@ -238,10 +238,13 @@ img{image-rendering:auto}
 .big-choice .bc-text small{opacity:.85;font-size:.88rem}
 /* Carte « À la pointeuse ! » : BANNIÈRE illustrée pleine largeur,
    même traitement que la bannière du village (demande du joueur,
-   2026-12-01) — grande image plein cadre (la place et la Pointeuse
-   entière, assets/pointeuse-banner.png), titre et sous-titre posés
-   dessus dans un panneau bleu nuit. Remplace l'ancienne carte à
-   vignette (assets/pointeuse-thumb.png, supprimée). */
+   2026-12-01) — grande image plein cadre, titre et sous-titre
+   posés dessus dans un panneau bleu nuit. Image : d'abord la
+   place en pixel art (assets/pointeuse-banner.png, conservé),
+   puis — passe « bannières aquarelle » (2026-12-01) — la machine
+   en gros plan, illustration aquarelle
+   assets/banniere-pointeuse.png : le village = le village,
+   la pointeuse = la pointeuse, plus de confusion au toucher. */
 .banner-choice{
   position:relative;display:block;width:100%;padding:0;text-align:left;
   border:4px solid var(--ink);border-radius:20px;overflow:hidden;
