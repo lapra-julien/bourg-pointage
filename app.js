@@ -67,6 +67,8 @@ function defaultPlayer() {
     costumeLines: null,    // phrases des costumes rares, écrites par le MJ dans l'état partagé : {costumeId: [10 textes]} — lues par l'appli, jamais modifiées par elle
     exam: null,            // examen JLPT du jour, écrit par le MJ dans l'état partagé : {gameDate, title?, questions:[{q, choices:[4], answer, notion}]} — lu par l'appli, jamais généré par elle
     examResults: [],       // résultats des examens terminés par le joueur : {gameDate, score, total, missed:[notions], answers:[idx], at} — une entrée par journée
+    history: [],           // historique quotidien écrit par le MJ (player_state) : {d, psy, exam, effort, eau, kcal, prot, plante} — LU par l'écran « Ma progression », jamais écrit par l'appli
+    weightLog: [],         // pesées écrites par le MJ (player_state) : {d, kg} — lues par l'écran « Ma progression » ; aucun champ de saisie côté appli
     stamps: {},            // anti-abus : axe -> {date, label} du dernier pointage (Boisson/Effort/Japonais : 1/jour)
     lastGymDate: null,
     createdAt: new Date().toISOString()
@@ -74,7 +76,7 @@ function defaultPlayer() {
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -183,6 +185,18 @@ function scheduleSbSync() {
   clearTimeout(sbSyncTimer);
   sbSyncTimer = setTimeout(() => { flushSbQueue(); pushPlayerState(); }, 600);
 }
+/* Fusion par date de deux journaux quotidiens ({d, ...}) : l'entrée
+   DISTANTE fait foi à date égale, les dates purement locales sont
+   conservées, le résultat est trié par date croissante. Sert aux
+   champs écrits par le MJ et seulement lus par l'appli (history,
+   weightLog de l'écran « Ma progression ») : un instantané MJ un peu
+   ancien ne doit pas effacer des jours déjà adoptés localement. */
+function mergeDailyEntries(localArr, remoteArr) {
+  const byDate = new Map();
+  for (const e of localArr || []) if (e && e.d) byDate.set(e.d, e);
+  for (const e of remoteArr || []) if (e && e.d) byDate.set(e.d, e); // distant fait foi
+  return [...byDate.values()].sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+}
 /* Sens MJ → joueur : le MJ peut corriger l'état du joueur directement
    dans la base — c'est le cas des jugements par procuration (pointages
    faits en discussion : photo de repas envoyée au MJ, étude JLPT avec
@@ -217,6 +231,8 @@ async function syncPlayerFromMJ() {
     const prevPending = Array.isArray(P.pendingApartes) ? P.pendingApartes : [];
     const prevReady = Array.isArray(P.readyApartes) ? P.readyApartes : [];
     const prevExamResults = Array.isArray(P.examResults) ? P.examResults : [];
+    const prevHistory = Array.isArray(P.history) ? P.history : [];
+    const prevWeightLog = Array.isArray(P.weightLog) ? P.weightLog : [];
     const prevStamps = (P && P.stamps) || {};
     P = remote;
     if (!P.stamps) P.stamps = {};
@@ -229,6 +245,13 @@ async function syncPlayerFromMJ() {
     if (!("okubaCostume" in P)) P.okubaCostume = null;
     if (!("exam" in P)) P.exam = null;
     if (!Array.isArray(P.examResults)) P.examResults = [];
+    if (!Array.isArray(P.history)) P.history = [];
+    if (!Array.isArray(P.weightLog)) P.weightLog = [];
+    /* Filet « progression » : history et weightLog sont écrits par le
+       MJ ; fusion par date (distant fait foi, dates locales gardées)
+       pour qu'un instantané MJ ancien n'efface pas de jours adoptés. */
+    P.history = mergeDailyEntries(prevHistory, P.history);
+    P.weightLog = mergeDailyEntries(prevWeightLog, P.weightLog);
     preserveTodayStamps(prevStamps, P); // un pointage du jour ne se déverrouille jamais par adoption
     /* Filet « demandes d'aparté » : l'adoption reste intégrale, sauf que
        les demandes locales créées après le dernier état lu par le MJ
@@ -383,10 +406,12 @@ function showScreen(name) {
   else stopVillageAnim();
   if (name === "saisies") { renderDayLog(); renderSaisieLocks(); renderMealJournal(); renderProvisional(); renderSaisiesDay(); }
   if (name === "event") renderEvent();
+  if (name === "progression") renderProgression();
   if (name === "home") renderHome();
 }
 $$("[data-back]").forEach(b => b.addEventListener("click", () => showScreen(b.dataset.back)));
 $("#btn-go-saisies").addEventListener("click", () => showScreen("saisies"));
+$("#home-progress-card").addEventListener("click", () => showScreen("progression"));
 /* Entrée UNIQUE vers le village : la carte-bannière en haut de
    l'accueil. Le bouton autonome « Aller au village » a été supprimé
    le 2026-12-01 à la demande du joueur (deux entrées, c'était trop). */
@@ -641,6 +666,265 @@ function closeMissionsHome() { $("#missions-home-overlay").classList.add("hidden
 $("#home-missions-card").addEventListener("click", openMissionsHome);
 $("#btn-close-missions-home").addEventListener("click", closeMissionsHome);
 $("#missions-home-overlay").addEventListener("click", e => { if (e.target.id === "missions-home-overlay") closeMissionsHome(); });
+
+/* ═══════════════ ÉCRAN « MA PROGRESSION » (traqueurs RÉELS) ═══════════════
+   (demande du joueur, 2026-12-01) Écran PERSONNEL, distinct du jeu :
+   la progression réelle du joueur — japonais révisé, jours de sport,
+   protéines, alimentation, eau, pesées — en graphiques maison.
+   SOURCES (contrat complet dans INFRA.md) : `P.history` (une entrée
+   par journée de jeu : {d, psy, exam, effort, eau, kcal, prot,
+   plante}) et `P.weightLog` ({d, kg}), écrits par le MJ dans
+   player_state et seulement LUS ici — l'appli n'écrit JAMAIS ces
+   champs (aucune saisie de pesée côté appli dans cette passe).
+   La journée EN COURS est reconstruite depuis l'état vivant
+   (stamps du jour, P.provisional pour kcal/protéines, examResults
+   pour l'examen du jour, dayLog) quand l'entrée history du jour est
+   absente ou partielle ; pour les jours clos, l'historique MJ fait
+   foi. Les jours d'avant l'historique sont complétés au mieux par
+   les signaux lisibles du dayLog local (libellés des pointages).
+   SECTIONS SELON LES AXES DÉBLOQUÉS (axisUnlocked : l'axe existe
+   dans AXES et dans MJ.gauges) : un axe verrouillé n'affiche RIEN,
+   pas même un teaser ; chaque futur axe débloqué (Grand Chantier)
+   fera apparaître sa section dès qu'il entrera dans les jauges. */
+let progPeriod = 28;        // période affichée : 7 | 28 | Infinity (« tout »)
+let progAlimDetail = null;  // journée sélectionnée dans la grille Plante
+const DAY_MS = 86400 * 1000;
+function dayAddStr(dstr, n) { return new Date(Date.parse(dstr + "T00:00:00Z") + n * DAY_MS).toISOString().slice(0, 10); }
+const MOIS_COURT = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+function fmtDayCourt(dstr) { const p = String(dstr || "").split("-").map(Number); return p.length === 3 ? `${p[2]} ${MOIS_COURT[p[1] - 1]}` : String(dstr || ""); }
+const fmtKg = kg => String(Math.round(kg * 10) / 10).replace(".", ",");
+function axisUnlocked(a) { return !!MJ && !!MJ.gauges && !!MJ.gauges[a] && AXES.includes(a); }
+
+function progEntryBase(d) { return { d, psy: null, exam: null, effort: null, eau: null, kcal: null, prot: null, plante: null }; }
+/* Construit la vue fusionnée des journées : Map date -> entrée +
+   l'ensemble des dates « pointées » (au moins un pointage ce jour-là,
+   pour la série en cours). Ne modifie NI P.history NI P.weightLog. */
+function progressionData() {
+  const days = new Map(), pointes = new Set();
+  const get = d => { if (!days.has(d)) days.set(d, progEntryBase(d)); return days.get(d); };
+  // (1) Signaux faibles du dayLog local (jours d'avant l'historique MJ).
+  for (const l of (P.dayLog || [])) {
+    if (!l || !l.date) continue;
+    pointes.add(l.date);
+    const e = get(l.date), lab = String(l.label || "");
+    if (/salle/i.test(lab)) e.effort = "salle";
+    else if ((lab.indexOf("Pointage d'effort") === 0 || lab.indexOf("Effort (") === 0) && e.effort !== "salle") e.effort = "sport";
+    else if (lab.indexOf("Effort : aucun") === 0 && !e.effort) e.effort = "aucun";
+    if (/non sucrée/.test(lab)) e.eau = true;
+    else if (lab.indexOf("Écart") === 0) e.eau = false;
+    if ((lab.indexOf("Pointage d'étude") === 0 || lab.indexOf("Étude JLPT") === 0) && e.psy === null) e.psy = 2;
+  }
+  // Résultats définitifs de la veille : la Plante du jugement, si
+  // l'historique ne la porte pas encore.
+  const dr = P.dayResults;
+  if (dr && dr.gameDate && typeof dr.plante === "number") get(dr.gameDate).plante = dr.plante;
+  // (2) Historique MJ : fait foi, champ par champ (non-null gagne).
+  const FIELDS = ["psy", "exam", "effort", "eau", "kcal", "prot", "plante"];
+  for (const h of (P.history || [])) {
+    if (!h || !h.d) continue;
+    const e = get(h.d);
+    let any = false;
+    for (const f of FIELDS) if (h[f] !== null && h[f] !== undefined) { e[f] = h[f]; any = true; }
+    if (any) pointes.add(h.d);
+  }
+  // (3) Journée en cours : reconstruction depuis l'état vivant.
+  const t = todayStr(), today = get(t);
+  const sEau = axisStamp("eau"), sCombat = axisStamp("combat"), sPsy = axisStamp("psy");
+  if (sEau) today.eau = sEau.label.indexOf("Écart") === 0 ? false : true;
+  if (sCombat) {
+    if (/salle/i.test(sCombat.label)) today.effort = "salle";
+    else if (sCombat.label.indexOf("Aucun") === 0) today.effort = "aucun";
+    else today.effort = "sport";
+  }
+  if (P.lastGymDate === t) today.effort = "salle";
+  if (sPsy) today.psy = sPsy.label.indexOf("Aucun") === 0 ? 0 : 2;
+  const pv = P.provisional;
+  if (pv && pv.gameDate === t) {
+    if (typeof pv.kcalEst === "number") today.kcal = pv.kcalEst;
+    if (typeof pv.proteinEst === "number") today.prot = pv.proteinEst;
+  }
+  const er = examResultFor(t);
+  if (er && er.total) today.exam = Math.round(er.score / er.total * 100);
+  if (sEau || sCombat || sPsy || (pv && pv.gameDate === t) || er
+    || (P.dayLog || []).some(l => l && l.date === t)) pointes.add(t);
+  return { days, pointes };
+}
+/* Série en cours : jours pointés CONSÉCUTIFS jusqu'à aujourd'hui —
+   ou jusqu'à hier si aujourd'hui n'est pas encore pointé (la série
+   n'est pas rompue tant que la journée n'est pas finie). */
+function progStreak(pointes) {
+  let d = todayStr();
+  if (!pointes.has(d)) d = dayAddStr(d, -1);
+  let n = 0;
+  while (pointes.has(d)) { n++; d = dayAddStr(d, -1); }
+  return n;
+}
+function progPeriodDates(knownDates) {
+  const t = todayStr();
+  let start;
+  if (progPeriod === Infinity) {
+    start = knownDates.length ? knownDates.reduce((a, b) => (a < b ? a : b)) : dayAddStr(t, -27);
+    if (start > t) start = t;
+  } else start = dayAddStr(t, -(progPeriod - 1));
+  const out = [];
+  for (let d = start; d <= t; d = dayAddStr(d, 1)) out.push(d);
+  return out;
+}
+/* Barres verticales maison (divs) : items = [{d, v}] (v null = jour
+   sans donnée, emplacement vide) ; thr = seuil optionnel dessiné en
+   tirets dans chaque piste (ex. 120 g de protéines). */
+function progBars(items, maxV, cls, fmtV, thr) {
+  const max = Math.max(maxV || 0, 1);
+  // Étiquettes de valeur : toutes si le graphique est aéré ; en mode
+  // dense (> 12 barres), seulement le dernier jour et le maximum de
+  // la période — sinon les libellés se chevauchent sur mobile (les
+  // valeurs restent lisibles dans l'info-bulle de chaque barre).
+  const vals = items.map(e => e.v).filter(v => v !== null && v !== undefined);
+  const vmax = vals.length ? Math.max(...vals) : null;
+  let lastMaxIdx = -1;
+  items.forEach((e, i) => { if (vmax !== null && e.v === vmax) lastMaxIdx = i; });
+  return `<div class="prog-bars ${cls}">${items.map((e, idx) => {
+    const has = e.v !== null && e.v !== undefined;
+    const showVal = has && (items.length <= 12 || idx === items.length - 1 || idx === lastMaxIdx);
+    const h = has ? Math.max(5, Math.round(e.v / max * 100)) : 0;
+    return `<div class="prog-bar-col" title="${fmtDayCourt(e.d)}${has ? " — " + fmtV(e.v) : " — rien de pointé"}">
+      <span class="prog-bar-val">${showVal ? fmtV(e.v) : ""}</span>
+      <span class="prog-bar-track">${thr ? `<span class="prog-bar-thr" style="bottom:${Math.min(100, thr / max * 100)}%"></span>` : ""}<span class="prog-bar-fill" style="height:${h}%"></span></span>
+      <span class="prog-bar-day">${e.d.slice(8)}</span></div>`;
+  }).join("")}</div>`;
+}
+/* Pesée : TOUT le journal (les pesées sont rares, la période ne les
+   filtre pas). Aucun objectif affiché, aucun commentaire de valeur. */
+function progWeightHTML() {
+  const log = (Array.isArray(P.weightLog) ? P.weightLog : [])
+    .filter(w => w && w.d && typeof w.kg === "number")
+    .slice().sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+  if (!log.length) return `<div class="card prog-card">
+    <h3>${icon("chart")} Pesée</h3>
+    <p class="prog-empty">Aucune pesée pour l'instant — envoie une photo de ta balance quand tu veux.</p></div>`;
+  const last = log[log.length - 1], first = log[0];
+  const delta = Math.round((last.kg - first.kg) * 10) / 10;
+  const W = 320, H = 112, PADX = 10, PADT = 16, PADB = 14;
+  const kgs = log.map(w => w.kg);
+  let min = Math.min(...kgs), max = Math.max(...kgs);
+  if (max - min < 2) { const mid = (max + min) / 2; min = mid - 1; max = mid + 1; }
+  const X = i => log.length === 1 ? W / 2 : PADX + (W - 2 * PADX) * i / (log.length - 1);
+  const Y = kg => PADT + (H - PADT - PADB) * (1 - (kg - min) / (max - min));
+  const pts = log.map((w, i) => `${X(i).toFixed(1)},${Y(w.kg).toFixed(1)}`).join(" ");
+  const dots = log.map((w, i) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(w.kg).toFixed(1)}" r="3.4"><title>${fmtDayCourt(w.d)} : ${fmtKg(w.kg)} kg</title></circle>`).join("");
+  const cap = (w, i, anchor) => `<text x="${X(i).toFixed(1)}" y="${(Y(w.kg) - 7).toFixed(1)}" text-anchor="${anchor}" class="prog-svg-cap">${fmtKg(w.kg)}</text>`;
+  return `<div class="card prog-card">
+    <h3>${icon("chart")} Pesée</h3>
+    <p class="prog-big">${fmtKg(last.kg)} <small>kg</small></p>
+    <p class="prog-sub">Dernière pesée : ${fmtDayCourt(last.d)}${log.length > 1 ? ` · <strong>${delta > 0 ? "+" : ""}${fmtKg(delta)} kg</strong> depuis la première (${fmtDayCourt(first.d)})` : ""} · ${log.length} pesée${log.length > 1 ? "s" : ""} au journal</p>
+    <svg class="prog-weight-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Courbe des pesées">
+      <polyline points="${pts}" fill="none"></polyline>
+      ${dots}
+      ${cap(first, 0, "start")}${log.length > 1 ? cap(last, log.length - 1, "end") : ""}
+    </svg></div>`;
+}
+function progPsyHTML(entries, periodSet) {
+  const psyItems = entries.map(e => ({ d: e.d, v: e.psy }));
+  const maxPsy = Math.max(5, ...psyItems.map(i => i.v || 0));
+  // Examens : % par date — historique MJ + examResults locaux (qui font foi).
+  const byDate = new Map();
+  for (const e of entries) if (e.exam !== null && e.exam !== undefined) byDate.set(e.d, e.exam);
+  for (const r of (P.examResults || [])) {
+    if (r && r.gameDate && r.total && periodSet.has(r.gameDate)) byDate.set(r.gameDate, Math.round(r.score / r.total * 100));
+  }
+  const examItems = [...byDate.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([d, v]) => ({ d, v }));
+  // Notions à retravailler : celles du DERNIER examen passé.
+  const results = (P.examResults || []).filter(r => r && r.gameDate).slice()
+    .sort((a, b) => (a.gameDate < b.gameDate ? 1 : -1));
+  const lastR = results[0];
+  const missed = lastR && Array.isArray(lastR.missed) ? lastR.missed.filter(Boolean) : [];
+  return `<div class="card prog-card">
+    <h3>${icon("book")} Japonais <span class="axe-tag psy">${axisIcon("psy")}Psy · JLPT</span></h3>
+    <p class="prog-sub">Points d'étude par jour</p>
+    ${progBars(psyItems, maxPsy, "prog-bars-psy", v => v + " pt" + (v > 1 ? "s" : ""))}
+    <p class="prog-sub">Examens de la Bibliothèque</p>
+    ${examItems.length ? progBars(examItems, 100, "prog-bars-exam", v => v + " %")
+      : `<p class="prog-empty">Aucun examen passé sur la période — le prochain t'attend à la Bibliothèque.</p>`}
+    ${missed.length ? `<p class="prog-sub">À retravailler (examen du ${fmtDayCourt(lastR.gameDate)}) :</p>
+    <div class="prog-chips">${missed.map(n => `<span class="prog-chip">${n}</span>`).join("")}</div>` : ""}
+  </div>`;
+}
+function progSportHTML(entries) {
+  const LEG = { salle: "Séance à la salle", sport: "Effort pointé", aucun: "Pointé, sans effort", vide: "Rien de pointé" };
+  const cells = entries.map(e => {
+    const cls = e.effort === "salle" ? "salle" : e.effort === "sport" ? "sport" : e.effort === "aucun" ? "aucun" : "vide";
+    return `<div class="prog-cell ${cls}" title="${fmtDayCourt(e.d)} — ${LEG[cls]}"><span>${e.d.slice(8)}</span></div>`;
+  }).join("");
+  const protItems = entries.map(e => ({ d: e.d, v: e.prot }));
+  const maxProt = Math.max(150, ...protItems.map(i => i.v || 0));
+  return `<div class="card prog-card">
+    <h3>${icon("dumbbell")} Sport <span class="axe-tag combat">${axisIcon("combat")}Combat</span></h3>
+    <p class="prog-sub">Tes jours d'effort</p>
+    <div class="prog-grid">${cells}</div>
+    <p class="prog-legend"><span class="prog-lg prog-lg-salle"></span>Salle <span class="prog-lg prog-lg-sport"></span>Effort <span class="prog-lg prog-lg-aucun"></span>Pointé sans effort <span class="prog-lg prog-lg-vide"></span>Rien</p>
+    <p class="prog-sub">Protéines par jour (seuil : 120 g, en tirets)</p>
+    ${progBars(protItems, maxProt, "prog-bars-prot", v => v + " g", 120)}
+  </div>`;
+}
+function progAlimHTML(entries) {
+  const dots = entries.map(e => {
+    const cls = e.plante === 5 ? "p5" : e.plante === 3 ? "p3" : e.plante === 1 ? "p1" : e.plante === 0 ? "p0" : "pnull";
+    return `<button type="button" class="prog-dot ${cls}${progAlimDetail === e.d ? " sel" : ""}" data-prog-day="${e.d}" title="${fmtDayCourt(e.d)} — détail"><span>${e.d.slice(8)}</span></button>`;
+  }).join("");
+  const sel = entries.find(e => e.d === progAlimDetail) || null;
+  const detail = sel
+    ? `<strong>${fmtDayCourt(sel.d)}</strong> — ${sel.kcal !== null && sel.kcal !== undefined ? `≈ ${sel.kcal} kcal estimées` : "calories : pas encore d'estimation"} · ${sel.prot !== null && sel.prot !== undefined ? `${sel.prot} g de protéines` : "protéines : —"}${sel.plante !== null && sel.plante !== undefined ? ` · Plante : ${sel.plante} pt${sel.plante > 1 ? "s" : ""}` : ""}`
+    : "Touche un jour pour voir son détail (calories estimées, protéines).";
+  return `<div class="card prog-card">
+    <h3>${icon("plate")} Alimentation <span class="axe-tag plante">${axisIcon("plante")}Plante</span></h3>
+    <p class="prog-sub">Équilibre des repas, jour par jour (jugement du MJ)</p>
+    <div class="prog-grid">${dots}</div>
+    <p class="prog-legend"><span class="prog-lg prog-lg-p5"></span>Dans la cible (5) <span class="prog-lg prog-lg-p3"></span>Proche (3) <span class="prog-lg prog-lg-p1"></span>Écart (1) <span class="prog-lg prog-lg-p0"></span>Loin (0) <span class="prog-lg prog-lg-pnull"></span>Pas jugé</p>
+    <p class="prog-detail" id="prog-alim-detail">${detail}</p>
+  </div>`;
+}
+function progEauHTML(entries) {
+  const dots = entries.map(e => {
+    const cls = e.eau === true ? "ok" : e.eau === false ? "ko" : "null";
+    const leg = e.eau === true ? "réussi" : e.eau === false ? "raté" : "non pointé";
+    return `<div class="prog-dot ${cls}" title="${fmtDayCourt(e.d)} — ${leg}"><span>${e.d.slice(8)}</span></div>`;
+  }).join("");
+  return `<div class="card prog-card">
+    <h3>${icon("soda-pop")} Eau <span class="axe-tag eau">${axisIcon("eau")}Eau</span></h3>
+    <p class="prog-sub">Le défi boisson, jour par jour</p>
+    <div class="prog-grid">${dots}</div>
+    <p class="prog-legend"><span class="prog-lg prog-lg-ok"></span>Réussi <span class="prog-lg prog-lg-ko"></span>Raté <span class="prog-lg prog-lg-null"></span>Non pointé</p>
+  </div>`;
+}
+function renderProgression() {
+  if (!P || !MJ) return;
+  const { days, pointes } = progressionData();
+  const streak = progStreak(pointes);
+  $("#prog-streak").innerHTML = streak > 0
+    ? `${icon("flame")} Série en cours : <strong>${streak} jour${streak > 1 ? "s" : ""}</strong> pointé${streak > 1 ? "s" : ""} d'affilée`
+    : `${icon("hourglass")} Aucune série en cours — un pointage aujourd'hui la relance.`;
+  $$("#screen-progression .prog-period-btn").forEach(b =>
+    b.classList.toggle("selected", (b.dataset.progPeriod === "all" ? Infinity : +b.dataset.progPeriod) === progPeriod));
+  const known = [...days.keys(), ...((P.weightLog || []).map(w => w && w.d).filter(Boolean))];
+  const dates = progPeriodDates(known);
+  const periodSet = new Set(dates);
+  const entries = dates.map(d => days.get(d) || progEntryBase(d));
+  if (!progAlimDetail || !periodSet.has(progAlimDetail)) progAlimDetail = todayStr();
+  const parts = [progWeightHTML()];
+  if (axisUnlocked("psy")) parts.push(progPsyHTML(entries, periodSet));
+  if (axisUnlocked("combat")) parts.push(progSportHTML(entries));
+  if (axisUnlocked("plante")) parts.push(progAlimHTML(entries));
+  if (axisUnlocked("eau")) parts.push(progEauHTML(entries));
+  $("#prog-body").innerHTML = parts.join("");
+}
+$$("#screen-progression .prog-period-btn").forEach(b => b.addEventListener("click", () => {
+  progPeriod = b.dataset.progPeriod === "all" ? Infinity : +b.dataset.progPeriod;
+  renderProgression();
+}));
+$("#prog-body").addEventListener("click", e => {
+  const d = e.target.closest("[data-prog-day]");
+  if (d) { progAlimDetail = d.dataset.progDay; renderProgression(); }
+});
 
 /* ═══════════════ ÉVÉNEMENTS À PALIERS ═══════════════
    (design validé par le joueur le 2026-12-01 — voir INFRA.md)

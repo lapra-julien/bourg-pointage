@@ -136,6 +136,19 @@
          du village — elle ne coupe jamais l'accès aux boutons
          principaux (ordre demandé par le joueur le 2026-12-01). -->
     <div id="home-results-card" class="home-results-card hidden" aria-label="Résultats d'hier"></div>
+
+    <!-- Encart « Ma progression » (demande du joueur, 2026-12-01) :
+         tout en bas de l'accueil, sous les résultats d'hier. Sobre et
+         distinct des cartes de jeu (papier crème, pas de bannière) :
+         il mène à l'écran personnel des traqueurs RÉELS — japonais,
+         sport, alimentation, pesée — alimenté par
+         player_state.data.history / weightLog (écrits par le MJ,
+         lus par l'appli : voir renderProgression dans app.js). -->
+    <button id="home-progress-card" class="home-progress-card" aria-label="Ma progression — tes vrais chiffres">
+      <span class="aa-emoji"><img class="pix-icon-xl" src="assets/icons/chart.png" alt="" aria-hidden="true"></span>
+      <span class="aa-text"><strong>Ma progression</strong><small>Tes vrais chiffres : japonais, sport, alimentation</small></span>
+      <span class="hmc-chevron" aria-hidden="true">›</span>
+    </button>
   </section>
 
   <!-- ══════════ ÉCRAN SAISIES ══════════ -->
@@ -242,6 +255,24 @@
     <button class="back-btn" data-back="home">← Accueil</button>
     <h2>Événement</h2>
     <div id="event-body"></div>
+    <button class="back-btn bottom-back" data-back="home">← Retour à l'accueil</button>
+  </section>
+
+  <!-- ══════════ ÉCRAN « MA PROGRESSION » (traqueurs RÉELS, pas le jeu) ══════════ -->
+  <section id="screen-progression" class="screen hidden">
+    <button class="back-btn" data-back="home">← Accueil</button>
+    <img class="okuba-deco" src="assets/okuba/okuba-03.png" alt="" aria-hidden="true">
+    <h2>Ma progression</h2>
+    <p class="screen-sub">Tes progrès réels, jour après jour — pas des points de jeu. L'historique est tenu par le MJ à partir de tes pointages ; la journée en cours se remplit au fil de tes saisies.</p>
+    <div class="card prog-top">
+      <p class="prog-streak" id="prog-streak"></p>
+      <div class="prog-period" role="group" aria-label="Période affichée">
+        <button type="button" class="prog-period-btn" data-prog-period="7">7 jours</button>
+        <button type="button" class="prog-period-btn selected" data-prog-period="28">28 jours</button>
+        <button type="button" class="prog-period-btn" data-prog-period="all">Tout</button>
+      </div>
+    </div>
+    <div id="prog-body"></div>
     <button class="back-btn bottom-back" data-back="home">← Retour à l'accueil</button>
   </section>
 

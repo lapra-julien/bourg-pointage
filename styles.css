@@ -1051,3 +1051,96 @@ img{image-rendering:auto}
   padding:12px 18px;font-size:.95rem;font-weight:600;
   max-width:92vw;text-align:center;animation:fadein .25s ease;pointer-events:none;
 }
+
+/* ── Encart « Ma progression » de l'accueil (2026-12-01) ──
+   Volontairement SOBRE et distinct des cartes de jeu : papier crème
+   clair, texte bleu nuit, liseré doré discret — c'est l'écran des
+   chiffres RÉELS, pas une carte du village. Même gabarit que les
+   autres encarts (aa-emoji / aa-text / chevron). */
+.home-progress-card{
+  display:flex;align-items:center;gap:12px;margin-top:14px;width:100%;
+  text-align:left;cursor:pointer;font:inherit;
+  background:linear-gradient(180deg,#FFFFFF,var(--ds-paper) 65%,#EFE7CF);color:var(--nuit);
+  border:var(--ds-frame);border-radius:var(--radius);
+  box-shadow:inset 0 0 0 2px rgba(201,162,39,.35), 0 4px 14px rgba(30,42,68,.13);padding:13px 14px;
+}
+.home-progress-card .aa-emoji{font-size:1.7rem}
+.home-progress-card .aa-text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.home-progress-card .aa-text strong{font-family:var(--font-jeu);font-weight:400;font-size:1.15rem;letter-spacing:.4px}
+.home-progress-card .aa-text small{opacity:.75;font-size:.86rem;font-style:italic}
+
+/* ── Écran « Ma progression » : traqueurs réels (2026-12-01) ──
+   Graphiques maison (barres en divs, courbe de pesée en SVG),
+   palette de l'appli, lisibles sur mobile. Les sections n'existent
+   que pour les axes débloqués (rendu conditionnel dans app.js). */
+.prog-top{display:flex;flex-direction:column;gap:10px}
+.prog-streak{font-size:1rem;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.prog-period{display:flex;gap:7px}
+.prog-period-btn{
+  font:inherit;font-family:var(--font-jeu);font-size:.92rem;cursor:pointer;
+  background:var(--ds-paper);color:var(--nuit);
+  border:2.5px solid var(--ink);border-radius:999px;padding:5px 15px;
+  box-shadow:var(--ds-btn);
+}
+.prog-period-btn.selected{background:linear-gradient(180deg,var(--nuit-clair),var(--nuit));color:var(--creme)}
+.prog-card h3{margin-bottom:6px}
+.prog-sub{font-size:.88rem;color:var(--texte-doux);margin:9px 0 5px}
+.prog-sub:first-of-type{margin-top:2px}
+.prog-empty{font-size:.93rem;color:var(--texte-doux);font-style:italic;padding:6px 0 2px}
+.prog-big{font-family:var(--font-jeu);font-size:2rem;color:var(--nuit);line-height:1.05}
+.prog-big small{font-size:1rem}
+.prog-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.prog-chip{
+  background:#F1E4F5;border:2px solid var(--psy-fonce);color:var(--psy-fonce);
+  border-radius:999px;padding:3px 11px;font-size:.85rem;font-weight:700;
+}
+/* Barres verticales */
+.prog-bars{display:flex;align-items:flex-end;gap:3px;margin:4px 0 2px}
+.prog-bar-col{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px}
+.prog-bar-val{font-size:.62rem;font-weight:700;color:var(--texte-doux);height:.8rem;line-height:.8rem;white-space:nowrap}
+.prog-bar-track{
+  position:relative;width:100%;max-width:26px;height:84px;
+  background:rgba(30,42,68,.06);border:1.5px solid rgba(32,36,46,.18);border-radius:5px;
+  display:flex;align-items:flex-end;overflow:hidden;
+}
+.prog-bar-fill{display:block;width:100%;border-radius:3px 3px 0 0}
+.prog-bars-psy .prog-bar-fill{background:linear-gradient(180deg,var(--psy),var(--psy-fonce))}
+.prog-bars-exam .prog-bar-fill{background:linear-gradient(180deg,var(--dore-clair),var(--dore))}
+.prog-bars-prot .prog-bar-fill{background:linear-gradient(180deg,var(--sauge),var(--sauge-fonce))}
+.prog-bar-thr{position:absolute;left:0;right:0;border-top:2.5px dashed var(--terre-fonce);z-index:2}
+.prog-bar-day{font-size:.6rem;color:var(--texte-doux)}
+/* Courbe des pesées */
+.prog-weight-svg{width:100%;height:auto;display:block;margin-top:4px}
+.prog-weight-svg polyline{stroke:var(--dore-fonce);stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round}
+.prog-weight-svg circle{fill:var(--nuit);stroke:var(--ds-paper);stroke-width:1.4}
+.prog-svg-cap{font-size:9.5px;font-weight:700;fill:var(--nuit)}
+/* Grilles calendaires (sport, alimentation, eau) */
+.prog-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:4px 0 2px}
+.prog-cell,.prog-dot{
+  aspect-ratio:1/1;border-radius:8px;display:flex;align-items:center;justify-content:center;
+  font-size:.68rem;font-weight:700;border:2px solid rgba(32,36,46,.16);
+  background:rgba(30,42,68,.045);color:var(--texte-doux);
+}
+.prog-cell.salle{background:var(--terre);border-color:var(--terre-fonce);color:#FFF7EA}
+.prog-cell.sport{background:#E4A183;border-color:var(--terre);color:#5C2E18}
+.prog-cell.aucun{background:rgba(201,111,74,.16);color:var(--terre-fonce)}
+.prog-cell.vide{opacity:.55}
+button.prog-dot{font:inherit;cursor:pointer;padding:0}
+.prog-dot.p5{background:var(--sauge-fonce);border-color:#476347;color:#F2F7EC}
+.prog-dot.p3{background:#B9CFB4;border-color:var(--sauge-fonce);color:#2F4A2F}
+.prog-dot.p1{background:#DCE5D2;border-color:var(--sauge);color:#476347}
+.prog-dot.p0{background:rgba(143,169,143,.14);color:var(--texte-doux)}
+.prog-dot.pnull{opacity:.55}
+.prog-dot.sel{outline:3px solid var(--dore);outline-offset:1px}
+.prog-dot.ok{background:var(--eau-fonce);border-color:#356A82;color:#EFF8FC}
+.prog-dot.ko{background:transparent;border:2.5px solid var(--eau-fonce);color:var(--eau-fonce)}
+.prog-dot.null{opacity:.55}
+.prog-detail{
+  margin-top:9px;background:rgba(201,162,39,.12);border:1.5px dashed rgba(138,109,47,.55);
+  border-radius:10px;padding:8px 11px;font-size:.9rem;
+}
+.prog-legend{font-size:.74rem;color:var(--texte-doux);display:flex;flex-wrap:wrap;align-items:center;gap:4px 7px;margin-top:5px}
+.prog-lg{display:inline-block;width:12px;height:12px;border-radius:4px;border:1.5px solid rgba(32,36,46,.25);vertical-align:-2px}
+.prog-lg-salle{background:var(--terre)} .prog-lg-sport{background:#E4A183} .prog-lg-aucun{background:rgba(201,111,74,.16)} .prog-lg-vide{background:rgba(30,42,68,.045)}
+.prog-lg-p5{background:var(--sauge-fonce)} .prog-lg-p3{background:#B9CFB4} .prog-lg-p1{background:#DCE5D2} .prog-lg-p0{background:rgba(143,169,143,.14)} .prog-lg-pnull{background:rgba(30,42,68,.045)}
+.prog-lg-ok{background:var(--eau-fonce)} .prog-lg-ko{background:transparent;border-color:var(--eau-fonce)} .prog-lg-null{background:rgba(30,42,68,.045)}
