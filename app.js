@@ -60,6 +60,7 @@ function defaultPlayer() {
     eventScenes: [],       // scènes de conclusion d'événements écrites par le MJ : {id, eventId, title, script, at, watched?}
     missions: {},          // id -> {status:'encours'|'terminee', team:[ids] (ancien format : assignee seul), startedAt, endsAt, doneAt}
     celebratedMissions: [], // ids des missions terminées déjà célébrées par la carte « Mission terminée » de l'accueil (affichée UNE seule fois par mission) — champ propre au joueur, le MJ ne le touche pas
+    claimedMissions: [], // ids des missions dont la récompense a été RÉCUPÉRÉE, tous chemins confondus (carte de célébration, carte « Pendant ton absence », versement immédiat du ticker en pleine session) — champ propre au joueur ; filet d'adoption dans syncPlayerFromMJ : une récompense récupérée ne redevient jamais récupérable
     quiz: { nextAt: null, reserve: [] }, // QUIZ D'OKUBA (2026-12-01) — champ propre au joueur : nextAt = fin du délai d'1 h entre deux quiz (null = prêt) ; reserve = colis gagnés sans équipe éligible, en attente d'envoi [{id, boosted}] (max 2)
     quizPool: [],          // stock de questions du quiz, écrit par le MJ dans l'état partagé : [{q, choices:[4], answer, notion}] — l'appli CONSOMME la question affichée (seule écriture qu'elle fait sur ce champ MJ)
     quizConsumed: [],      // textes des questions déjà consommées (filet anti-résurrection à l'adoption MJ) — champ propre au joueur
@@ -83,7 +84,7 @@ function defaultPlayer() {
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -241,6 +242,7 @@ async function syncPlayerFromMJ() {
     const prevHistory = Array.isArray(P.history) ? P.history : [];
     const prevWeightLog = Array.isArray(P.weightLog) ? P.weightLog : [];
     const prevCelebrated = Array.isArray(P.celebratedMissions) ? P.celebratedMissions : [];
+    const prevClaimed = Array.isArray(P.claimedMissions) ? P.claimedMissions : [];
     const prevQuiz = (P && P.quiz && typeof P.quiz === "object") ? P.quiz : { nextAt: null, reserve: [] };
     const prevConsumed = Array.isArray(P && P.quizConsumed) ? P.quizConsumed : [];
     const prevReturns = Array.isArray(P && P.returnScenes) ? P.returnScenes : [];
@@ -259,6 +261,7 @@ async function syncPlayerFromMJ() {
     if (!Array.isArray(P.history)) P.history = [];
     if (!Array.isArray(P.weightLog)) P.weightLog = [];
     if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = [];
+    if (!Array.isArray(P.claimedMissions)) P.claimedMissions = [];
     if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] };
     if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = [];
     if (!Array.isArray(P.quizPool)) P.quizPool = [];
@@ -275,6 +278,19 @@ async function syncPlayerFromMJ() {
        l'écrit jamais) — union des ids, pour qu'une mission déjà
        célébrée ne soit jamais re-célébrée après une adoption. */
     P.celebratedMissions = [...new Set([...P.celebratedMissions, ...prevCelebrated])];
+    /* Filet « récompenses récupérées » (audit d'équilibrage,
+       2026-12-01) : miroir du filet célébrations — P.claimedMissions
+       est un champ propre au joueur (le MJ ne l'écrit jamais) ; son
+       union fait foi face à un instantané MJ antérieur à une
+       récupération : pour chaque id récupéré, recapPending est
+       forcé à false et colisDone à true sur l'état adopté, donc ni
+       la récompense ni le bonus de colis de complétion ne peuvent
+       être réclamés une seconde fois après une adoption périmée. */
+    P.claimedMissions = [...new Set([...P.claimedMissions, ...prevClaimed])];
+    if (P.missions) for (const mid of P.claimedMissions) {
+      const mst = P.missions[mid];
+      if (mst) { mst.recapPending = false; mst.colisDone = true; }
+    }
     /* Filet « quiz d'Okuba » (2026-12-01) : P.quiz est un champ propre
        au joueur — l'adoption ne doit ni rouvrir un quiz déjà joué
        (nextAt : le plus tardif des deux fait foi) ni perdre un colis
@@ -478,6 +494,17 @@ $("#bandeau-gauges").addEventListener("click", e => {
   const btn = e.target.closest("[data-gauge]");
   if (btn) openGauge(btn.dataset.gauge);
 });
+/* Compteur Potins CLiquable (demande du joueur, 2026-12-01) :
+   toucher la pilule « N Potins » du bandeau ouvre la Boutique —
+   EXACTEMENT la navigation de l'onglet Boutique du village
+   (openLieu("boutique") : écran de lieu de la Boutique), depuis
+   n'importe quel écran puisque le bandeau est toujours visible.
+   L'écouteur est posé une seule fois sur l'élément : renderBandeau
+   ne réécrit que son innerHTML, il survit à tous les re-rendus.
+   Aucun effet sur le reste de l'en-tête : les mini-jauges gardent
+   leur propre délégation (détail au toucher), le nom du village et
+   les LED ne sont pas interactifs. */
+$("#bandeau-potins").addEventListener("click", () => openLieu("boutique"));
 function openGauge(axis) {
   const g = MJ.gauges[axis];
   if (!g) return;
@@ -605,6 +632,19 @@ function renderDayResults() {
    L'état des missions fait foi, pas un compteur : la carte se
    recalcule à chaque rendu de l'accueil et disparaît dès que les
    récompenses sont récupérées (bouton « Récupérer »). */
+/* Marque une mission « récompense récupérée » (audit d'équilibrage,
+   2026-12-01) : alimenté par TOUS les chemins qui créditent une
+   récompense de mission — claimCelebration, carte « Pendant ton
+   absence », versement immédiat du ticker en pleine session. Un id
+   n'en est JAMAIS retiré : syncPlayerFromMJ s'en sert pour forcer
+   recapPending=false / colisDone=true sur l'état adopté, afin
+   qu'une adoption basée sur un instantané antérieur à la
+   récupération ne rende ni la récompense ni le bonus de colis
+   réclamables une seconde fois (miroir du filet celebratedMissions). */
+function markMissionClaimed(mid) {
+  if (!Array.isArray(P.claimedMissions)) P.claimedMissions = [];
+  if (!P.claimedMissions.includes(mid)) P.claimedMissions.push(mid);
+}
 function absencePending() {
   if (!P || !MJ) return [];
   return Object.entries(P.missions)
@@ -628,7 +668,7 @@ function renderAbsenceCard() {
     let total2 = 0, bonusColis = 0;
     const colisLines = [];
     for (const { mid, m } of absencePending()) {
-      P.missions[mid].recapPending = false; total2 += m.rewardPotins || 0;
+      P.missions[mid].recapPending = false; markMissionClaimed(mid); total2 += m.rewardPotins || 0;
       // Bonus de colis : appliqués par applyColisCompletion (Potins
       // crédités là-bas, une seule fois) — ici on ne fait que les
       // compter pour le total annoncé.
@@ -699,7 +739,7 @@ function claimCelebration(mid) {
   const st = P.missions[mid];
   const m = MJ.missions.find(x => x.id === mid);
   if (!st || !m || !st.recapPending) { renderHome(); return; } // déjà récupérée ailleurs : rien à refaire
-  st.recapPending = false;
+  st.recapPending = false; markMissionClaimed(mid);
   const gain = m.rewardPotins || 0;
   if (gain) P.potins += gain;
   const cc = applyColisCompletion(mid); // bonus du colis éventuel : appliqués ici, une seule fois
@@ -1344,6 +1384,7 @@ function finishExam(ex) {
   if (ix >= 0) P.examResults[ix] = entry; else P.examResults.push(entry);
   logInput("examen_bibliotheque", { gameDate: entry.gameDate, score, total: entry.total, missed, answers });
   save(); // pousse player_state via la file et le débounce habituels (gardes mjRevision inchangées)
+  renderSaisieLocks(); // l'examen compte l'étude du jour : la carte Japonais de la Pointeuse se verrouille aussitôt
   renderExam();
   toast(`📚 Examen terminé : ${score}/${entry.total} — résultat transmis, ton étude du jour est comptée.`);
 }
@@ -1373,6 +1414,33 @@ function axisStamp(axis) {
   return s && s.date === todayStr() ? s : null;
 }
 function stampAxis(axis, label) { P.stamps[axis] = { date: todayStr(), label }; save(); }
+/* ── Verrou Psy ÉTENDU (correctif du joueur, 2026-12-01) ──
+   La règle « UN pointage Psy par journée » vaut QUELLE QUE SOIT LA
+   SOURCE — or le stamp psy ne couvre que les pointages faits dans
+   l'appli et les procurations MJ. Deux autres sources existent :
+   (b) l'examen de la Bibliothèque terminé aujourd'hui : le terminer
+   COMPTE l'étude du jour (le MJ applique les points en lisant le
+   résultat) — son résultat vit dans P.examResults, écrit par l'appli
+   elle-même à la complétion, donc visible immédiatement ;
+   (c) les points Psy appliqués par le MJ pour aujourd'hui (examen
+   jugé, étude par procuration sans stamp…) : ils se lisent dans les
+   données synchronisées — l'entrée `history` du jour (champ psy non
+   nul = points Psy du jour comptés par le MJ).
+   psyPointageToday() renvoie le pointage Psy du jour sous la forme
+   d'un stamp {date, label}, quelle qu'en soit la source, ou null.
+   Le libellé sert à la plaque POINTÉ : le joueur voit CE QUI a déjà
+   pointé sa journée. Réinitialisation automatique au changement de
+   journée de jeu : tout est daté par todayStr() (frontière 04:00). */
+function psyPointageToday() {
+  if (!P) return null;
+  const s = axisStamp("psy");
+  if (s) return s; // (a) pointage appli ou procuration MJ
+  const er = examResultFor(todayStr());
+  if (er) return { date: todayStr(), label: `Examen de la Bibliothèque (${er.score}/${er.total})` }; // (b)
+  const h = (P.history || []).find(e => e && e.d === todayStr() && typeof e.psy === "number");
+  if (h) return { date: todayStr(), label: "Points Psy appliqués par le MJ" }; // (c)
+  return null;
+}
 const SAISIE_LOCKS = [
   { axis: "eau",    card: "#card-eau",    plaque: "#stamp-plaque-eau" },
   { axis: "combat", card: "#card-combat", plaque: "#stamp-plaque-combat" },
@@ -1383,7 +1451,10 @@ function renderSaisieLocks() {
   for (const cfg of SAISIE_LOCKS) {
     const card = $(cfg.card), plaque = $(cfg.plaque);
     if (!card || !plaque) continue;
-    const s = axisStamp(cfg.axis);
+    // Psy : le verrou lit TOUTES les sources du jour (psyPointageToday),
+    // pas seulement le stamp — un examen passé ou des points MJ
+    // verrouillent la carte exactement comme un pointage dans l'appli.
+    const s = cfg.axis === "psy" ? psyPointageToday() : axisStamp(cfg.axis);
     card.classList.toggle("locked", !!s);
     plaque.classList.toggle("hidden", !s);
     if (s) plaque.textContent = `POINTÉ — ${s.label} · la carte rouvre demain`;
@@ -1406,7 +1477,8 @@ function renderSaisieLocks() {
    les protéines Combat des photos) se fait sur l'ENSEMBLE de la
    journée, jugé par le MJ en fin de journée — résultats le lendemain
    (carte « Résultats d'hier »). Seuls les Potins de saisie restent
-   immédiats. Le MJ suit le journal via player_inputs : « repas »
+   immédiats — mais PLAFONNÉS (audit d'équilibrage, 2026-12-01,
+   voir addMeal). Le MJ suit le journal via player_inputs : « repas »
    (ajout), « repas_modif » (portion corrigée), « repas_retrait »
    (entrée supprimée, ses Potins de saisie sont repris). */
 let mealSeq = 0, editingMealId = null;
@@ -1415,15 +1487,30 @@ function mealLabel(m) {
     ? "Photo de repas (envoyée au MJ)"
     : `Repas — ${m.portion.toLowerCase()}${m.satiety ? ", " + m.satiety.toLowerCase() : ""}`;
 }
+/* Plafond quotidien des Potins de saisie des repas (audit
+   d'équilibrage, 2026-12-01) : seules les 5 PREMIÈRES entrées de la
+   journée de jeu créditent leurs Potins de saisie (+2 curseur /
+   +3 photo) — sans plafond, des entrées fictives en nombre
+   illimité fermaient des Potins. Au-delà, l'entrée est enregistrée
+   normalement (journal du jour, jugement du soir) mais crédite
+   0 Potin, et la saisie le signale discrètement. Le compte est
+   DÉRIVÉ des entrées du jour déjà au journal (P.meals datées
+   todayStr()) : robuste au rechargement, et réinitialisé de
+   lui-même au changement de journée (frontière 04:00). Une entrée
+   retirée libère sa place (deleteMeal reprend ses Potins, comme
+   avant). addMeal retourne les Potins RÉELLEMENT crédités. */
+const MEAL_POTINS_ENTREES_MAX = 5;
 function addMeal(entry) {
   entry.id = "m" + Date.now().toString(36) + (mealSeq++);
   entry.date = todayStr();
   entry.at = new Date().toISOString();
+  if (P.meals.filter(m => m.date === entry.date).length >= MEAL_POTINS_ENTREES_MAX) entry.potins = 0; // plafond du jour atteint : enregistré, mais 0 Potin de saisie
   entry.label = mealLabel(entry);
   P.meals.push(entry);
-  addPotins(entry.potins, null); // Potins de saisie : immédiats, eux
+  if (entry.potins) addPotins(entry.potins, null); // Potins de saisie : immédiats, eux (dans la limite du plafond)
   logInput("repas", { mealId: entry.id, mode: entry.mode, portion: entry.portion || null, satiety: entry.satiety || null, potins: entry.potins });
   save(); renderDayLog(); renderMealJournal();
+  return entry.potins;
 }
 function deleteMeal(id) {
   const i = P.meals.findIndex(m => m.id === id && m.date === todayStr());
@@ -1497,13 +1584,17 @@ function renderProvisional() {
 
 $("#btn-meal-slider").addEventListener("click", () => {
   const cran = +$("#portion-slider").value;
-  addMeal({ mode: "curseur", portion: PORTIONS[cran], cran, satiety: selSatiety, potins: 2 });
-  toast("🍽️ Repas noté au journal du jour. Le score sera jugé ce soir sur l'ensemble de la journée — résultat demain matin.");
+  const credit = addMeal({ mode: "curseur", portion: PORTIONS[cran], cran, satiety: selSatiety, potins: 2 });
+  toast(credit
+    ? "🍽️ Repas noté au journal du jour. Le score sera jugé ce soir sur l'ensemble de la journée — résultat demain matin."
+    : "🍽️ Repas noté au journal du jour — Potins de saisie épuisés pour aujourd'hui (5 entrées max) : il comptera quand même pour le jugement de ce soir.");
 });
 $("#meal-photo").addEventListener("change", e => {
   if (!e.target.files || !e.target.files.length) return;
-  addMeal({ mode: "photo", portion: null, cran: null, satiety: null, potins: 3 });
-  toast("📷 Photo reçue ! Elle rejoint le journal du jour : le MJ l'estimera pour le score provisoire, puis pour le jugement de fin de journée.");
+  const credit = addMeal({ mode: "photo", portion: null, cran: null, satiety: null, potins: 3 });
+  toast(credit
+    ? "📷 Photo reçue ! Elle rejoint le journal du jour : le MJ l'estimera pour le score provisoire, puis pour le jugement de fin de journée."
+    : "📷 Photo reçue et notée au journal du jour — Potins de saisie épuisés pour aujourd'hui (5 entrées max) : le MJ l'estimera quand même pour le jugement de ce soir.");
   e.target.value = "";
 });
 /* Boisson : DEUX boutons seulement (simplification demandée par le
@@ -1560,24 +1651,38 @@ $("#btn-gym").addEventListener("click", () => {
   save(); renderDayLog(); renderSaisieLocks();
   toast("🏋️ +100 Potins ! La plus grosse prime du village. La Boutique à Apartés t'attend…", 5000);
 });
-$("#btn-study").addEventListener("click", () => {
-  if (axisStamp("psy")) return; // déjà pointé aujourd'hui : carte verrouillée
-  const label = `Étude JLPT${selConfidence ? " (" + selConfidence.toLowerCase() + ")" : ""}`;
-  addGauge("psy", 2, label);
-  addPotins(2, null); P.dayLog.push({ date: todayStr(), label: "Pointage d'étude", potins: 2 });
-  logInput("etude", { confidence: selConfidence, psy: 2, potins: 2 });
-  stampAxis("psy", label);
-  save(); renderDayLog(); renderSaisieLocks();
-  toast("📚 Étude tamponnée. Tarsal a rangé un livre de plus à la bibliothèque.");
-});
-$("#btn-study-none").addEventListener("click", () => {
-  if (axisStamp("psy")) return; // consomme le pointage du jour, comme les autres
-  stampAxis("psy", "Aucun");
-  addPotins(1, null); P.dayLog.push({ date: todayStr(), label: "Japonais : aucun aujourd'hui", potins: 1 });
-  logInput("etude", { aucun: true, potins: 1 });
-  save(); renderDayLog(); renderSaisieLocks();
-  toast("📚 Pas de japonais aujourd'hui — pointé. Tarsal garde la bibliothèque au chaud pour demain.");
-});
+/* ── Point UNIQUE d'enregistrement d'un pointage Psy ──
+   Les deux boutons de la carte Japonais (« J'ai étudié » et
+   « Aucun aujourd'hui ») passent par ici — et c'est le SEUL endroit
+   où un input « etude » est créé. GARDE CÔTÉ DONNÉES (correctif du
+   joueur, 2026-12-01) : si la journée porte déjà un pointage Psy,
+   quelle qu'en soit la source (psyPointageToday : pointage appli,
+   examen de la Bibliothèque du jour, points appliqués par le MJ),
+   le second pointage est REFUSÉ — rien n'est journalisé, aucun
+   point de jauge ni Potin n'est crédité, aucun stamp n'est posé —
+   même si l'interface était contournée (bouton réactivé de force,
+   appel direct…). Renvoie true si le pointage a été enregistré. */
+function recordPsyPointage(opts) {
+  if (psyPointageToday()) return false; // déjà pointé aujourd'hui : refusé
+  if (opts.aucun) {
+    stampAxis("psy", "Aucun");
+    addPotins(1, null); P.dayLog.push({ date: todayStr(), label: "Japonais : aucun aujourd'hui", potins: 1 });
+    logInput("etude", { aucun: true, potins: 1 });
+    save(); renderDayLog(); renderSaisieLocks();
+    toast("📚 Pas de japonais aujourd'hui — pointé. Tarsal garde la bibliothèque au chaud pour demain.");
+  } else {
+    const label = `Étude JLPT${opts.confidence ? " (" + opts.confidence.toLowerCase() + ")" : ""}`;
+    addGauge("psy", 2, label);
+    addPotins(2, null); P.dayLog.push({ date: todayStr(), label: "Pointage d'étude", potins: 2 });
+    logInput("etude", { confidence: opts.confidence, psy: 2, potins: 2 });
+    stampAxis("psy", label);
+    save(); renderDayLog(); renderSaisieLocks();
+    toast("📚 Étude tamponnée. Tarsal a rangé un livre de plus à la bibliothèque.");
+  }
+  return true;
+}
+$("#btn-study").addEventListener("click", () => { recordPsyPointage({ confidence: selConfidence }); });
+$("#btn-study-none").addEventListener("click", () => { recordPsyPointage({ aucun: true }); });
 function renderDayLog() {
   const items = P.dayLog.filter(l => l.date === todayStr());
   $("#day-log").innerHTML = items.length
@@ -3008,7 +3113,7 @@ setInterval(() => {
       const m = MJ.missions.find(x => x.id === mid);
       if (m) {
         if (bootFlips) st.recapPending = true;
-        else { const team = missionTeam(st); P.potins += m.rewardPotins; const cc = applyColisCompletion(mid); toast(`✅ Mission terminée : « ${m.title} » — +${m.rewardPotins} 🪙 ! ${teamNames(team)} rentre${team.length > 1 ? "nt" : ""} au village.${cc && cc.lines.length ? " " + cc.lines.join(" ") : ""}`, 5200); }
+        else { const team = missionTeam(st); P.potins += m.rewardPotins; markMissionClaimed(mid); const cc = applyColisCompletion(mid); toast(`✅ Mission terminée : « ${m.title} » — +${m.rewardPotins} 🪙 ! ${teamNames(team)} rentre${team.length > 1 ? "nt" : ""} au village.${cc && cc.lines.length ? " " + cc.lines.join(" ") : ""}`, 5200); }
       }
     }
   }
@@ -3126,7 +3231,7 @@ function updateQuizBadge() {
 let quizUI = null;
 function openQuiz() {
   if (!quizReady()) return;
-  quizUI = { step: "question", question: P.quizPool[0], pair: null, chosen: null, mid: null, fromReserve: null, doneText: "" };
+  quizUI = { step: "question", question: P.quizPool[0], pair: null, chosen: null, mid: null, fromReserve: null, fromReserveColis: null, doneText: "" };
   $("#quiz-overlay").classList.remove("hidden");
   renderQuiz();
 }
@@ -3286,7 +3391,10 @@ function openReserveSend(idx) {
   const c = P && P.quiz && Array.isArray(P.quiz.reserve) ? P.quiz.reserve[idx] : null;
   if (!c || !COLIS[c.id]) return;
   if (!colisTargets().length) { toast("⏳ Aucune équipe en mission éligible pour recevoir un colis (mission en cours, sans colis, à plus d'1 h de sa fin)."); return; }
-  quizUI = { step: "team", question: null, pair: null, chosen: { id: c.id, boosted: !!c.boosted }, mid: null, fromReserve: idx, doneText: "" };
+  // L'identité du colis (id + boosted) est capturée ici : le retrait
+  // de la réserve à l'envoi se fera par identité, jamais par index
+  // (l'ordre de la réserve peut changer entre l'ouverture et l'envoi).
+  quizUI = { step: "team", question: null, pair: null, chosen: { id: c.id, boosted: !!c.boosted }, mid: null, fromReserve: idx, fromReserveColis: { id: c.id, boosted: !!c.boosted }, doneText: "" };
   $("#quiz-overlay").classList.remove("hidden");
   renderQuiz();
 }
@@ -3296,7 +3404,21 @@ function openReserveSend(idx) {
    (fin avancée), journalise `colis_envoye` pour TOUS les colis
    (amendement n°2 : le MJ prépare les contenus pendant la mission) et
    `colis_parcours` pour la Boisson protéinée. Si l'envoi vient de la
-   réserve, l'entrée en est retirée. */
+   réserve, l'entrée en est retirée — par IDENTITÉ (voir sendColis).
+   REVALIDATION À L'ENVOI (audit d'équilibrage, 2026-12-01) :
+   sendColis est le point de commit de tout le flux — il RECALCULE
+   l'éligibilité de la mission cible avant la moindre mutation
+   (mêmes conditions que colisTargets() : mission en cours, AUCUN
+   colis déjà attaché, au moins 1 h avant sa fin), car elle a pu
+   expirer pendant les étapes intermédiaires (choix de l'équipe,
+   choix d'axe du Colis adressé, choix du membre pour la Boisson
+   protéinée, attente avant un envoi depuis la réserve). Éligibilité
+   expirée → envoi annulé proprement, AVANT toute mutation : message
+   clair, retour à l'étape « équipe », et le colis n'est PAS
+   consommé (il reste en réserve s'il en venait ; sinon il y part —
+   le gain du quiz n'est jamais perdu). Un drapeau d'envoi en cours
+   interdit en plus toute réentrance (double tap pendant l'envoi) :
+   un seul attachement, un seul input `colis_envoye`. */
 function colisTimeAdvanceMs(colis, m) {
   const b = !!colis.boosted;
   switch (colis.id) {
@@ -3307,28 +3429,65 @@ function colisTimeAdvanceMs(colis, m) {
     default: return 0;
   }
 }
+let colisSending = false; // garde de réentrance de sendColis (double tap pendant l'envoi)
 function sendColis(mid, colis, extra) {
+  if (colisSending) return false; // un envoi est déjà en cours : jamais deux attachements
   const st = P.missions[mid];
   const m = MJ.missions.find(x => x.id === mid);
-  if (!st || !m || !COLIS[colis.id]) return;
-  const def = COLIS[colis.id];
-  st.colis = { id: colis.id, label: def.label, emoji: def.emoji, boosted: !!colis.boosted, appliedData: {} };
-  if (extra && extra.axis) st.colis.appliedData.axis = extra.axis;
-  if (extra && extra.residentId) st.colis.appliedData.residentId = extra.residentId;
-  const adv = colisTimeAdvanceMs(colis, m);
-  if (adv) st.endsAt -= adv;
-  logInput("colis_envoye", { missionId: mid, title: m.title, team: missionTeam(st), lieu: m.lieu, colisId: colis.id, endsAt: new Date(st.endsAt).toISOString() });
-  if (colis.id === "proteine" && extra && extra.residentId) logInput("colis_parcours", { missionId: mid, residentId: extra.residentId });
-  if (quizUI && typeof quizUI.fromReserve === "number") { P.quiz.reserve.splice(quizUI.fromReserve, 1); quizUI.fromReserve = null; }
-  save(); renderBandeau();
-  if (!$("#missions-overlay").classList.contains("hidden")) renderMissions();
-  if (!$("#screen-home").classList.contains("hidden")) renderHome();
-  if (!$("#screen-village").classList.contains("hidden")) renderVillagePanels();
-  if (quizUI) {
-    quizUI.doneText = `Okuba glisse ${def.emoji} <strong>${def.label}${colis.boosted ? " renforcé" : ""}</strong> dans le sac de l'équipe « ${m.title} ».${adv ? ` La fin de la mission avance à <strong>${fmtHeureFin(st.endsAt)}</strong>.` : ""}`;
-    quizUI.step = "done";
-    renderQuiz();
+  if (!st || !m || !COLIS[colis.id]) return false;
+  /* REVALIDATION complète de l'éligibilité, AVANT toute mutation :
+     mission encore en cours, aucun colis déjà attaché (un colis
+     arrivé entre-temps n'est jamais écrasé), et au moins 1 h avant
+     la fin (marge de préparation du MJ, amendement n°1). */
+  if (st.status !== "encours" || st.colis || (st.endsAt - Date.now()) < COLIS_MIN_RESTANT_MS) {
+    const fromReserve = !!(quizUI && quizUI.fromReserveColis);
+    let enReserve = fromReserve;
+    // Colis gagné au quiz (pas encore en réserve) : il y part, le
+    // gain n'est pas perdu — sauf réserve déjà pleine (cas limite :
+    // le colis reste alors porté par la modale, étape « équipe »).
+    if (quizUI && !fromReserve && Array.isArray(P.quiz.reserve) && P.quiz.reserve.length < COLIS_RESERVE_MAX) {
+      P.quiz.reserve.push({ id: colis.id, boosted: !!colis.boosted });
+      save(); renderHome();
+      enReserve = true;
+    }
+    toast(`⏳ Envoi annulé : cette équipe n'est plus éligible (mission terminée, colis déjà en route, ou retour dans moins d'1 h). ${enReserve ? "Ton colis est en réserve — il n'est pas perdu." : "Choisis une autre équipe."}`, 4600);
+    if (quizUI) {
+      quizUI.mid = null;
+      quizUI.step = (enReserve && !fromReserve) ? "reserveDone" : "team"; // retour au choix d'équipe (ou confirmation de réserve)
+      renderQuiz();
+    }
+    return false;
   }
+  colisSending = true;
+  try {
+    const def = COLIS[colis.id];
+    st.colis = { id: colis.id, label: def.label, emoji: def.emoji, boosted: !!colis.boosted, appliedData: {} };
+    if (extra && extra.axis) st.colis.appliedData.axis = extra.axis;
+    if (extra && extra.residentId) st.colis.appliedData.residentId = extra.residentId;
+    const adv = colisTimeAdvanceMs(colis, m);
+    if (adv) st.endsAt -= adv;
+    logInput("colis_envoye", { missionId: mid, title: m.title, team: missionTeam(st), lieu: m.lieu, colisId: colis.id, endsAt: new Date(st.endsAt).toISOString() });
+    if (colis.id === "proteine" && extra && extra.residentId) logInput("colis_parcours", { missionId: mid, residentId: extra.residentId });
+    /* Retrait de la réserve par IDENTITÉ : l'entrée capturée à
+       l'ouverture de l'envoi (id + boosted), retrouvée où qu'elle
+       soit dans la réserve actuelle — jamais par index positionnel,
+       l'ordre a pu changer entre-temps (adoption MJ, autre envoi). */
+    if (quizUI && quizUI.fromReserveColis) {
+      const ri = (Array.isArray(P.quiz.reserve) ? P.quiz.reserve : []).findIndex(c => c && c.id === quizUI.fromReserveColis.id && !!c.boosted === !!quizUI.fromReserveColis.boosted);
+      if (ri >= 0) P.quiz.reserve.splice(ri, 1);
+      quizUI.fromReserve = null; quizUI.fromReserveColis = null;
+    }
+    save(); renderBandeau();
+    if (!$("#missions-overlay").classList.contains("hidden")) renderMissions();
+    if (!$("#screen-home").classList.contains("hidden")) renderHome();
+    if (!$("#screen-village").classList.contains("hidden")) renderVillagePanels();
+    if (quizUI) {
+      quizUI.doneText = `Okuba glisse ${def.emoji} <strong>${def.label}${colis.boosted ? " renforcé" : ""}</strong> dans le sac de l'équipe « ${m.title} ».${adv ? ` La fin de la mission avance à <strong>${fmtHeureFin(st.endsAt)}</strong>.` : ""}`;
+      quizUI.step = "done";
+      renderQuiz();
+    }
+    return true;
+  } finally { colisSending = false; }
 }
 
 /* ── Effets de COMPLÉTION des colis ──
@@ -3502,16 +3661,26 @@ $("#gallery-overlay").addEventListener("click", e => { if (e.target.id === "gall
    entrées P.watched résolues en duo par souvenirDuo (scripts de
    stock comme apartés livrés) + readyApartes marqués watched,
    dédupliqués par scène. (Ne pas se fier à parcours.apartes des
-   fiches, pas tenu à jour.) Aucun compteur n'est affiché. */
+   fiches, pas tenu à jour.) Aucun compteur n'est affiché.
+   COMBO du joueur (2026-12-01 au soir) : un aparté regardé dont le
+   palier est ≥ 35 compte DOUBLE (poids 2 au lieu de 1) — c'est le
+   bonus des paliers chers, avec la photo en Galerie au palier 45
+   (générée par le MJ à la livraison). Le palier se lit sur l'entrée
+   readyApartes de la scène (les entrées d'album n'en portent pas). */
 function apartesVusPar(residentId) {
   const seen = new Set();
   let n = 0;
+  const poids = (tier) => (tier >= 35 ? 2 : 1);
   for (const w of (P.watched || [])) {
     const duo = souvenirDuo(w);
-    if (duo && duo.includes(residentId) && !seen.has(w.scriptId)) { seen.add(w.scriptId); n++; }
+    if (duo && duo.includes(residentId) && !seen.has(w.scriptId)) {
+      seen.add(w.scriptId);
+      const r = (P.readyApartes || []).find(x => x.id === w.scriptId);
+      n += r ? poids(r.tier) : 1;
+    }
   }
   for (const r of (P.readyApartes || [])) {
-    if (r.watched && (r.firstId === residentId || r.secondId === residentId) && !seen.has(r.id)) { seen.add(r.id); n++; }
+    if (r.watched && (r.firstId === residentId || r.secondId === residentId) && !seen.has(r.id)) { seen.add(r.id); n += poids(r.tier); }
   }
   return n;
 }
@@ -3707,7 +3876,13 @@ function aparteStateFor(offer, partnerId) {
   }
   // 3) Une scène MJ de ce duo déjà regardée → souvenirs aussi.
   if (readyMJ && readyMJ.watched) return { etat: "vu", ready: readyMJ };
-  if ((P.pendingApartes || []).some(p => p.offerId === offer.id && p.secondId === partnerId)) return { etat: "encours" };
+  // Anti-doublon par PAIRE (audit d'équilibrage, 2026-12-01) : une
+  // demande en cours pour ce DUO bloque toute nouvelle demande du
+  // même duo, quelle que soit l'offre utilisée — plusieurs offres
+  // portent le même personnage imposé, l'ancien test par couple
+  // (offre + partenaire) laissait passer un second débit et une
+  // seconde demande pour le même duo via une autre offre.
+  if ((P.pendingApartes || []).some(p => p.firstId && p.secondId && samePair(p.firstId, p.secondId, firstId, partnerId))) return { etat: "encours" };
   if (stock) return { etat: "stock", stock };
   return { etat: "demande" };
 }
@@ -3833,6 +4008,7 @@ $("#btn-reroll").addEventListener("click", () => {
   const cost = MJ.shop.rerollCost;
   if (P.potins < cost) { toast("🪙 Pas assez de Potins pour relancer la sélection."); return; }
   P.potins -= cost; P.shopOffset = (P.shopOffset + 2) % MJ.shop.offers.length;
+  logInput("reroll", { cost }); // dépense journalisée : la comptabilité des paliers du MJ voit les rerolls (audit d'équilibrage, 2026-12-01)
   save(); renderBandeau(); renderShop();
   toast("🔀 Nouvelle sélection à la boutique. Okuba n'a rien vu, évidemment.");
 });
