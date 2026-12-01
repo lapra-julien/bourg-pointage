@@ -82,6 +82,7 @@
     <span class="bandeau-village"><span class="pokeball" aria-hidden="true"></span> Bourg Pointage</span>
     <span class="ds-leds" aria-hidden="true"><i class="led r"></i><i class="led g"></i><i class="led b"></i></span>
     <button type="button" class="bandeau-potins" id="bandeau-potins" title="Tes Potins — toucher pour ouvrir la Boutique" aria-label="Tes Potins — ouvrir la Boutique"><img class="pix-icon" src="assets/icons/potins.png" alt="" aria-hidden="true"> 0 Potins</button>
+    <button type="button" class="bandeau-potins bandeau-baies" id="bandeau-baies" title="Tes Baies — la monnaie des boosters de cartes ; toucher pour ouvrir la Boutique" aria-label="Tes Baies — ouvrir la Boutique"><img class="pix-icon" src="assets/baies-icon.png" alt="" aria-hidden="true"> 0 Baies</button>
   </div>
   <div class="bandeau-gauges" id="bandeau-gauges"></div>
 </header>
@@ -335,6 +336,26 @@
     <button class="back-btn bottom-back" data-back="village">← Retour au village</button>
   </section>
 
+  <!-- ══════════ ÉCRAN CLASSEUR DE CARTES (Boosters de cartes japonaises, 2026-12-02) ══════════
+       La collection du joueur : une page par catégorie (onglets),
+       grille des cartes du set en cours — possédées en couleur,
+       manquantes en silhouette « ??? » avec leur numéro. Toucher une
+       carte possédée l'ouvre en plein écran (recto/verso au toucher).
+       Données : MJ.cardCatalogue (game_state) + P.cards (état joueur). -->
+  <section id="screen-collection" class="screen hidden">
+    <button class="back-btn" data-back="village">← Village</button>
+    <img class="okuba-deco" src="assets/okuba/okuba-04.png" alt="" aria-hidden="true">
+    <h2>Classeur de cartes</h2>
+    <p class="screen-sub">Tes cartes de japonais N2, gagnées booster après booster. Les cartes manquantes restent en silhouette — leur numéro, lui, est bien là.</p>
+    <div class="card collection-head">
+      <p class="collection-count" id="collection-count">0 / 0 cartes</p>
+      <p class="card-note" id="collection-note"></p>
+    </div>
+    <div id="collection-tabs" class="collection-tabs"></div>
+    <div id="collection-grid" class="collection-grid"></div>
+    <button class="back-btn bottom-back" data-back="village">← Retour au village</button>
+  </section>
+
   <!-- ══════════ ÉCRAN DE LIEU (dédié, SANS la carte) ══════════ -->
   <section id="screen-lieu" class="screen hidden">
     <button class="back-btn lieu-back" id="lieu-back-top">← Retour au village</button>
@@ -385,6 +406,9 @@
         <p>Okuba transmet les demandes d'aparté sans jamais en dévoiler le contenu. « C'est le principe d'un potin. » Le MJ propose le premier personnage ; <strong>tu choisis librement le second</strong> parmi tous les habitants. Si la scène du duo est déjà écrite, elle arrive tout de suite ; sinon, le MJ l'écrit de son côté et te prévient quand elle est prête.</p>
         <button class="action-btn reroll" id="btn-reroll">↻ Relancer la sélection — 5 Potins</button>
       </div>
+      <!-- BOOSTERS DE CARTES JAPONAISES (2026-12-02) : les 4 paquets du
+           set en cours, rendus par renderBoosters() dans app.js. -->
+      <div id="shop-boosters"></div>
       <div id="shop-ready"></div>
       <div id="shop-pending"></div>
       <div id="shop-list"></div>
@@ -496,6 +520,35 @@
         <div class="vn-next">▼</div>
       </div>
       <button class="vn-skip" id="ap-close">Fermer ✕</button>
+    </div>
+  </div>
+
+  <!-- ══════════ OUVERTURE D'UN BOOSTER (façon Pocket, 2026-12-02) ══════════
+       Une seule modale, étapes rendues par app.js : le paquet à
+       déchirer → les 5 cartes révélées une à une (recto, verso au
+       toucher, la plus rare en dernier) → le récapitulatif. Les cartes
+       sont ajoutées à la collection dès le tirage : fermer la modale
+       en cours de route ne perd jamais une carte payée. -->
+  <div id="booster-overlay" class="overlay center hidden">
+    <div class="overlay-box fiche-box booster-box">
+      <div class="overlay-head">
+        <h3>🃏 Ouverture du booster</h3>
+        <button class="close-btn" id="btn-close-booster">✕</button>
+      </div>
+      <div id="booster-content"></div>
+    </div>
+  </div>
+
+  <!-- ══════════ CARTE PLEIN ÉCRAN (classeur, 2026-12-02) ══════════
+       La carte du classeur en grand, au gabarit V4 : toucher la carte
+       la retourne (recto ↔ verso). -->
+  <div id="card-overlay" class="overlay center hidden">
+    <div class="overlay-box fiche-box cardview-box">
+      <div class="overlay-head">
+        <h3>🃏 Carte</h3>
+        <button class="close-btn" id="btn-close-cardview">✕</button>
+      </div>
+      <div id="cardview-content"></div>
     </div>
   </div>
 

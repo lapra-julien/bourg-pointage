@@ -62,6 +62,8 @@ function defaultPlayer() {
     celebratedMissions: [], // ids des missions terminées déjà célébrées par la carte « Mission terminée » de l'accueil (affichée UNE seule fois par mission) — champ propre au joueur, le MJ ne le touche pas
     claimedMissions: [], // ids des missions dont la récompense a été RÉCUPÉRÉE, tous chemins confondus (carte de célébration, carte « Pendant ton absence », versement immédiat du ticker en pleine session) — champ propre au joueur ; filet d'adoption dans syncPlayerFromMJ : une récompense récupérée ne redevient jamais récupérable
     quiz: { nextAt: null, reserve: [] }, // QUIZ D'OKUBA (2026-12-01) — champ propre au joueur : nextAt = fin du délai d'1 h entre deux quiz (null = prêt) ; reserve = colis gagnés sans équipe éligible, en attente d'envoi [{id, boosted}] (max 2)
+    cards: { owned: [], totalDrawn: 0 }, // BOOSTERS DE CARTES JAPONAISES (2026-12-02) — champ propre au joueur : owned = ids des cartes du catalogue MJ possédées (jamais de doublon, par construction du tirage) ; totalDrawn = nombre total de cartes tirées
+    baies: 40,             // BAIES (2026-12-02) — deuxième ressource, séparée des Potins : la monnaie des BOOSTERS (40 Baies le paquet), gagnée par l'étude du japonais (crédits MJ) et les missions (rewardBaies). 40 = le cadeau de lancement (un premier booster offert), posé une seule fois à la première initialisation du champ (voir loadPlayer et le filet d'adoption)
     quizPool: [],          // stock de questions du quiz, écrit par le MJ dans l'état partagé : [{q, choices:[4], answer, notion}] — l'appli CONSOMME la question affichée (seule écriture qu'elle fait sur ce champ MJ)
     quizConsumed: [],      // textes des questions déjà consommées (filet anti-résurrection à l'adoption MJ) — champ propre au joueur
     returnScenes: [],      // scènes de retour des colis lettre/potin, écrites par le MJ : [{id, missionId, kind:'lettre'|'potin', title, script?, text?, at, watched?}] — l'appli ne pose que le drapeau watched
@@ -85,7 +87,7 @@ function defaultPlayer() {
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -249,6 +251,8 @@ async function syncPlayerFromMJ() {
     const prevReturns = Array.isArray(P && P.returnScenes) ? P.returnScenes : [];
     const prevGymDate = P.lastGymDate || null;
     const prevGymStart = P.gymCountdownStart || null;
+    const prevCards = (P && P.cards && typeof P.cards === "object") ? P.cards : { owned: [], totalDrawn: 0 };
+    const prevBaies = (P && typeof P.baies === "number") ? P.baies : null;
     const prevStamps = (P && P.stamps) || {};
     P = remote;
     if (!P.stamps) P.stamps = {};
@@ -267,6 +271,16 @@ async function syncPlayerFromMJ() {
     if (!Array.isArray(P.claimedMissions)) P.claimedMissions = [];
     if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] };
     if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = [];
+    if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 };
+    if (!Array.isArray(P.cards.owned)) P.cards.owned = [];
+    if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length;
+    /* Filet « Baies » (2026-12-02) : si l'état adopté ne porte pas
+       encore le champ (instantané antérieur à la ressource), le solde
+       local fait foi ; si aucun des deux ne le porte, le cadeau de
+       lancement (40) s'applique — une seule fois, car dès lors le
+       champ existe et voyage avec l'état. Quand l'état adopté porte
+       le champ, il fait foi (crédits d'étude du MJ inclus). */
+    if (typeof P.baies !== "number") P.baies = (prevBaies !== null ? prevBaies : 40);
     if (!Array.isArray(P.quizPool)) P.quizPool = [];
     if (!Array.isArray(P.quizConsumed)) P.quizConsumed = [];
     if (!Array.isArray(P.returnScenes)) P.returnScenes = [];
@@ -306,6 +320,13 @@ async function syncPlayerFromMJ() {
       const mst = P.missions[mid];
       if (mst) { mst.recapPending = false; mst.colisDone = true; }
     }
+    /* Filet « collection de cartes » (2026-12-02) : P.cards est un
+       champ propre au joueur (le MJ ne l'écrit jamais) — union des
+       ids possédés et maximum des compteurs, pour qu'une adoption
+       basée sur un instantané MJ antérieur à un tirage ne fasse
+       jamais perdre une carte payée et tirée. */
+    P.cards.owned = [...new Set([...P.cards.owned, ...(Array.isArray(prevCards.owned) ? prevCards.owned : [])])];
+    P.cards.totalDrawn = Math.max(P.cards.totalDrawn || 0, prevCards.totalDrawn || 0, P.cards.owned.length);
     /* Filet « quiz d'Okuba » (2026-12-01) : P.quiz est un champ propre
        au joueur — l'adoption ne doit ni rouvrir un quiz déjà joué
        (nextAt : le plus tardif des deux fait foi) ni perdre un colis
@@ -397,7 +418,11 @@ async function loadMJFromSupabase() {
     village: core.village, gauges: core.gauges, opening: core.opening,
     residents: clean(residents), missions: clean(missions),
     shop: { offers: clean(offers), rerollCost: core.shopMeta.rerollCost, visibleCount: core.shopMeta.visibleCount },
-    scripts: scriptMap
+    scripts: scriptMap,
+    // BOOSTERS (2026-12-02) : le catalogue de cartes vit dans
+    // game_state.data.cardCatalogue (écrit par le MJ) ; absent = null,
+    // la section boosters de la boutique s'affiche alors « bientôt ».
+    cardCatalogue: Array.isArray(core.cardCatalogue) ? core.cardCatalogue : null
   };
 }
 /* ── Mention de synchro (correctif validé par le joueur, 2026-12-01) ──
@@ -484,6 +509,7 @@ function showScreen(name) {
   if (name === "progression") renderProgression();
   if (name === "galerie") renderGalerie();
   if (name === "pokedex") renderPokedex();
+  if (name === "collection") renderCollection();
   if (name === "home") renderHome();
 }
 $$("[data-back]").forEach(b => b.addEventListener("click", () => showScreen(b.dataset.back)));
@@ -497,6 +523,8 @@ $("#home-banner").addEventListener("click", () => showScreen("village"));
 /* ── Bandeau & accueil ────────────────────────────────────────── */
 function renderBandeau() {
   $("#bandeau-potins").innerHTML = `${icon("potins")} ${P.potins} Potins`;
+  const bp = $("#bandeau-baies");
+  if (bp) bp.innerHTML = `${baiesIconHTML()} ${typeof P.baies === "number" ? P.baies : 0} Baies`;
   $("#bandeau-gauges").innerHTML = AXES.map(a => {
     const g = MJ.gauges[a], v = P.gauges[a];
     return `<button type="button" class="mini-gauge mg-${a}" data-gauge="${a}" title="Jauge ${g.label} — toucher pour le détail"><span class="mg-label"><span class="mg-name">${axisIcon(a, "ti-mini")}${g.label}</span><span>${v}/${g.seuil}</span></span><span class="mg-bar"><span class="mg-fill" style="width:${Math.min(100, v / g.seuil * 100)}%"></span></span></button>`;
@@ -520,6 +548,9 @@ $("#bandeau-gauges").addEventListener("click", e => {
    leur propre délégation (détail au toucher), le nom du village et
    les LED ne sont pas interactifs. */
 $("#bandeau-potins").addEventListener("click", () => openLieu("boutique"));
+/* Pilule Baies (2026-12-02) : même navigation que la pilule Potins —
+   la Boutique, où vivent les boosters que les Baies paient. */
+$("#bandeau-baies").addEventListener("click", () => openLieu("boutique"));
 function openGauge(axis) {
   const g = MJ.gauges[axis];
   if (!g) return;
@@ -570,6 +601,10 @@ const axisIcon = (a, cls = "") => `<svg class="type-icon ${cls}" aria-hidden="tr
    vivent dans les TEXTES (toasts, contenus de scènes, vignettes de
    missions venues des données MJ), pas dans les pictogrammes. */
 const icon = n => `<img class="pix-icon" src="assets/icons/${n}.png" alt="" aria-hidden="true">`;
+/* Icône des BAIES (2026-12-02) : assets/baies-icon.png, pixel art
+   assorti à la théière des Potins. Repli propre si le fichier
+   manque : l'image se remplace par une pastille 🫐. */
+const baiesIconHTML = () => `<img class="pix-icon" src="assets/baies-icon.png" alt="" aria-hidden="true" onerror="this.outerHTML='🫐'">`;
 const iconXL = n => `<img class="pix-icon-xl" src="assets/icons/${n}.png" alt="" aria-hidden="true">`;
 /* « Comment ça se remplit » par axe (ancien texte des cartes détaillées). */
 const AXIS_REAL = {
@@ -660,6 +695,16 @@ function markMissionClaimed(mid) {
   if (!Array.isArray(P.claimedMissions)) P.claimedMissions = [];
   if (!P.claimedMissions.includes(mid)) P.claimedMissions.push(mid);
 }
+/* Récompenses MIXTES Potins + Baies (décision du joueur, 2026-12-02) :
+   une mission peut porter rewardBaies (optionnel, défaut 0) en plus
+   de rewardPotins — à la récupération, les DEUX soldes sont crédités
+   et les deux gains affichés (« +30 Potins · +10 Baies »). Les
+   missions sans rewardBaies restent des récompenses Potins seules :
+   affichages et toasts inchangés pour elles. */
+const missionBaies = m => (m && m.rewardBaies) || 0;
+const rewardBaiesSuffix = m => missionBaies(m) > 0 ? ` · +${missionBaies(m)} Baies` : "";
+const rewardBaiesIconSuffix = m => missionBaies(m) > 0 ? ` · +${missionBaies(m)} ${baiesIconHTML()}` : "";
+function creditMissionBaies(m) { const b = missionBaies(m); if (b > 0) P.baies = (P.baies || 0) + b; return b; }
 function absencePending() {
   if (!P || !MJ) return [];
   return Object.entries(P.missions)
@@ -673,17 +718,18 @@ function renderAbsenceCard() {
   const pend = absencePending();
   if (!pend.length) { card.classList.add("hidden"); card.innerHTML = ""; return; }
   const total = pend.reduce((s, x) => s + (x.m.rewardPotins || 0), 0);
+  const totalB = pend.reduce((s, x) => s + missionBaies(x.m), 0);
   const n = pend.length;
   card.innerHTML = `
     <span class="aa-emoji">${iconXL("lucky-egg")}</span>
-    <span class="aa-text"><strong>Pendant ton absence</strong><small>${n} mission${n > 1 ? "s" : ""} terminée${n > 1 ? "s" : ""} · +${total} Potins à récupérer</small></span>
+    <span class="aa-text"><strong>Pendant ton absence</strong><small>${n} mission${n > 1 ? "s" : ""} terminée${n > 1 ? "s" : ""} · +${total} Potins${totalB ? ` · +${totalB} Baies` : ""} à récupérer</small></span>
     <button class="action-btn aa-btn" id="btn-claim-absence">Récupérer</button>`;
   card.classList.remove("hidden");
   card.querySelector("#btn-claim-absence").addEventListener("click", () => {
-    let total2 = 0, bonusColis = 0;
+    let total2 = 0, totalB2 = 0, bonusColis = 0;
     const colisLines = [];
     for (const { mid, m } of absencePending()) {
-      P.missions[mid].recapPending = false; markMissionClaimed(mid); total2 += m.rewardPotins || 0;
+      P.missions[mid].recapPending = false; markMissionClaimed(mid); total2 += m.rewardPotins || 0; totalB2 += missionBaies(m);
       // Bonus de colis : appliqués par applyColisCompletion (Potins
       // crédités là-bas, une seule fois) — ici on ne fait que les
       // compter pour le total annoncé.
@@ -691,8 +737,9 @@ function renderAbsenceCard() {
       if (cc) { bonusColis += cc.potins; colisLines.push(...cc.lines); }
     }
     if (total2) P.potins += total2;
+    if (totalB2) P.baies = (P.baies || 0) + totalB2;
     save(); renderBandeau(); renderHome();
-    toast(`🎁 +${total2 + bonusColis} Potins récupérés — les héros de ces missions sont rentrés au village.${colisLines.length ? " " + colisLines.join(" ") : ""}`, 4200);
+    toast(`🎁 +${total2 + bonusColis} Potins${totalB2 ? ` · +${totalB2} Baies` : ""} récupérés — les héros de ces missions sont rentrés au village.${colisLines.length ? " " + colisLines.join(" ") : ""}`, 4200);
   });
 }
 
@@ -725,7 +772,7 @@ function renderCelebrationCards() {
       <p class="celeb-kicker">${icon("check")} Mission terminée !</p>
       <h4 class="celeb-name">« ${m.title} »</h4>
       <p class="celeb-team">${team.map(id => { const r = residentById(id); return r ? `<span class="celeb-mate"><img src="${villageSprite(r.dex)}" alt="">${r.name}</span>` : ""; }).join("")}</p>
-      <p class="celeb-reward">+${m.rewardPotins || 0} ${icon("potins")} à récupérer</p>
+      <p class="celeb-reward">+${m.rewardPotins || 0} ${icon("potins")}${rewardBaiesIconSuffix(m)} à récupérer</p>
       ${colisCelebHTML(mid)}
       <button class="action-btn celeb-claim" data-celeb-claim="${mid}">Récupérer</button>
     </div>`;
@@ -757,9 +804,10 @@ function claimCelebration(mid) {
   st.recapPending = false; markMissionClaimed(mid);
   const gain = m.rewardPotins || 0;
   if (gain) P.potins += gain;
+  const gainB = creditMissionBaies(m); // récompense mixte : les Baies éventuelles sont créditées en même temps
   const cc = applyColisCompletion(mid); // bonus du colis éventuel : appliqués ici, une seule fois
   save(); renderBandeau(); renderHome();
-  toast(`🎁 +${gain} Potins récupérés — ${teamNames(missionTeam(st))} rentre${missionTeam(st).length > 1 ? "nt" : ""} au village.${cc && cc.lines.length ? " " + cc.lines.join(" ") : ""}`, 4200);
+  toast(`🎁 +${gain} Potins${gainB ? ` · +${gainB} Baies` : ""} récupérés — ${teamNames(missionTeam(st))} rentre${missionTeam(st).length > 1 ? "nt" : ""} au village.${cc && cc.lines.length ? " " + cc.lines.join(" ") : ""}`, 4200);
 }
 
 /* ═══════════════ ENCART « MISSIONS EN COURS » DE L'ACCUEIL ═══════════════
@@ -834,7 +882,7 @@ function openMissionsHome() {
     html += `<h4 class="mh-section">${icon("lucky-egg")} Terminée${pend.length > 1 ? "s" : ""} — récompense à récupérer</h4>` + pend.map(({ mid, m }) => `
     <div class="mh-mission done">
       <h4>${m.emoji ? m.emoji + " " : ""}${m.title}</h4>
-      <p class="mh-end">+${m.rewardPotins || 0} Potins — récupère-les depuis la carte « Pendant ton absence » de l'accueil.</p>
+      <p class="mh-end">+${m.rewardPotins || 0} Potins${rewardBaiesSuffix(m)} — récupère-les depuis la carte « Pendant ton absence » de l'accueil.</p>
       <div class="mh-team">${mhTeamHTML(P.missions[mid])}</div>
     </div>`).join("");
   }
@@ -2816,6 +2864,7 @@ function renderRegistre() {
       <div class="reg-head-btns">
         <button class="buy-btn" id="btn-go-pokedex">${icon("book")} Pokédex du village</button>
         <button class="buy-btn" id="btn-go-galerie">${icon("camera")} Galerie des missions</button>
+        <button class="buy-btn" id="btn-go-collection">🃏 Classeur de cartes</button>
       </div>
     </div>
     ${MJ.residents.map(r => {
@@ -2835,6 +2884,7 @@ function renderRegistre() {
     }).join("")}`;
   const bp = $("#btn-go-pokedex"); if (bp) bp.addEventListener("click", () => showScreen("pokedex"));
   const bg = $("#btn-go-galerie"); if (bg) bg.addEventListener("click", () => showScreen("galerie"));
+  const bc = $("#btn-go-collection"); if (bc) bc.addEventListener("click", () => showScreen("collection"));
 }
 function renderAbsents() {
   const enMission = MJ.residents.filter(r => residentStatus(r.id) === "mission");
@@ -3027,7 +3077,7 @@ function missionCardHTML(m) {
       <div class="mission-vignette">${m.emoji}</div>
       <div class="mission-body"><h4>${m.title}${missionEventBadge(m)}${missionQuestBadge(m)}</h4>
       <p class="mission-obj">${m.desc}</p>
-      <p class="mission-meta"><span>${icon("town-map")} ${m.lieu}</span><span>${icon("clock")} ${dureeMission(m)}</span><span class="reward">+${m.rewardPotins} ${icon("potins")}</span></p>
+      <p class="mission-meta"><span>${icon("town-map")} ${m.lieu}</span><span>${icon("clock")} ${dureeMission(m)}</span><span class="reward">+${m.rewardPotins} ${icon("potins")}${rewardBaiesIconSuffix(m)}</span></p>
       <p class="mission-status">${icon("hammer")} En cours : ${teamNames(team)} ${team.length > 1 ? "sont" : "est"} sur le coup.${m.evolutionQuest ? "" : ` <span class="mission-countdown" data-ends-at="${st.endsAt}">${icon("hourglass")} ${fmtRemaining(st.endsAt - Date.now())}</span>`}</p>
       ${st.colis ? `<p class="mission-colis">📦 Colis : ${st.colis.emoji} ${st.colis.label}${st.colis.boosted ? " renforcé" : ""}</p>` : ""}</div></div>`;
     }
@@ -3035,13 +3085,13 @@ function missionCardHTML(m) {
       <div class="mission-vignette">${m.emoji}</div>
       <div class="mission-body"><h4>${icon("check")} ${m.title}${missionEventBadge(m)}${missionQuestBadge(m)}</h4>
       <p class="mission-obj">${m.desc}</p>
-      <p class="mission-done-note">Terminée le ${st.doneAt ? new Date(st.doneAt).toLocaleDateString("fr-FR") : ""} par ${teamNames(missionTeam(st))} · +${m.rewardPotins} ${icon("potins")} versés</p></div></div>`;
+      <p class="mission-done-note">Terminée le ${st.doneAt ? new Date(st.doneAt).toLocaleDateString("fr-FR") : ""} par ${teamNames(missionTeam(st))} · +${m.rewardPotins} ${icon("potins")}${rewardBaiesIconSuffix(m)} versés</p></div></div>`;
     if (eventMissionClosed(m)) {
       return `<div class="mission-card event-mission">
       <div class="mission-vignette">${m.emoji}</div>
       <div class="mission-body"><h4>${m.title}${missionEventBadge(m)}</h4>
       <p class="mission-obj"><strong>Objectif :</strong> ${m.desc}</p>
-      <p class="mission-meta"><span>${icon("town-map")} ${m.lieu}</span><span>${icon("clock")} Durée estimée : ${dureeMission(m)}</span><span class="reward">Récompense : +${m.rewardPotins} ${icon("potins")}</span></p>
+      <p class="mission-meta"><span>${icon("town-map")} ${m.lieu}</span><span>${icon("clock")} Durée estimée : ${dureeMission(m)}</span><span class="reward">Récompense : +${m.rewardPotins} ${icon("potins")}${rewardBaiesIconSuffix(m)}</span></p>
       <p class="event-closed-note">${icon("hourglass")} Mission spéciale d'événement : la fenêtre de l'événement est close, elle ne peut plus être lancée.</p></div></div>`;
     }
     const size = missionTeamSize(m);
@@ -3054,7 +3104,7 @@ function missionCardHTML(m) {
       <div class="mission-vignette">${m.emoji}</div>
       <div class="mission-body"><h4>${m.title}${missionEventBadge(m)}${missionQuestBadge(m)}</h4>
       <p class="mission-obj"><strong>Objectif :</strong> ${m.desc}</p>
-      <p class="mission-meta"><span>${icon("town-map")} ${m.lieu}</span><span>${icon("clock")} Durée estimée : ${dureeMission(m)}</span><span class="reward">Récompense : +${m.rewardPotins} ${icon("potins")}</span></p>
+      <p class="mission-meta"><span>${icon("town-map")} ${m.lieu}</span><span>${icon("clock")} Durée estimée : ${dureeMission(m)}</span><span class="reward">Récompense : +${m.rewardPotins} ${icon("potins")}${rewardBaiesIconSuffix(m)}</span></p>
       <div class="assign-row" data-assign-for="${m.id}">
         ${libres.map(r => `<button class="assign-chip${sel.includes(r.id) ? " selected" : ""}${m.mustInclude === r.id ? " must-locked" : ""}" data-mission="${m.id}" data-resident="${r.id}"><img src="${villageSprite(r.dex)}" alt="">${r.name}${m.mustInclude === r.id ? `<span class="must-tag">Obligatoire</span>` : ""}</button>`).join("") || `<span class="empty-note">Aucun habitant disponible.</span>`}
       </div>
@@ -3176,7 +3226,7 @@ setInterval(() => {
       const m = MJ.missions.find(x => x.id === mid);
       if (m) {
         if (bootFlips) st.recapPending = true;
-        else { const team = missionTeam(st); P.potins += m.rewardPotins; markMissionClaimed(mid); const cc = applyColisCompletion(mid); toast(`✅ Mission terminée : « ${m.title} » — +${m.rewardPotins} 🪙 ! ${teamNames(team)} rentre${team.length > 1 ? "nt" : ""} au village.${cc && cc.lines.length ? " " + cc.lines.join(" ") : ""}`, 5200); }
+        else { const team = missionTeam(st); P.potins += m.rewardPotins; const gainB = creditMissionBaies(m); markMissionClaimed(mid); const cc = applyColisCompletion(mid); toast(`✅ Mission terminée : « ${m.title} » — +${m.rewardPotins} 🪙${gainB ? ` · +${gainB} Baies` : ""} ! ${teamNames(team)} rentre${team.length > 1 ? "nt" : ""} au village.${cc && cc.lines.length ? " " + cc.lines.join(" ") : ""}`, 5200); }
       }
     }
   }
@@ -3952,7 +4002,462 @@ function aparteStateFor(offer, partnerId) {
 function duoNames(firstId, secondId) {
   return [residentById(firstId)?.name, residentById(secondId)?.name].filter(Boolean).join(" & ");
 }
+/* ═══════════════ BOOSTERS DE CARTES JAPONAISES (2026-12-02) ═══════
+   Système validé par le joueur : 4 boosters (Vocabulaire, Kanji,
+   Grammaire, Mixte) à 40 Potins, 5 cartes jamais en double, tirées
+   dans les cartes NON possédées du set en cours ; le Mixte garantit
+   au moins 1 carte de chaque catégorie. Ouverture façon Pocket :
+   paquet à déchirer, cartes révélées une à une, la plus rare en
+   dernier. Les cartes sont ajoutées à la collection (P.cards) DÈS le
+   tirage : la cérémonie d'ouverture ne peut donc jamais perdre une
+   carte payée, même fermée en cours de route.
+   Données : le catalogue vit dans MJ.cardCatalogue (game_state.data.
+   cardCatalogue, écrit par le MJ ; state.json en repli). Absent ou
+   vide → la section s'affiche « bientôt », sans erreur. */
+const BOOSTER_PRICE = 40;
+const BOOSTER_SIZE = 5;
+const BC_CATS = {
+  vocabulaire: { label: "VOCABULAIRE", color: "#1faa1f", mid: "#2ecc2e", dark: "#0d6b0d", deep: "#084f08", win1: "#7ee86a", win2: "#c9ffb8" },
+  kanji:       { label: "KANJI",       color: "#f04b17", mid: "#ff6a2a", dark: "#b02e05", deep: "#7e2003", win1: "#ffb03a", win2: "#ffd98a" },
+  grammaire:   { label: "GRAMMAIRE",   color: "#1166ee", mid: "#2f8bff", dark: "#0a44a8", deep: "#062f75", win1: "#54b9ff", win2: "#bfe6ff" },
+  mixte:       { label: "MIXTE",       color: "#e0a91c", mid: "#ffc93c", dark: "#9a6d00", deep: "#6e4d00", win1: "#ffd94d", win2: "#fff3b0" }
+};
+const BC_PACK_ORDER = ["vocabulaire", "kanji", "grammaire", "mixte"];
+const BC_TIER_ORDER = { commun: 0, intermediaire: 1, rare: 2, legendaire: 3 };
+const BC_TIER_BADGE = { commun: "COURANT · COMMUN", intermediaire: "INTERMÉDIAIRE", rare: "SPÉCIFIQUE · RARE", legendaire: "TRÈS DUR · LÉGENDAIRE" };
+const BC_TIER_NOTE  = { commun: "courant · commun", intermediaire: "intermédiaire", rare: "spécifique · rare", legendaire: "très dur · légendaire" };
+const BC_SET_NAMES  = { "1": "TRAIN DE VIE" };
+const bcEsc = s => String(s ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+const cardCatalogue = () => (MJ && Array.isArray(MJ.cardCatalogue) && MJ.cardCatalogue.length) ? MJ.cardCatalogue : null;
+const cardsOwnedSet = () => new Set((P.cards && P.cards.owned) || []);
+const bcSetCards = set => (cardCatalogue() || []).filter(c => String(c.set) === String(set)).slice().sort((a, b) => (a.num || 0) - (b.num || 0));
+function bcSetList() {
+  const cat = cardCatalogue(); if (!cat) return [];
+  const seen = new Map();
+  for (const c of cat) if (!seen.has(String(c.set))) seen.set(String(c.set), c.set);
+  return [...seen.values()].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
+}
+/* Set en cours : le premier set (ordre croissant) dont il reste des
+   cartes à découvrir ; null si tout est possédé (ou pas de catalogue). */
+function bcCurrentSet() {
+  const owned = cardsOwnedSet();
+  for (const s of bcSetList()) if (bcSetCards(s).some(c => !owned.has(c.id))) return s;
+  return null;
+}
+/* Set affiché au classeur : le set en cours, sinon le dernier set. */
+function bcDisplaySet() {
+  const cur = bcCurrentSet();
+  if (cur !== null && cur !== undefined) return cur;
+  const l = bcSetList();
+  return l.length ? l[l.length - 1] : null;
+}
+const bcSetName = set => BC_SET_NAMES[String(set)] || "";
+const bcCardById = id => (cardCatalogue() || []).find(c => c.id === id) || null;
+
+/* ── Tirage ───────────────────────────────────────────────────────
+   Jamais de doublon : le vivier est limité aux cartes non possédées
+   du set en cours. Booster de catégorie : cette catégorie d'abord,
+   complétée par les autres catégories du set s'il en reste moins de
+   5. Mixte : au moins 1 carte de chaque catégorie si disponible.
+   Résultat trié par tier croissant — la plus rare se révèle en
+   dernier pendant l'ouverture. */
+function drawBoosterCards(catId) {
+  const set = bcCurrentSet();
+  if (set === null || set === undefined) return [];
+  const owned = cardsOwnedSet();
+  const pool = bcSetCards(set).filter(c => !owned.has(c.id));
+  const pick = (arr, n) => {
+    const a = arr.slice(), out = [];
+    while (a.length && out.length < n) out.push(a.splice(Math.floor(Math.random() * a.length), 1)[0]);
+    return out;
+  };
+  let drawn = [];
+  if (catId === "mixte") {
+    for (const cat of ["vocabulaire", "grammaire", "kanji"]) {
+      const sub = pool.filter(c => c.cat === cat && !drawn.includes(c));
+      if (sub.length) drawn.push(...pick(sub, 1));
+    }
+    drawn.push(...pick(pool.filter(c => !drawn.includes(c)), BOOSTER_SIZE - drawn.length));
+  } else {
+    drawn = pick(pool.filter(c => c.cat === catId), BOOSTER_SIZE);
+    if (drawn.length < BOOSTER_SIZE) drawn.push(...pick(pool.filter(c => !drawn.includes(c)), BOOSTER_SIZE - drawn.length));
+  }
+  drawn = drawn.slice(0, BOOSTER_SIZE);
+  drawn.sort((a, b) => (BC_TIER_ORDER[a.tier] ?? 0) - (BC_TIER_ORDER[b.tier] ?? 0));
+  return drawn;
+}
+
+/* ── Visuel des paquets (gabarit des maquettes validées : logo
+   stylisé « Train de Vie », vedette sans cadre sur son décor,
+   soudures foil — tailles fluides en cqw, base 380 px) ─────────── */
+function bcLogoSVG(uid) {
+  return `<svg class="bpack-logo" viewBox="0 0 340 156" role="img" aria-label="Train de Vie">
+    <defs>
+      <linearGradient id="tdv-grad-${uid}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#fff7ae"/><stop offset=".38" stop-color="#ffd91f"/>
+        <stop offset=".72" stop-color="#ffa200"/><stop offset="1" stop-color="#ff7a00"/>
+      </linearGradient>
+      <path id="tdv-arc1-${uid}" d="M 10 84 Q 170 60 330 84" fill="none"/>
+      <path id="tdv-arc2-${uid}" d="M 24 146 Q 170 128 316 146" fill="none"/>
+    </defs>
+    <g transform="rotate(-2 170 78)">
+      <text class="l1" fill="#0b1e4e" stroke="#0b1e4e" stroke-width="17" stroke-linejoin="round" paint-order="stroke"><textPath href="#tdv-arc1-${uid}" startOffset="50%">TRAIN</textPath></text>
+      <text class="l1" fill="#4169d8" stroke="#4169d8" stroke-width="11" stroke-linejoin="round" paint-order="stroke"><textPath href="#tdv-arc1-${uid}" startOffset="50%">TRAIN</textPath></text>
+      <text class="l1" fill="url(#tdv-grad-${uid})" stroke="#0b1e4e" stroke-width="4.5" stroke-linejoin="round" paint-order="stroke"><textPath href="#tdv-arc1-${uid}" startOffset="50%">TRAIN</textPath></text>
+      <text class="l2" fill="#0b1e4e" stroke="#0b1e4e" stroke-width="15" stroke-linejoin="round" paint-order="stroke"><textPath href="#tdv-arc2-${uid}" startOffset="50%">DE VIE</textPath></text>
+      <text class="l2" fill="#4169d8" stroke="#4169d8" stroke-width="10" stroke-linejoin="round" paint-order="stroke"><textPath href="#tdv-arc2-${uid}" startOffset="50%">DE VIE</textPath></text>
+      <text class="l2" fill="url(#tdv-grad-${uid})" stroke="#0b1e4e" stroke-width="4" stroke-linejoin="round" paint-order="stroke"><textPath href="#tdv-arc2-${uid}" startOffset="50%">DE VIE</textPath></text>
+    </g>
+  </svg>`;
+}
+function bcDecorSVG(catId, uid) {
+  const sky = `<defs><linearGradient id="sky-${uid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--win2)"/><stop offset="1" style="stop-color:var(--win1)"/></linearGradient></defs><rect width="380" height="272" fill="url(#sky-${uid})"/>`;
+  if (catId === "vocabulaire") return `<svg class="bpack-decor" viewBox="0 0 380 272" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${sky}
+    <circle cx="190" cy="126" r="88" fill="#ffffff" opacity=".45"/><circle cx="190" cy="126" r="60" fill="#ffffff" opacity=".5"/>
+    <g stroke="var(--deep)" stroke-width="3" fill="none" opacity=".6"><path d="M0 24 Q 95 50 190 32 T 380 28"/><path d="M0 42 Q 95 66 190 50 T 380 46"/></g>
+    <g fill="var(--deep)" opacity=".8"><rect x="30" y="16" width="7" height="182"/><rect x="14" y="32" width="39" height="6"/><rect x="340" y="10" width="7" height="188"/><rect x="324" y="26" width="39" height="6"/></g>
+    <g opacity=".85"><rect x="196" y="150" width="178" height="44" rx="10" style="fill:var(--dark)"/><rect x="196" y="141" width="120" height="12" rx="6" style="fill:var(--dark)"/><g fill="#eafbe4"><rect x="208" y="160" width="20" height="14" rx="2"/><rect x="236" y="160" width="20" height="14" rx="2"/><rect x="264" y="160" width="20" height="14" rx="2"/><rect x="292" y="160" width="20" height="14" rx="2"/><rect x="320" y="160" width="20" height="14" rx="2"/></g><path d="M248 141 l14 -12 M262 129 l16 12" stroke="var(--deep)" stroke-width="3" fill="none"/></g>
+    <g><rect x="52" y="56" width="46" height="30" rx="4" style="fill:var(--deep)"/><text x="75" y="79" font-size="19" fill="#ffffff" text-anchor="middle" font-weight="700">駅</text></g>
+    <g opacity=".9"><rect x="316" y="156" width="30" height="40" rx="3" style="fill:var(--deep)"/><rect x="321" y="162" width="20" height="16" fill="#ffffff" opacity=".75"/><rect x="321" y="182" width="20" height="5" fill="#ffffff" opacity=".5"/></g>
+    <rect y="196" width="380" height="76" style="fill:var(--dark)" opacity=".92"/><rect y="196" width="380" height="7" fill="#ffe066"/><rect y="216" width="380" height="4" fill="#ffffff" opacity=".35"/></svg>`;
+  if (catId === "kanji") return `<svg class="bpack-decor" viewBox="0 0 380 272" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${sky}
+    <circle cx="190" cy="128" r="90" fill="#ffffff" opacity=".4"/>
+    <rect x="0" y="0" width="10" height="272" style="fill:var(--dark)" opacity=".5"/><rect x="370" y="0" width="10" height="272" style="fill:var(--dark)" opacity=".5"/>
+    <rect y="28" width="380" height="4" style="fill:var(--dark)" opacity=".35"/>
+    <g style="fill:var(--deep)" text-anchor="middle" font-weight="900"><text x="54" y="120" font-size="128" opacity=".20" transform="rotate(-6 54 120)">語</text><text x="328" y="98" font-size="104" opacity=".16" transform="rotate(5 328 98)">字</text><text x="316" y="240" font-size="120" opacity=".20" transform="rotate(-4 316 240)">文</text><text x="62" y="254" font-size="92" opacity=".15" transform="rotate(4 62 254)">読</text><text x="196" y="64" font-size="62" opacity=".12">書</text></g>
+    <rect y="242" width="380" height="30" style="fill:var(--dark)" opacity=".55"/></svg>`;
+  if (catId === "grammaire") return `<svg class="bpack-decor" viewBox="0 0 380 272" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${sky}
+    <circle cx="190" cy="126" r="86" fill="#ffffff" opacity=".4"/>
+    <path d="M146 240 L146 98 A44 44 0 0 1 234 98 L234 240 Z" fill="#eaf7ff" opacity=".85"/>
+    <path d="M146 240 L146 98 A44 44 0 0 1 234 98 L234 240" fill="none" stroke="var(--deep)" stroke-width="6" opacity=".65"/>
+    <line x1="190" y1="56" x2="190" y2="240" stroke="var(--deep)" stroke-width="5" opacity=".55"/><line x1="146" y1="152" x2="234" y2="152" stroke="var(--deep)" stroke-width="5" opacity=".55"/>
+    <g opacity=".85"><rect x="8" y="76" width="9" height="32" fill="var(--dark)"/><rect x="19" y="65" width="10" height="43" fill="var(--c)"/><rect x="31" y="69" width="11" height="39" fill="#ffffff" opacity=".55"/><rect x="44" y="73" width="12" height="35" fill="var(--deep)"/><rect x="58" y="62" width="13" height="46" fill="var(--dark)"/><rect x="73" y="66" width="14" height="42" fill="var(--c)"/><rect x="89" y="70" width="9" height="38" fill="#ffffff" opacity=".55"/><rect x="100" y="74" width="10" height="34" fill="var(--deep)"/><rect x="112" y="63" width="11" height="45" fill="var(--dark)"/><rect x="4" y="108" width="126" height="7" style="fill:var(--deep)"/><rect x="254" y="76" width="9" height="32" fill="var(--dark)"/><rect x="265" y="65" width="10" height="43" fill="var(--c)"/><rect x="277" y="69" width="11" height="39" fill="#ffffff" opacity=".55"/><rect x="290" y="73" width="12" height="35" fill="var(--deep)"/><rect x="304" y="62" width="13" height="46" fill="var(--dark)"/><rect x="319" y="66" width="14" height="42" fill="var(--c)"/><rect x="335" y="70" width="9" height="38" fill="#ffffff" opacity=".55"/><rect x="346" y="74" width="10" height="34" fill="var(--deep)"/><rect x="358" y="63" width="11" height="45" fill="var(--dark)"/><rect x="250" y="108" width="126" height="7" style="fill:var(--deep)"/><rect x="8" y="134" width="9" height="32" fill="var(--dark)"/><rect x="19" y="123" width="10" height="43" fill="var(--c)"/><rect x="31" y="127" width="11" height="39" fill="#ffffff" opacity=".55"/><rect x="44" y="131" width="12" height="35" fill="var(--deep)"/><rect x="58" y="120" width="13" height="46" fill="var(--dark)"/><rect x="73" y="124" width="14" height="42" fill="var(--c)"/><rect x="89" y="128" width="9" height="38" fill="#ffffff" opacity=".55"/><rect x="100" y="132" width="10" height="34" fill="var(--deep)"/><rect x="112" y="121" width="11" height="45" fill="var(--dark)"/><rect x="4" y="166" width="126" height="7" style="fill:var(--deep)"/><rect x="254" y="134" width="9" height="32" fill="var(--dark)"/><rect x="265" y="123" width="10" height="43" fill="var(--c)"/><rect x="277" y="127" width="11" height="39" fill="#ffffff" opacity=".55"/><rect x="290" y="131" width="12" height="35" fill="var(--deep)"/><rect x="304" y="120" width="13" height="46" fill="var(--dark)"/><rect x="319" y="124" width="14" height="42" fill="var(--c)"/><rect x="335" y="128" width="9" height="38" fill="#ffffff" opacity=".55"/><rect x="346" y="132" width="10" height="34" fill="var(--deep)"/><rect x="358" y="121" width="11" height="45" fill="var(--dark)"/><rect x="250" y="166" width="126" height="7" style="fill:var(--deep)"/></g>
+    <rect y="240" width="380" height="32" style="fill:var(--dark)" opacity=".88"/></svg>`;
+  return `<svg class="bpack-decor" viewBox="0 0 380 272" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${sky}
+    <circle cx="196" cy="118" r="72" fill="#ffffff" opacity=".45"/><circle cx="196" cy="118" r="48" fill="#fff8d0" opacity=".65"/>
+    <g fill="var(--dark)" opacity=".55"><rect x="6" y="182" width="58" height="38"/><path d="M1 182 L35 166 L69 182 Z"/></g>
+    <g fill="var(--dark)" opacity=".55"><rect x="238" y="176" width="66" height="44"/><path d="M233 176 L271 160 L309 176 Z"/></g>
+    <g fill="var(--dark)" opacity=".55"><rect x="314" y="184" width="58" height="36"/><path d="M309 184 L343 168 L377 184 Z"/></g>
+    <g fill="var(--dark)" opacity=".5"><rect x="150" y="192" width="42" height="28"/><path d="M145 192 L171 176 L197 192 Z"/></g>
+    <g opacity=".88"><rect x="92" y="96" width="34" height="124" style="fill:var(--deep)"/><path d="M85 96 L109 64 L133 96 Z" style="fill:var(--deep)"/><circle cx="109" cy="122" r="13" fill="#fff3b0" stroke="var(--deep)" stroke-width="3"/><path d="M109 122 L109 112 M109 122 L116 127" stroke="var(--deep)" stroke-width="2.5" fill="none"/><rect x="103" y="176" width="12" height="20" fill="#fff3b0" opacity=".8"/></g>
+    <rect y="218" width="380" height="54" style="fill:var(--deep)" opacity=".9"/>
+    <g style="fill:var(--deep)" opacity=".95"><path d="M-10 272 L-10 224 L64 194 L118 224 L118 272 Z"/><path d="M390 272 L390 224 L316 194 L262 224 L262 272 Z"/></g></svg>`;
+}
+function bcHeroHTML(catId) {
+  if (catId === "vocabulaire") return `<img class="bpack-hero-kib" src="assets/boosters/kibagon.png" alt="Kibagon">`;
+  if (catId === "kanji") return `<div class="bpack-trio kanji-trio">
+      <img class="z1" src="${SPR}/201-b.png" alt="Zarbi B"><img class="z2" src="${SPR}/201-f.png" alt="Zarbi F"><img class="z3" src="${SPR}/201-question.png" alt="Zarbi ?">
+    </div>`;
+  if (catId === "grammaire") return `<img class="bpack-hero" src="${SPR}/65.png" alt="Alakazam">`;
+  return `<div class="bpack-trio mix-trio">
+      <img class="kib" src="assets/boosters/kibagon.png" alt="Kibagon"><img class="zarbi" src="${SPR}/201.png" alt="Zarbi"><img class="ala" src="${SPR}/65.png" alt="Alakazam">
+    </div>`;
+}
+function boosterPackHTML(catId, uid) {
+  const c = BC_CATS[catId];
+  const set = bcDisplaySet();
+  const total = set !== null && set !== undefined ? bcSetCards(set).length : 160;
+  const vars = `--c:${c.color};--mid:${c.mid};--dark:${c.dark};--deep:${c.deep};--win1:${c.win1};--win2:${c.win2};`;
+  return `<div class="bpack-slot"><div class="bpack" style="${vars}">
+    <div class="bpack-crimp"></div><div class="bpack-perf"></div>
+    <div class="bpack-inner">
+      <div class="bpack-set-small">SET ${bcEsc(set ?? 1)} · BOURG POINTAGE</div>
+      ${bcLogoSVG(uid)}
+      <div class="bpack-set-sub">EXTENSION N°${bcEsc(set ?? 1)}</div>
+      <div class="bpack-stage">${bcDecorSVG(catId, uid)}${bcHeroHTML(catId)}</div>
+      <div class="bpack-cat">${c.label}</div>
+      <div class="bpack-badges">
+        <span class="bpack-badge gold">${BOOSTER_SIZE} CARTES</span>
+        <span class="bpack-badge white">${catId === "mixte" ? "TOUTES CATÉGORIES" : "JAPONAIS N2"}</span>
+      </div>
+      <div class="bpack-fineprint">BOOSTER ${c.label}${catId === "mixte" ? " · JAPONAIS N2" : ""}<br>${total} CARTES À COLLECTIONNER</div>
+    </div>
+    <div class="bpack-perf b"></div><div class="bpack-crimp bottom"></div>
+  </div></div>`;
+}
+
+/* ── Section boosters de la boutique ────────────────────────────── */
+function bcRemainingIn(catId) {
+  const set = bcCurrentSet();
+  if (set === null || set === undefined) return 0;
+  const owned = cardsOwnedSet();
+  const cards = bcSetCards(set).filter(c => !owned.has(c.id));
+  return catId === "mixte" ? cards.length : cards.filter(c => c.cat === catId).length;
+}
+function renderBoosters() {
+  const box = $("#shop-boosters");
+  if (!box) return;
+  const catalogue = cardCatalogue();
+  if (!catalogue) {
+    box.innerHTML = `<div class="bst-head">
+        <h4 class="shop-section-title">🃏 Boosters de cartes japonaises</h4>
+        <p class="bst-intro">Des paquets de 5 cartes à collectionner — vocabulaire, kanji et grammaire du N2, chacune portée par un Pokémon (ou, pour le keigo, par un personnage célèbre). <strong>Bientôt :</strong> le MJ prépare le Set 1 « Train de Vie »…</p>
+      </div>`;
+    return;
+  }
+  const set = bcDisplaySet();
+  const setCardsAll = bcSetCards(set);
+  const owned = cardsOwnedSet();
+  const ownedCount = setCardsAll.filter(c => owned.has(c.id)).length;
+  const complete = bcCurrentSet() === null;
+  box.innerHTML = `
+    <div class="bst-head">
+      <h4 class="shop-section-title">🃏 Boosters de cartes japonaises — Set ${bcEsc(set)}${bcSetName(set) ? ` « ${bcSetName(set)} »` : ""}</h4>
+      <p class="bst-intro">Chaque paquet : <strong>${BOOSTER_SIZE} cartes nouvelles</strong> (jamais de doublon), ${BOOSTER_PRICE} Baies — la monnaie de l'étude, gagnée avec ton japonais et tes missions. Les tests de la Bibliothèque et le quiz d'Okuba puisent dans <strong>ta collection</strong> — plus elle grandit, plus ils deviennent complets.</p>
+      <div class="bst-head-row">
+        <span class="bst-counter">Ta collection : <strong>${ownedCount} / ${setCardsAll.length}</strong> cartes</span>
+        <button class="buy-btn" id="btn-open-classeur">📚 Ouvrir le classeur</button>
+      </div>
+    </div>
+    <div class="bst-grid">
+      ${BC_PACK_ORDER.map(catId => {
+        const remain = bcRemainingIn(catId);
+        let btn, note;
+        if (complete) { btn = `<button class="buy-btn bst-buy" data-booster="${catId}" disabled>Set terminé ! 🎉</button>`; note = "Tu as toutes les cartes de ce set."; }
+        else if ((P.baies || 0) < BOOSTER_PRICE) { btn = `<button class="buy-btn bst-buy" data-booster="${catId}" disabled>Il te manque ${BOOSTER_PRICE - (P.baies || 0)} Baies</button>`; note = catId === "mixte" ? "Au moins une carte de chaque catégorie." : `Plus que ${remain} carte(s) à découvrir dans cette catégorie.`; }
+        else { btn = `<button class="buy-btn bst-buy" data-booster="${catId}">Ouvrir — ${BOOSTER_PRICE} Baies</button>`; note = catId === "mixte" ? "Au moins une carte de chaque catégorie." : (remain > 0 ? `Plus que ${remain} carte(s) à découvrir dans cette catégorie.` : "Catégorie complétée : ce paquet piochera dans les autres catégories du set."); }
+        return `<div class="bst-pack">${boosterPackHTML(catId, "shop-" + catId)}<p class="bst-note">${note}</p>${btn}</div>`;
+      }).join("")}
+    </div>`;
+  const oc = $("#btn-open-classeur");
+  if (oc) oc.addEventListener("click", () => showScreen("collection"));
+  box.querySelectorAll("[data-booster]").forEach(b => b.addEventListener("click", () => buyBooster(b.dataset.booster)));
+}
+
+/* ── Achat + tirage ─────────────────────────────────────────────── */
+let boosterBusy = false;
+let boosterLastBuyAt = 0;
+function buyBooster(catId) {
+  // Anti-double au clic : verrou synchrone + fenêtre de garde après
+  // un achat (un double-tap ne débite jamais deux fois).
+  if (boosterBusy || Date.now() - boosterLastBuyAt < 800) return;
+  if (!cardCatalogue()) { toast("🃏 Les boosters arrivent bientôt — le MJ prépare le set."); return; }
+  if (bcCurrentSet() === null) { toast("🎉 Set terminé ! Tu as toutes les cartes de ce set."); renderBoosters(); return; }
+  if ((P.baies || 0) < BOOSTER_PRICE) { toast(`🫐 Il te manque ${BOOSTER_PRICE - (P.baies || 0)} Baies pour ouvrir un booster — elles se gagnent avec ton japonais et tes missions.`); return; }
+  const drawn = drawBoosterCards(catId);
+  if (!drawn.length) { toast("🎉 Set terminé ! Tu as toutes les cartes de ce set."); renderBoosters(); return; }
+  boosterBusy = true;
+  boosterLastBuyAt = Date.now();
+  try {
+    P.baies -= BOOSTER_PRICE; // débit immédiat sur les BAIES (deuxième ressource, 2026-12-02) — les Potins ne paient plus les boosters
+    for (const c of drawn) if (!P.cards.owned.includes(c.id)) P.cards.owned.push(c.id);
+    P.cards.totalDrawn += drawn.length;
+    logInput("booster_achat", { cat: catId, set: drawn[0].set, cards: drawn.map(c => c.id), price: BOOSTER_PRICE, currency: "baies" });
+    save(); renderBandeau(); renderBoosters();
+    openBoosterCeremony(drawn, catId);
+  } finally { boosterBusy = false; }
+}
+
+/* ── Gabarit de carte (V4 validé, tailles fluides en cqw) ───────── */
+function bcNotionSize(title) {
+  const n = [...String(title || "")].length;
+  if (n <= 1) return 26; if (n === 2) return 20; if (n === 3) return 17.4;
+  if (n === 4) return 15; if (n === 5) return 13; if (n === 6) return 11.5;
+  if (n === 7) return 10; return Math.max(7.5, 72 / n);
+}
+function bcCardName(card) { return card.npc ? (card.npc.name || "") : (card.poke ? (card.poke.name || "") : ""); }
+function bcBadgeText(card) {
+  if (card.keigo) return "KEIGO · " + (typeof card.keigo === "string" && card.keigo.trim() ? card.keigo.trim().toUpperCase() : "HONORIFIQUE");
+  return BC_TIER_BADGE[card.tier] || "COMMUN";
+}
+function bcArtHTML(card, mini) {
+  // Entête : artwork officiel du PNJ pour les cartes keigo (repli
+  // élégant = initiale dorée si l'image n'est pas sourcée), sinon le
+  // sprite officiel PokeAPI du Pokémon.
+  if (card.npc && card.npc.img) {
+    const initial = bcEsc((card.npc.name || "?").trim().charAt(0) || "?");
+    return `<span class="bc-npcwrap"><span class="bc-npcinitial">${initial}</span><img class="bc-npcimg" src="assets/${bcEsc(card.npc.img)}" alt="${bcEsc(card.npc.name || "")}" onload="if(this.previousElementSibling)this.previousElementSibling.style.visibility='hidden'" onerror="this.remove()"></span>`;
+  }
+  if (card.poke && card.poke.dex) return `<img class="bc-sprite" src="${SPR}/${card.poke.dex}.png" alt="${bcEsc(card.poke.name || "")}">`;
+  return `<span class="bc-npcinitial solo">?</span>`;
+}
+function bcCardVars(card) {
+  const c = BC_CATS[card.cat] || BC_CATS.vocabulaire;
+  return `--c:${c.color};--mid:${c.mid};--dark:${c.dark};--deep:${c.deep};--win1:${c.win1};--win2:${c.win2};`;
+}
+function cardRectoHTML(card) {
+  const c = BC_CATS[card.cat] || BC_CATS.vocabulaire;
+  const total = bcSetCards(card.set).length || 160;
+  return `<div class="bc-card" style="${bcCardVars(card)}"><div class="bc-panel">
+    <div class="bc-topband"><div class="bc-cat-name">${c.label}</div><div class="bc-diff-badge">${bcEsc(bcBadgeText(card))}</div></div>
+    <div class="bc-window">${bcArtHTML(card)}</div>
+    <div class="bc-name-band">${bcEsc(bcCardName(card).toUpperCase())}</div>
+    <div class="bc-notion-zone">
+      <div class="bc-notion" style="font-size:${bcNotionSize(card.title)}cqw">${bcEsc(card.title)}</div>
+      <div class="bc-reading">${bcEsc(card.reading)}</div>
+    </div>
+    <div class="bc-bottom-strip">
+      <span class="bc-set"><span class="l1">BOURG POINTAGE · N2</span><span class="l2">SET ${bcEsc(card.set)}${bcSetName(card.set) ? " — " + bcSetName(card.set) : ""}</span></span>
+      <span class="bc-num">${String(card.num || 0).padStart(3, "0")}/${total}</span>
+    </div>
+  </div></div>`;
+}
+function cardVersoHTML(card) {
+  const exRuby = card.exempleRuby ? card.exempleRuby : bcEsc(card.exempleJp || "");
+  const footName = bcCardName(card);
+  const footNote = card.keigo ? "keigo · " + (typeof card.keigo === "string" && card.keigo.trim() ? card.keigo.trim().toLowerCase() : "honorifique") : (BC_TIER_NOTE[card.tier] || "");
+  return `<div class="bc-card" style="${bcCardVars(card)}"><div class="bc-panel">
+    <div class="bc-v-band">
+      <div class="bc-v-txt">
+        <div class="bc-v-notion">${bcEsc(card.title)}</div>
+        <div class="bc-v-reading">${bcEsc(card.reading)}</div>
+      </div>
+      <div class="bc-v-mini">${bcArtHTML(card, true)}</div>
+    </div>
+    <div class="bc-v-body">
+      <div class="bc-sec-label">SENS</div>
+      <div class="bc-sens">${bcEsc(card.sens)}</div>
+      <div class="bc-ex-block">
+        <div class="bc-sec-label">EXEMPLE</div>
+        <div class="bc-ex-jp">${exRuby}</div>
+        <div class="bc-ex-fr">${bcEsc(card.exempleFr)}</div>
+      </div>
+      <div class="bc-v-spacer"></div>
+      <div class="bc-v-foot"><span class="bc-dot"></span>${bcEsc(footName)} — ${bcEsc(footNote)}</div>
+    </div>
+  </div></div>`;
+}
+/* Carte recto/verso retournable au toucher. */
+function cardFlipHTML(card) {
+  return `<div class="bc-flip"><div class="bc-flip-inner">
+    <div class="bc-face bc-front">${cardRectoHTML(card)}</div>
+    <div class="bc-face bc-back">${cardVersoHTML(card)}</div>
+  </div></div>`;
+}
+
+/* ── Ouverture façon Pocket ─────────────────────────────────────── */
+let boosterCeremony = null; // { cards, catId, stage: 'pack'|'card'|'recap', idx, flipped }
+function openBoosterCeremony(cards, catId) {
+  boosterCeremony = { cards, catId, stage: "pack", idx: 0, flipped: false };
+  $("#booster-overlay").classList.remove("hidden");
+  renderBoosterCeremony();
+}
+function closeBoosterCeremony() {
+  $("#booster-overlay").classList.add("hidden");
+  boosterCeremony = null;
+  renderBoosters();
+}
+function renderBoosterCeremony() {
+  const box = $("#booster-content");
+  if (!box || !boosterCeremony) return;
+  const cer = boosterCeremony;
+  if (cer.stage === "pack") {
+    box.innerHTML = `
+      <div class="bst-ceremony-pack" id="bst-ceremony-pack">${boosterPackHTML(cer.catId, "ceremony")}</div>
+      <p class="bst-hint">Touche le paquet pour le déchirer !</p>`;
+    $("#bst-ceremony-pack").addEventListener("click", () => {
+      const slot = $("#bst-ceremony-pack .bpack-slot");
+      if (!slot || slot.classList.contains("tearing")) return;
+      slot.classList.add("tearing");
+      setTimeout(() => { if (boosterCeremony) { boosterCeremony.stage = "card"; renderBoosterCeremony(); } }, 700);
+    });
+    return;
+  }
+  if (cer.stage === "card") {
+    const card = cer.cards[cer.idx];
+    const last = cer.idx === cer.cards.length - 1;
+    box.innerHTML = `
+      <p class="bst-progress">Carte ${cer.idx + 1} / ${cer.cards.length}${card.tier === "legendaire" ? " — ✨ LÉGENDAIRE ✨" : card.tier === "rare" ? " — ⭐ rare !" : ""}</p>
+      <div class="bst-ceremony-card ${card.tier === "legendaire" ? "glow-legendaire" : card.tier === "rare" ? "glow-rare" : ""}">${cardFlipHTML(card)}</div>
+      <p class="bst-hint">${cer.flipped ? (last ? "Touche la carte pour voir le récapitulatif" : "Touche la carte pour passer à la suivante") : "Touche la carte pour la retourner"}</p>
+      <button class="buy-btn bst-skip" id="bst-skip-opening">Passer l'ouverture »</button>`;
+    const flip = box.querySelector(".bc-flip");
+    if (cer.flipped) flip.classList.add("flipped");
+    flip.addEventListener("click", () => {
+      if (!boosterCeremony) return;
+      if (!boosterCeremony.flipped) { boosterCeremony.flipped = true; renderBoosterCeremony(); }
+      else if (last) { boosterCeremony.stage = "recap"; renderBoosterCeremony(); }
+      else { boosterCeremony.idx += 1; boosterCeremony.flipped = false; renderBoosterCeremony(); }
+    });
+    $("#bst-skip-opening").addEventListener("click", () => { if (boosterCeremony) { boosterCeremony.stage = "recap"; renderBoosterCeremony(); } });
+    return;
+  }
+  // Récapitulatif : les 5 cartes rejoignent le classeur.
+  box.innerHTML = `
+    <p class="bst-progress">🎉 Ton ouverture — ${cer.cards.length} nouvelle(s) carte(s) !</p>
+    <div class="bst-recap-grid">
+      ${cer.cards.map(c => `<div class="bst-recap-mini">${cardMiniHTML(c)}<span class="bst-recap-name">${bcEsc(c.title)}</span></div>`).join("")}
+    </div>
+    <p class="bst-hint">Ces cartes rejoignent ton classeur — et tes prochains tests de la Bibliothèque pourront les utiliser.</p>
+    <div class="bst-recap-btns">
+      <button class="buy-btn" id="bst-recap-classeur">📚 Voir mon classeur</button>
+      <button class="buy-btn replay" id="bst-recap-close">Fermer</button>
+    </div>`;
+  $("#bst-recap-close").addEventListener("click", closeBoosterCeremony);
+  $("#bst-recap-classeur").addEventListener("click", () => { closeBoosterCeremony(); showScreen("collection"); });
+}
+$("#btn-close-booster").addEventListener("click", closeBoosterCeremony);
+
+/* ── Classeur (Collection) ──────────────────────────────────────── */
+let collectionTab = "toutes";
+function cardMiniHTML(card) {
+  const c = BC_CATS[card.cat] || BC_CATS.vocabulaire;
+  return `<div class="bc-mini" style="${bcCardVars(card)}">
+    <div class="bc-mini-band">${c.label}</div>
+    <div class="bc-mini-window">${bcArtHTML(card, true)}</div>
+    <div class="bc-mini-name">${bcEsc(bcCardName(card).toUpperCase())}</div>
+    <div class="bc-mini-notion">${bcEsc(card.title)}</div>
+    <div class="bc-mini-num">N° ${String(card.num || 0).padStart(3, "0")}</div>
+  </div>`;
+}
+function collectionMiniHTML(card) {
+  const owned = cardsOwnedSet().has(card.id);
+  if (owned) return `<button class="col-mini owned" data-card-view="${bcEsc(card.id)}">${cardMiniHTML(card)}</button>`;
+  const c = BC_CATS[card.cat] || BC_CATS.vocabulaire;
+  // Silhouette : l'image en noir complet ; si elle n'est pas sourcée
+  // (PNJ), un « ? » doré prend le relais.
+  const silImg = card.npc && card.npc.img
+    ? `<span class="bc-npcwrap"><span class="bc-npcinitial">?</span><img class="bc-npcimg silhouette" src="assets/${bcEsc(card.npc.img)}" alt="" onerror="this.remove()"></span>`
+    : (card.poke && card.poke.dex ? `<img class="bc-sprite silhouette" src="${SPR}/${card.poke.dex}.png" alt="">` : `<span class="bc-npcinitial solo">?</span>`);
+  return `<div class="col-mini locked" style="${bcCardVars(card)}">
+    <div class="bc-mini-band">${c.label}</div>
+    <div class="bc-mini-window">${silImg}</div>
+    <div class="bc-mini-name">???</div>
+    <div class="bc-mini-notion">? ? ?</div>
+    <div class="bc-mini-num">N° ${String(card.num || 0).padStart(3, "0")}</div>
+  </div>`;
+}
+function renderCollection() {
+  const countEl = $("#collection-count"), noteEl = $("#collection-note"), tabsEl = $("#collection-tabs"), gridEl = $("#collection-grid");
+  if (!countEl || !gridEl) return;
+  const catalogue = cardCatalogue();
+  if (!catalogue) {
+    countEl.textContent = "Le classeur est encore vide";
+    noteEl.textContent = "Le catalogue du Set 1 arrive bientôt — le MJ le prépare. Les boosters s'achèteront à la Boutique du village.";
+    tabsEl.innerHTML = ""; gridEl.innerHTML = "";
+    return;
+  }
+  const set = bcDisplaySet();
+  const cards = bcSetCards(set);
+  const owned = cardsOwnedSet();
+  const ownedCount = cards.filter(c => owned.has(c.id)).length;
+  countEl.textContent = `${ownedCount} / ${cards.length} cartes — Set ${set}${bcSetName(set) ? ` « ${bcSetName(set)} »` : ""}`;
+  noteEl.textContent = P.cards && P.cards.totalDrawn ? `${P.cards.totalDrawn} carte(s) tirée(s) depuis le début — aucun doublon, jamais.` : "Ouvre ton premier booster à la Boutique du village !";
+  const tabs = [{ id: "toutes", label: "Toutes" }, { id: "vocabulaire", label: "Vocabulaire" }, { id: "kanji", label: "Kanji" }, { id: "grammaire", label: "Grammaire" }];
+  tabsEl.innerHTML = tabs.map(t => {
+    const sub = t.id === "toutes" ? cards : cards.filter(c => c.cat === t.id);
+    const subOwned = sub.filter(c => owned.has(c.id)).length;
+    return `<button class="col-tab ${collectionTab === t.id ? "active" : ""}" data-coltab="${t.id}">${t.label}<span class="col-tab-count">${subOwned}/${sub.length}</span></button>`;
+  }).join("");
+  tabsEl.querySelectorAll("[data-coltab]").forEach(b => b.addEventListener("click", () => { collectionTab = b.dataset.coltab; renderCollection(); }));
+  const shown = collectionTab === "toutes" ? cards : cards.filter(c => c.cat === collectionTab);
+  gridEl.innerHTML = shown.length ? shown.map(collectionMiniHTML).join("") : `<p class="empty-note">Aucune carte dans cette catégorie pour ce set.</p>`;
+  gridEl.querySelectorAll("[data-card-view]").forEach(b => b.addEventListener("click", () => openCardView(b.dataset.cardView)));
+}
+function openCardView(cardId) {
+  const card = bcCardById(cardId);
+  if (!card) return;
+  $("#cardview-content").innerHTML = `
+    <div class="cardview-wrap">${cardFlipHTML(card)}</div>
+    <p class="bst-hint">Touche la carte pour la retourner — ${bcEsc(card.title)} · N° ${String(card.num || 0).padStart(3, "0")}</p>`;
+  $("#card-overlay").classList.remove("hidden");
+  const flip = $("#cardview-content .bc-flip");
+  flip.addEventListener("click", () => flip.classList.toggle("flipped"));
+}
+$("#btn-close-cardview").addEventListener("click", () => $("#card-overlay").classList.add("hidden"));
+
 function renderShop() {
+  renderBoosters();
   renderShopReady();
   renderShopPending();
   $("#shop-list").innerHTML = visibleOffers().map(o => {
