@@ -117,6 +117,16 @@
 
     <div id="home-aparte-card" class="home-aparte-card hidden" aria-label="Aparté prêt à regarder"></div>
 
+    <!-- Encart « Un retour à lire » (colis lettre / potin, 2026-12-01) :
+         une scène de retour ou un potin déposé par le MJ dans
+         player_state.data.returnScenes et pas encore lu. -->
+    <div id="home-return-card" class="home-aparte-card home-return-card hidden" aria-label="Retour de mission à lire"></div>
+
+    <!-- Encart « Colis en réserve » (quiz d'Okuba, 2026-12-01) : les
+         colis gagnés sans équipe en mission attendent ici ; chacun
+         peut être envoyé à une mission en cours éligible. -->
+    <div id="home-reserve-card" class="home-aparte-card home-reserve-card hidden" aria-label="Colis en réserve"></div>
+
     <div id="home-event-banner" class="home-event-banner hidden" aria-label="Événement en cours"></div>
 
     <!-- Action en attente : bien visible en haut (ce n'est pas un bilan) -->
@@ -283,6 +293,47 @@
     <button class="back-btn bottom-back" data-back="home">← Retour à l'accueil</button>
   </section>
 
+  <!-- ══════════ ÉCRAN GALERIE (photos des colis 📸, demande du joueur, 2026-12-01) ══════════
+       Les photos sont générées par le MJ pendant les missions et
+       déposées dans player_state.data.gallery ; l'appli ne fait que
+       les afficher (grille + plein écran au toucher). -->
+  <section id="screen-galerie" class="screen hidden">
+    <button class="back-btn" data-back="village">← Village</button>
+    <img class="okuba-deco" src="assets/okuba/okuba-10.png" alt="" aria-hidden="true">
+    <h2>Galerie des missions</h2>
+    <p class="screen-sub">Les photos rapportées par les équipes — envoie un appareil photo jetable (colis du quiz d'Okuba) à une équipe en mission pour en recevoir.</p>
+    <div id="galerie-body"></div>
+    <button class="back-btn bottom-back" data-back="village">← Retour au village</button>
+  </section>
+
+  <!-- ══════════ ÉCRAN POKÉDEX DU VILLAGE (demande du joueur, 2026-12-01 ; amendement n°5 : PAR AXES DU JEU) ══════════
+       Un sélecteur des 9 axes du village (Sport, Alimentation, Eau,
+       Japonais, Normal, Électrik, Spectre, Sol, Feu), chacun ouvrant
+       SA grille : espèces dont le type de l'axe fait partie des types
+       officiels — silhouette + « ??? » pour les inconnues, sprite
+       couleur + nom FR pour les rencontrées, pastille verte ✓ si
+       l'espèce vit actuellement au village. Données statiques :
+       assets/pokedex-data.js (noms FR + types, générés depuis
+       PokeAPI à la construction, aucun appel réseau). -->
+  <section id="screen-pokedex" class="screen hidden">
+    <button class="back-btn" data-back="village">← Village</button>
+    <img class="okuba-deco" src="assets/okuba/okuba-03.png" alt="" aria-hidden="true">
+    <h2>Pokédex du village</h2>
+    <p class="screen-sub">Un Pokédex par axe du village : chaque espèce rencontrée s'inscrit dans le ou les Pokédex de ses types — habitantes actuelles, anciennes habitantes parties à la Réserve, visiteuses d'événements.</p>
+    <div class="card pokedex-head">
+      <p class="pokedex-count" id="pokedex-count">0 espèce rencontrée</p>
+      <p class="card-note"><span class="dex-dot-demo" aria-hidden="true">✓</span> = vit actuellement au village</p>
+    </div>
+    <div id="pokedex-selector" class="pokedex-selector"></div>
+    <div id="pokedex-gridwrap" class="hidden">
+      <button class="back-btn" id="btn-pokedex-back">← Tous les axes</button>
+      <h3 id="pokedex-grid-title" class="pokedex-grid-title"></h3>
+      <p class="pokedex-grid-count" id="pokedex-grid-count"></p>
+      <div id="pokedex-grid" class="pokedex-grid"></div>
+    </div>
+    <button class="back-btn bottom-back" data-back="village">← Retour au village</button>
+  </section>
+
   <!-- ══════════ ÉCRAN DE LIEU (dédié, SANS la carte) ══════════ -->
   <section id="screen-lieu" class="screen hidden">
     <button class="back-btn lieu-back" id="lieu-back-top">← Retour au village</button>
@@ -298,6 +349,11 @@
     <div class="village-frame">
       <canvas id="village-canvas" width="720" height="2880"></canvas>
       <div id="okuba-bubble" class="okuba-bubble hidden" role="status"><span class="okuba-bubble-name">Okuba</span><p id="okuba-bubble-text"></p></div>
+      <!-- Badge « ! » rouge du quiz d'Okuba (mécanique validée par le
+           joueur, 2026-12-01) : positionné au-dessus du marcheur
+           d'Okuba par drawVillage, visible uniquement quand un quiz
+           est prêt (voir quizReady dans app.js). -->
+      <div id="okuba-quiz-badge" class="okuba-quiz-badge hidden" aria-hidden="true">!</div>
       <button id="btn-missions" class="missions-fab"><img class="pix-icon" src="assets/icons/clipboard.png" alt="" aria-hidden="true"> Missions <span class="fab-badge" id="missions-badge"></span></button>
     </div>
     <p class="screen-sub">Les habitants se baladent entre les lieux. <strong>Touche un Pokémon</strong> pour découvrir sa fiche ; la <strong>Maison Commune</strong>, la <strong>Boutique</strong> et la <strong>Pointeuse</strong> s'ouvrent aussi au toucher, et tous les lieux depuis les boutons ci-dessous.</p>
@@ -383,6 +439,33 @@
     </div>
   </div>
 
+  <!-- ══════════ QUIZ D'OKUBA & COLIS (modale, 2026-12-01) ══════════
+       Une seule modale, plusieurs étapes rendues par app.js :
+       question QCM → verdict → choix entre 2 colis → (révélation si
+       Surprise) → choix de l'équipe → (axe si Colis adressé / membre
+       si Boisson protéinée) → confirmation. Sert aussi l'envoi d'un
+       colis depuis la réserve (entrée directe à l'étape équipe). -->
+  <div id="quiz-overlay" class="overlay center hidden">
+    <div class="overlay-box fiche-box">
+      <div class="overlay-head">
+        <h3><img class="pix-icon" src="assets/icons/hourglass.png" alt="" aria-hidden="true"> Quiz de la Pointeuse !</h3>
+        <button class="close-btn" id="btn-close-quiz">✕</button>
+      </div>
+      <div id="quiz-content"></div>
+    </div>
+  </div>
+
+  <!-- ══════════ PHOTO PLEIN ÉCRAN (galerie) ══════════ -->
+  <div id="gallery-overlay" class="overlay center hidden">
+    <div class="overlay-box fiche-box gallery-box">
+      <div class="overlay-head">
+        <h3><img class="pix-icon" src="assets/icons/camera.png" alt="" aria-hidden="true"> Photo de mission</h3>
+        <button class="close-btn" id="btn-close-gallery">✕</button>
+      </div>
+      <div id="gallery-content"></div>
+    </div>
+  </div>
+
   <!-- ══════════ LECTEUR VISUAL NOVEL (scène d'ouverture) ══════════ -->
   <div id="vn-overlay" class="vn-overlay hidden">
     <div class="vn-stage" id="vn-stage">
@@ -425,6 +508,7 @@
 </footer>
 
 <script src="config.js"></script>
+<script src="assets/pokedex-data.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
