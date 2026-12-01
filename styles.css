@@ -1114,6 +1114,24 @@ img{image-rendering:auto}
 }
 .exam-choice:active{transform:translateY(1px)}
 .exam-score{font-size:1.05rem}
+/* Résultats repliables (Bibliothèque, 2026-12-02) : en-tête cliquable
+   à chevron, résumé toujours visible, détail masqué quand replié. */
+.exam-fold-head{
+  display:flex;align-items:flex-start;gap:8px;width:100%;background:none;border:none;
+  padding:0;margin:0;cursor:pointer;text-align:left;font:inherit;color:inherit;
+}
+.exam-fold-chev{flex:none;width:1em;text-align:center;font-weight:900;font-size:1.05rem;line-height:1.35;color:#F0567A}
+.exam-fold-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.exam-fold-sub{font-size:.85rem;color:var(--texte-doux);line-height:1.45}
+.exam-fold-body[hidden]{display:none}
+.exam-fold-body .exam-reviews{margin-top:8px}
+.exam-hist-head{
+  display:flex;align-items:center;gap:8px;width:100%;background:none;border:none;
+  padding:0;margin:0 0 6px;cursor:pointer;text-align:left;font:inherit;color:inherit;
+}
+.exam-hist-head .exam-h4{margin-bottom:0}
+.exam-hist-count{font-size:.8rem;font-weight:700;color:var(--texte-doux)}
+.exam-hist-body[hidden]{display:none}
 .exam-reviews{margin-top:10px}
 .exam-review{border-top:1.5px dashed rgba(32,36,46,.25);padding:8px 0 4px}
 .exam-review-q{font-weight:700;line-height:1.45}
