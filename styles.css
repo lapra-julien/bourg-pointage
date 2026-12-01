@@ -417,6 +417,37 @@ img{image-rendering:auto}
 .home-absence-card .aa-text strong{font-family:var(--font-jeu);font-weight:400;font-size:1.15rem;letter-spacing:.4px}
 .home-absence-card .aa-text small{opacity:.92;font-size:.86rem}
 .home-absence-card .aa-btn{flex:none;background:linear-gradient(180deg,var(--dore-clair),var(--dore));color:var(--nuit-fonce)}
+/* Cartes « Mission terminée » (accueil, sous la bannière du village) :
+   petit événement ponctuel — carte dorée LÉGÈRE (papier doré clair,
+   distincte du brun profond de « Pendant ton absence »), une par
+   mission fraîchement terminée, empilées, apparition en douceur. */
+.home-celebration-cards{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.celeb-card{
+  position:relative;
+  background:linear-gradient(165deg,#FDF3CF,var(--dore-clair) 135%);color:var(--nuit-fonce);
+  border:var(--ds-frame);border-radius:var(--radius);
+  box-shadow:var(--ds-lisere), 0 4px 14px rgba(30,42,68,.18);padding:12px 14px;
+  animation:celeb-in .45s ease-out;
+}
+@keyframes celeb-in{from{opacity:0;transform:translateY(-8px) scale(.98)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){ .celeb-card{animation:none} }
+.celeb-kicker{font-family:var(--font-jeu);letter-spacing:.5px;font-size:1.02rem;color:var(--dore-fonce);margin-bottom:2px}
+.celeb-name{font-size:1.08rem;margin-bottom:8px}
+.celeb-team{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.celeb-mate{
+  display:inline-flex;align-items:center;gap:5px;
+  background:var(--carte);border:2px solid var(--ink);border-radius:999px;
+  padding:2px 10px 2px 3px;font-weight:700;font-size:.85rem;color:var(--texte);
+}
+.celeb-mate img{width:26px;height:26px;image-rendering:pixelated}
+.celeb-reward{font-weight:800;margin-bottom:10px}
+.celeb-claim{background:linear-gradient(180deg,var(--dore-clair),var(--dore));color:var(--nuit-fonce)}
+.celeb-close{
+  position:absolute;top:8px;right:8px;width:28px;height:28px;flex:none;
+  background:var(--nuit);color:var(--creme);border:2px solid var(--ink);border-radius:999px;
+  font-size:.8rem;line-height:1;box-shadow:var(--ds-btn);
+}
+.celeb-close:active{transform:translateY(1px)}
 /* Journée de jeu affichée en en-tête des saisies (frontière 04:00). */
 .saisies-day{
   display:inline-block;margin:2px 0 0;padding:4px 12px;
@@ -585,15 +616,37 @@ img{image-rendering:auto}
 .fiche-modal .res-note{font-size:.85rem;margin-top:6px;line-height:1.45}
 .close-btn{background:linear-gradient(180deg,var(--nuit-clair),var(--nuit));color:var(--creme);border:var(--ds-frame);border-radius:999px;width:38px;height:38px;font-size:1rem;box-shadow:var(--ds-btn)}
 .close-btn:active{transform:translateY(2px);box-shadow:var(--ds-btn-presse)}
-.mission-cat{font-family:var(--font-jeu);font-weight:400;letter-spacing:.4px;color:var(--nuit);font-size:1.05rem;margin:14px 0 8px;padding-bottom:4px}
-.mission-cat::after{ /* séparateur Poké Ball */
-  content:"";display:block;height:14px;margin-top:6px;
-  background:
-    radial-gradient(circle at 50% 50%, #FFFDF6 0 2.5px, var(--ink) 2.5px 4px, transparent 4.5px) left center/14px 14px no-repeat,
-    linear-gradient(180deg,#DE3B2C 0 44%, var(--ink) 44% 56%, #F6F2E4 56% 100%) left center/14px 14px no-repeat,
-    linear-gradient(90deg, rgba(35,40,56,.35), rgba(35,40,56,.35)) left 22px center/100% 2px no-repeat;
+/* ── Bannières de section du tableau des missions (Maison Commune) :
+   bande pleine largeur teintée par catégorie, titre en police jeu
+   nettement plus grand, icône agrandie, compteur en pastille crème
+   à droite. Une couleur par état : sauge = Disponibles, doré clair =
+   En cours, bleu nuit atténué = Terminées, doré profond = Quêtes
+   d'évolution épinglées (voir .quest-cat plus bas). ── */
+.mission-cat{
+  display:flex;align-items:center;gap:10px;
+  font-family:var(--font-jeu);font-weight:700;letter-spacing:.6px;
+  font-size:1.32rem;line-height:1.15;color:var(--nuit-fonce);
+  margin:24px 0 10px;padding:10px 14px;
+  border:3px solid var(--ink);border-radius:14px;
+  box-shadow:inset 0 0 0 2px rgba(255,253,244,.55), inset 0 -8px 0 rgba(0,0,0,.07), 0 3px 8px rgba(30,42,68,.16);
 }
-.mission-cat .count{color:var(--texte-doux);font-size:.85rem;font-weight:600}
+#missions-list .mission-cat:first-child{margin-top:4px}
+.mission-cat .pix-icon{width:1.45em;height:1.45em;flex:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,.25))}
+.mission-cat .count{
+  margin-left:auto;flex:none;
+  background:var(--creme);color:var(--nuit-fonce);
+  font-family:var(--font-titre);font-size:.92rem;font-weight:800;letter-spacing:0;
+  border:2px solid var(--ink);border-radius:999px;padding:2px 11px;
+  box-shadow:inset 0 -2px 0 rgba(0,0,0,.15);
+}
+.mission-cat.cat-dispo{background:linear-gradient(180deg,#BCD2B6,var(--sauge) 80%)}
+.mission-cat.cat-encours{background:linear-gradient(180deg,#F2DE9E,var(--dore-clair) 82%)}
+.mission-cat.cat-terminee{background:linear-gradient(180deg,#5A6E8C,#44546E 82%);color:var(--creme)}
+/* Bannière « Terminées » DÉPLIABLE : c'est un bouton (la liste est
+   cachée par défaut, chevron ▸/▾ à côté du titre). */
+.mission-cat.cat-toggle{cursor:pointer}
+.mission-cat.cat-toggle:active{transform:translateY(1px)}
+.mission-cat .cat-chevron{font-size:.92em;opacity:.85;flex:none}
 .mission-card{
   display:flex;gap:12px;background:linear-gradient(180deg,var(--carte),#FBF2DC);
   border:var(--ds-frame);border-radius:var(--radius);
@@ -953,7 +1006,13 @@ img{image-rendering:auto}
   font-size:.7rem;font-weight:800;border-radius:999px;padding:2px 9px;border:2px solid var(--ink);
   box-shadow:inset 0 -2px 0 rgba(0,0,0,.18);
 }
-.mission-cat.quest-cat{color:var(--dore-fonce)}
+/* Bannière de la section épinglée des Quêtes d'évolution : même
+   traitement que les autres sections, en doré profond (identité
+   dorée des quêtes) avec un halo en plus pour le côté « épinglé ». */
+.mission-cat.quest-cat{
+  background:linear-gradient(180deg,var(--dore-clair),var(--dore) 82%);color:var(--nuit-fonce);
+  box-shadow:0 0 0 3px rgba(201,162,39,.45), inset 0 0 0 2px rgba(255,253,244,.55), inset 0 -8px 0 rgba(0,0,0,.10), 0 3px 8px rgba(30,42,68,.16);
+}
 /* Pokémon concerné par une quête : chip verrouillée, toujours cochée. */
 .assign-chip.must-locked{border-color:var(--dore-fonce);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.85), inset 0 -3px 0 rgba(32,36,46,.06), 0 0 0 2px rgba(201,162,39,.5)}
 .must-tag{
