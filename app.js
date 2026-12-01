@@ -60,6 +60,12 @@ function defaultPlayer() {
     eventScenes: [],       // scènes de conclusion d'événements écrites par le MJ : {id, eventId, title, script, at, watched?}
     missions: {},          // id -> {status:'encours'|'terminee', team:[ids] (ancien format : assignee seul), startedAt, endsAt, doneAt}
     celebratedMissions: [], // ids des missions terminées déjà célébrées par la carte « Mission terminée » de l'accueil (affichée UNE seule fois par mission) — champ propre au joueur, le MJ ne le touche pas
+    quiz: { nextAt: null, reserve: [] }, // QUIZ D'OKUBA (2026-12-01) — champ propre au joueur : nextAt = fin du délai d'1 h entre deux quiz (null = prêt) ; reserve = colis gagnés sans équipe éligible, en attente d'envoi [{id, boosted}] (max 2)
+    quizPool: [],          // stock de questions du quiz, écrit par le MJ dans l'état partagé : [{q, choices:[4], answer, notion}] — l'appli CONSOMME la question affichée (seule écriture qu'elle fait sur ce champ MJ)
+    quizConsumed: [],      // textes des questions déjà consommées (filet anti-résurrection à l'adoption MJ) — champ propre au joueur
+    returnScenes: [],      // scènes de retour des colis lettre/potin, écrites par le MJ : [{id, missionId, kind:'lettre'|'potin', title, script?, text?, at, watched?}] — l'appli ne pose que le drapeau watched
+    gallery: [],           // photos des colis photo, écrites par le MJ : [{id, missionId, title, team:[noms], lieu, date, img}] — lecture seule côté appli
+    pokedexSeen: [],       // POKÉDEX (2026-12-01) : dexIds rencontrés HORS catalogue (visiteurs d'événements…), écrits par le MJ dans l'état partagé — lecture seule côté appli, absent = ignoré
     shopOffset: 0,
     watched: [],           // {scriptId, title, date}
     pendingApartes: [],    // demandes d'aparté en attente du MJ : {id, offerId, firstId, secondId, tier, title, requestedAt}
@@ -77,7 +83,7 @@ function defaultPlayer() {
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -235,6 +241,9 @@ async function syncPlayerFromMJ() {
     const prevHistory = Array.isArray(P.history) ? P.history : [];
     const prevWeightLog = Array.isArray(P.weightLog) ? P.weightLog : [];
     const prevCelebrated = Array.isArray(P.celebratedMissions) ? P.celebratedMissions : [];
+    const prevQuiz = (P && P.quiz && typeof P.quiz === "object") ? P.quiz : { nextAt: null, reserve: [] };
+    const prevConsumed = Array.isArray(P && P.quizConsumed) ? P.quizConsumed : [];
+    const prevReturns = Array.isArray(P && P.returnScenes) ? P.returnScenes : [];
     const prevStamps = (P && P.stamps) || {};
     P = remote;
     if (!P.stamps) P.stamps = {};
@@ -250,6 +259,13 @@ async function syncPlayerFromMJ() {
     if (!Array.isArray(P.history)) P.history = [];
     if (!Array.isArray(P.weightLog)) P.weightLog = [];
     if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = [];
+    if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] };
+    if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = [];
+    if (!Array.isArray(P.quizPool)) P.quizPool = [];
+    if (!Array.isArray(P.quizConsumed)) P.quizConsumed = [];
+    if (!Array.isArray(P.returnScenes)) P.returnScenes = [];
+    if (!Array.isArray(P.gallery)) P.gallery = [];
+    if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = [];
     /* Filet « progression » : history et weightLog sont écrits par le
        MJ ; fusion par date (distant fait foi, dates locales gardées)
        pour qu'un instantané MJ ancien n'efface pas de jours adoptés. */
@@ -259,6 +275,27 @@ async function syncPlayerFromMJ() {
        l'écrit jamais) — union des ids, pour qu'une mission déjà
        célébrée ne soit jamais re-célébrée après une adoption. */
     P.celebratedMissions = [...new Set([...P.celebratedMissions, ...prevCelebrated])];
+    /* Filet « quiz d'Okuba » (2026-12-01) : P.quiz est un champ propre
+       au joueur — l'adoption ne doit ni rouvrir un quiz déjà joué
+       (nextAt : le plus tardif des deux fait foi) ni perdre un colis
+       en réserve (union des réserves, dédupliquée, plafond 2).
+       Le quizPool, lui, est un champ MJ : l'état adopté fait foi,
+       SAUF les questions déjà consommées localement (quizConsumed),
+       qui ne doivent jamais ressusciter si l'instantané MJ est plus
+       ancien que la consommation. Les scènes de retour (returnScenes,
+       champ MJ) gardent leurs drapeaux watched locaux par id. */
+    const keyColis = c => c && c.id + (c.boosted ? "!" : "");
+    const reserveUnion = [...(Array.isArray(prevQuiz.reserve) ? prevQuiz.reserve : [])];
+    for (const c of P.quiz.reserve) if (c && c.id && !reserveUnion.some(x => keyColis(x) === keyColis(c))) reserveUnion.push(c);
+    const nextAts = [prevQuiz.nextAt, P.quiz.nextAt].filter(Boolean).map(t => Date.parse(t)).filter(n => !isNaN(n));
+    P.quiz = { nextAt: nextAts.length ? new Date(Math.max(...nextAts)).toISOString() : null, reserve: reserveUnion.slice(0, 2) };
+    P.quizConsumed = [...new Set([...prevConsumed, ...P.quizConsumed])].slice(-50);
+    if (P.quizConsumed.length) P.quizPool = P.quizPool.filter(q => !P.quizConsumed.includes(q && q.q));
+    for (const lr of prevReturns) {
+      if (!lr || !lr.watched) continue;
+      const rr = P.returnScenes.find(x => x && x.id === lr.id);
+      if (rr) rr.watched = true;
+    }
     preserveTodayStamps(prevStamps, P); // un pointage du jour ne se déverrouille jamais par adoption
     /* Filet « demandes d'aparté » : l'adoption reste intégrale, sauf que
        les demandes locales créées après le dernier état lu par le MJ
@@ -414,6 +451,8 @@ function showScreen(name) {
   if (name === "saisies") { renderDayLog(); renderSaisieLocks(); renderMealJournal(); renderProvisional(); renderSaisiesDay(); }
   if (name === "event") renderEvent();
   if (name === "progression") renderProgression();
+  if (name === "galerie") renderGalerie();
+  if (name === "pokedex") renderPokedex();
   if (name === "home") renderHome();
 }
 $$("[data-back]").forEach(b => b.addEventListener("click", () => showScreen(b.dataset.back)));
@@ -500,6 +539,8 @@ const AXIS_REAL = {
 function renderHome() {
   $("#home-opening-cta").classList.toggle("hidden", P.openingSeen);
   renderAparteAlert();
+  renderReturnCard();
+  renderReserveCard();
   renderEventBanner();
   renderDayResults();
   renderAbsenceCard();
@@ -584,11 +625,19 @@ function renderAbsenceCard() {
     <button class="action-btn aa-btn" id="btn-claim-absence">Récupérer</button>`;
   card.classList.remove("hidden");
   card.querySelector("#btn-claim-absence").addEventListener("click", () => {
-    let total2 = 0;
-    for (const { mid, m } of absencePending()) { P.missions[mid].recapPending = false; total2 += m.rewardPotins || 0; }
+    let total2 = 0, bonusColis = 0;
+    const colisLines = [];
+    for (const { mid, m } of absencePending()) {
+      P.missions[mid].recapPending = false; total2 += m.rewardPotins || 0;
+      // Bonus de colis : appliqués par applyColisCompletion (Potins
+      // crédités là-bas, une seule fois) — ici on ne fait que les
+      // compter pour le total annoncé.
+      const cc = applyColisCompletion(mid);
+      if (cc) { bonusColis += cc.potins; colisLines.push(...cc.lines); }
+    }
     if (total2) P.potins += total2;
     save(); renderBandeau(); renderHome();
-    toast(`🎁 +${total2} Potins récupérés — les héros de ces missions sont rentrés au village.`, 4200);
+    toast(`🎁 +${total2 + bonusColis} Potins récupérés — les héros de ces missions sont rentrés au village.${colisLines.length ? " " + colisLines.join(" ") : ""}`, 4200);
   });
 }
 
@@ -622,6 +671,7 @@ function renderCelebrationCards() {
       <h4 class="celeb-name">« ${m.title} »</h4>
       <p class="celeb-team">${team.map(id => { const r = residentById(id); return r ? `<span class="celeb-mate"><img src="${villageSprite(r.dex)}" alt="">${r.name}</span>` : ""; }).join("")}</p>
       <p class="celeb-reward">+${m.rewardPotins || 0} ${icon("potins")} à récupérer</p>
+      ${colisCelebHTML(mid)}
       <button class="action-btn celeb-claim" data-celeb-claim="${mid}">Récupérer</button>
     </div>`;
   }).join("");
@@ -637,6 +687,8 @@ function renderCelebrationCards() {
     if (!wrap.querySelector(".celeb-card")) { wrap.classList.add("hidden"); wrap.innerHTML = ""; }
   }));
   wrap.querySelectorAll("[data-celeb-claim]").forEach(b => b.addEventListener("click", () => claimCelebration(b.dataset.celebClaim)));
+  wrap.querySelectorAll("[data-return-play]").forEach(b => b.addEventListener("click", () => playReturnScene(b.dataset.returnPlay)));
+  wrap.querySelectorAll("[data-potin-read]").forEach(b => b.addEventListener("click", () => markPotinRead(b.dataset.potinRead)));
 }
 /* Récupération depuis une carte de célébration : EXACTEMENT le flux
    du tableau / de la carte « Pendant ton absence » pour CETTE
@@ -650,8 +702,9 @@ function claimCelebration(mid) {
   st.recapPending = false;
   const gain = m.rewardPotins || 0;
   if (gain) P.potins += gain;
+  const cc = applyColisCompletion(mid); // bonus du colis éventuel : appliqués ici, une seule fois
   save(); renderBandeau(); renderHome();
-  toast(`🎁 +${gain} Potins récupérés — ${teamNames(missionTeam(st))} rentre${missionTeam(st).length > 1 ? "nt" : ""} au village.`, 4200);
+  toast(`🎁 +${gain} Potins récupérés — ${teamNames(missionTeam(st))} rentre${missionTeam(st).length > 1 ? "nt" : ""} au village.${cc && cc.lines.length ? " " + cc.lines.join(" ") : ""}`, 4200);
 }
 
 /* ═══════════════ ENCART « MISSIONS EN COURS » DE L'ACCUEIL ═══════════════
@@ -717,6 +770,7 @@ function openMissionsHome() {
     <div class="mh-mission">
       <h4>${m.emoji ? m.emoji + " " : ""}${m.title}</h4>
       <p class="mh-end">${icon("hourglass")} Se termine à <strong>${fmtHeureFin(st.endsAt)}</strong> · dans ${fmtDans(st.endsAt - Date.now())}</p>
+      ${st.colis ? `<p class="mission-colis">📦 Colis : ${st.colis.emoji} ${st.colis.label}${st.colis.boosted ? " renforcé" : ""}</p>` : ""}
       <div class="mh-team">${mhTeamHTML(st)}</div>
     </div>`).join("");
   if (pend.length) {
@@ -752,8 +806,11 @@ $("#missions-home-overlay").addEventListener("click", e => { if (e.target.id ===
    absente ou partielle ; pour les jours clos, l'historique MJ fait
    foi. Les jours d'avant l'historique sont complétés au mieux par
    les signaux lisibles du dayLog local (libellés des pointages).
-   SECTIONS SELON LES AXES DÉBLOQUÉS (axisUnlocked : l'axe existe
-   dans AXES et dans MJ.gauges) : un axe verrouillé n'affiche RIEN,
+   SECTIONS SELON LES AXES DÉBLOQUÉS (axisUnlocked : la jauge de
+   l'axe existe dans MJ.gauges — déblocage ENTIÈREMENT piloté par
+   les données, amendement du joueur 2026-12-01 : aucun verrou codé
+   en dur, l'ajout de la jauge par le MJ débloque partout au
+   rechargement suivant) : un axe verrouillé n'affiche RIEN,
    pas même un teaser ; chaque futur axe débloqué (Grand Chantier)
    fera apparaître sa section dès qu'il entrera dans les jauges. */
 let progPeriod = 28;        // période affichée : 7 | 28 | Infinity (« tout »)
@@ -763,7 +820,13 @@ function dayAddStr(dstr, n) { return new Date(Date.parse(dstr + "T00:00:00Z") + 
 const MOIS_COURT = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 function fmtDayCourt(dstr) { const p = String(dstr || "").split("-").map(Number); return p.length === 3 ? `${p[2]} ${MOIS_COURT[p[1] - 1]}` : String(dstr || ""); }
 const fmtKg = kg => String(Math.round(kg * 10) / 10).replace(".", ",");
-function axisUnlocked(a) { return !!MJ && !!MJ.gauges && !!MJ.gauges[a] && AXES.includes(a); }
+/* Déblocage d'un axe = sa jauge existe dans les données MJ. AUCUN
+   verrou codé en dur (la liste AXES ne filtre plus ici) : quand le
+   MJ ajoutera la jauge d'un axe en base (fin de Grand Chantier),
+   toutes les mentions « à débloquer » (sélecteur des Pokédex,
+   bouton Pokédex des lieux, sections de progression) disparaîtront
+   au rechargement suivant, sans changement de code. */
+function axisUnlocked(a) { return !!MJ && !!MJ.gauges && !!MJ.gauges[a]; }
 
 function progEntryBase(d) { return { d, psy: null, exam: null, effort: null, eau: null, kcal: null, prot: null, plante: null }; }
 /* Construit la vue fusionnée des journées : Map date -> entrée +
@@ -2168,6 +2231,7 @@ function drawVillage() {
     ctx.fillText(label, cx, cy + 27);
     ctx.textBaseline = "alphabetic";
   }
+  updateQuizBadge(); // badge « ! » du quiz d'Okuba : suit le marcheur, visible seulement si un quiz est prêt
 }
 const WALK_SPEED = .032; // tuiles par image (~1,9 tuile/s à 60 i/s)
 /* Choix d'une nouvelle destination pour un habitant : un nœud du
@@ -2298,6 +2362,16 @@ const LIEU_META = {
   moulin:        { accent: "#DC7F36", deco: "okuba-01.png", tagline: "Un chantier, pour l'instant : le moulin se construira par le Grand Chantier du tableau des missions." },
   maisonJoueur:  { accent: "#8FA98F", deco: "okuba-01.png", tagline: "Ton futur chez-toi. Le terrain est prêt, les planches attendent leur heure." }
 };
+/* Bouton « Pokédex » des écrans de lieu (amendement du joueur,
+   2026-12-01) : chaque lieu À AXE ouvre directement le Pokédex de
+   son axe (pas le sélecteur). Table propre, indépendante de
+   LIEU_META.axis (qui pilote la carte « pointer cet axe ») : La
+   place → Sol et Le moulin → Électrik y figurent — il n'existe pas
+   d'écran de lieu « place » aujourd'hui (la place est la zone de la
+   Pointeuse, exclue), l'entrée est prête le jour où il existera.
+   Maison Commune, Boutique, Pointeuse : pas d'axe, pas de bouton.
+   La mention « à débloquer » suit axisUnlocked (données seules). */
+const LIEU_POKEDEX_AXIS = { dojo: "combat", jardins: "plante", source: "eau", bibliotheque: "psy", place: "sol", moulin: "electrik" };
 let currentLieu = null;
 const movedPanels = []; // { el, parent, next } à restaurer en quittant l'écran de lieu
 function movePanelInto(el, slot) {
@@ -2389,6 +2463,27 @@ function openLieu(id) {
   const gs = $("#lieu-go-saisies"); if (gs) gs.addEventListener("click", () => showScreen("saisies"));
   const ga = $("#lieu-go-axis"); if (ga) ga.addEventListener("click", () => { showScreen("saisies"); setTimeout(() => { const c = $(meta.card); if (c) c.scrollIntoView({ behavior: "smooth", block: "center" }); }, 60); });
   const gm = $("#lieu-go-missions"); if (gm) gm.addEventListener("click", () => openLieu("maisonCommune"));
+  /* Gros bouton Pokédex en bas de l'écran du lieu (amendement du
+     joueur, 2026-12-01) : visuel d'appareil Pokédex rouge, pleine
+     largeur, sous la zone d'action et avant le « Retour au village »
+     du bas d'écran. Il ouvre DIRECTEMENT la grille de l'axe du lieu
+     (le retour depuis la grille ramène au sélecteur, comportement
+     standard). Présent même si l'axe est verrouillé (grille
+     consultable), avec la mention « à débloquer ». */
+  const dexAxis = LIEU_POKEDEX_AXIS[id];
+  if (dexAxis) {
+    const a = POKEDEX_AXES.find(x => x.id === dexAxis);
+    if (a) {
+      const wrap = document.createElement("div");
+      wrap.innerHTML = `<button class="pokedex-device-btn" id="lieu-pokedex-btn" type="button">
+        <span class="pdx-lens" aria-hidden="true"></span>
+        <span class="pdx-text"><strong>Pokédex ${a.label}</strong><small>Pokémon de type ${a.typeLabel}${axisUnlocked(dexAxis) ? "" : " · à débloquer"}</small></span>
+        <span class="pdx-chevron" aria-hidden="true">›</span>
+      </button>`;
+      $("#lieu-body").appendChild(wrap);
+      wrap.querySelector("#lieu-pokedex-btn").addEventListener("click", () => { showScreen("pokedex"); openPokedexAxis(dexAxis); });
+    }
+  }
   showScreen("lieu");
 }
 $$(".lieu-back").forEach(b => b.addEventListener("click", () => showScreen("village")));
@@ -2404,7 +2499,7 @@ document.addEventListener("DOMContentLoaded", () => {
   cv.addEventListener("click", e => {
     const w = walkerAt(e.clientX, e.clientY);
     if (w) { openFiche(w.id); return; }
-    if (okubaAt(e.clientX, e.clientY)) { showOkubaBubble(); return; } // sa phrase du jour
+    if (okubaAt(e.clientX, e.clientY)) { if (quizReady()) openQuiz(); else showOkubaBubble(); return; } // quiz prêt → le quiz ; sinon, sa phrase du jour
     const { px, py } = canvasPoint(e.clientX, e.clientY);
     const z = zoneAt(px, py);
     if (z) lieuAction(z.lieu);
@@ -2534,7 +2629,12 @@ function jalonChecklistHTML(r) {
 function renderVillagePanels() { renderRegistre(); renderAbsents(); }
 function renderRegistre() {
   $("#vpanel-registre").innerHTML = `
-    <div class="reg-head"><img class="okuba-deco-sm" src="assets/okuba/okuba-03.png" alt="" aria-hidden="true">${icon("book")} <strong>Registre du Village</strong> — ${MJ.residents.length} espèce(s) rencontrée(s) sur le périmètre Gén. 1–4 (493). Le Registre garde la trace de tous les habitants, pour toujours.</div>
+    <div class="reg-head"><img class="okuba-deco-sm" src="assets/okuba/okuba-03.png" alt="" aria-hidden="true">${icon("book")} <strong>Registre du Village</strong> — ${MJ.residents.length} espèce(s) rencontrée(s) sur le périmètre Gén. 1–4 (493). Le Registre garde la trace de tous les habitants, pour toujours.
+      <div class="reg-head-btns">
+        <button class="buy-btn" id="btn-go-pokedex">${icon("book")} Pokédex du village</button>
+        <button class="buy-btn" id="btn-go-galerie">${icon("camera")} Galerie des missions</button>
+      </div>
+    </div>
     ${MJ.residents.map(r => {
       const st = residentStatus(r.id);
       return `<div class="resident-card">
@@ -2545,10 +2645,13 @@ function renderRegistre() {
           <p class="fiche-row"><span class="fiche-label">Espèce</span><span>${r.species}</span></p>
           <p class="fiche-row"><span class="fiche-label">Type</span><span>${axisIcon(r.axis, "ti-sm")} ${(MJ.gauges[r.axis] || {}).label || r.axis} · ${(MJ.gauges[r.axis] || {}).lieu || ""}</span></p>
           <p class="fiche-row"><span class="fiche-label">Compétence</span><span><strong>${r.skill}</strong> <span class="skill-dots">${"●".repeat(r.skillLevel)}${"○".repeat(3 - r.skillLevel)}</span> niv. ${r.skillLevel}/3</span></p>
+          <p class="fiche-row"><span class="fiche-label">Caractère</span><span>${caractereRevele(r) ? r.caracterePublic : "Inconnu"}</span></p>
           ${jalonChecklistHTML(r)}
           <p class="res-note">${r.arrivedNote}</p>
         </div></div>`;
     }).join("")}`;
+  const bp = $("#btn-go-pokedex"); if (bp) bp.addEventListener("click", () => showScreen("pokedex"));
+  const bg = $("#btn-go-galerie"); if (bg) bg.addEventListener("click", () => showScreen("galerie"));
 }
 function renderAbsents() {
   const enMission = MJ.residents.filter(r => residentStatus(r.id) === "mission");
@@ -2676,7 +2779,16 @@ function renderMissions() {
   }
   const dispoActives = cats.dispo.length + quests.length;
   $("#missions-badge").textContent = dispoActives || "";
+  // Bandeau « Colis en réserve » (quiz d'Okuba) : les colis gagnés
+  // sans équipe éligible attendent ici ; bouton « Envoyer » vers une
+  // mission en cours éligible (sans colis, ≥ 1 h avant sa fin).
+  const reserve = (P.quiz && Array.isArray(P.quiz.reserve)) ? P.quiz.reserve : [];
+  const reserveStrip = reserve.length ? `<div class="reserve-strip">
+      <h4 class="reserve-title">📦 Colis en réserve (${reserve.length}/2)</h4>
+      ${reserve.map((c, i) => { const def = COLIS[c.id]; return def ? `<div class="reserve-item"><span class="reserve-colis">${def.emoji} ${def.label}${c.boosted ? " renforcé" : ""}</span><button class="buy-btn reserve-send" data-reserve-send="${i}">Envoyer à une équipe</button></div>` : ""; }).join("")}
+    </div>` : "";
   $("#missions-list").innerHTML = `
+    ${reserveStrip}
     ${quests.length ? `<h4 class="mission-cat quest-cat">${icon("moon-stone")} Quêtes d'évolution <span class="count">(${quests.length})</span></h4>
     ${quests.map(missionCardHTML).join("")}` : ""}
     <h4 class="mission-cat cat-dispo">${icon("poke-ball")} Disponibles <span class="count">(${cats.dispo.length})</span></h4>
@@ -2686,6 +2798,7 @@ function renderMissions() {
     <h4 class="mission-cat cat-terminee cat-toggle" data-cat-toggle="terminee" role="button" tabindex="0" aria-expanded="false" aria-controls="missions-term-body">${icon("check")} Terminées <span class="cat-chevron" aria-hidden="true">▸</span> <span class="count">(${cats.terminee.length})</span></h4>
     <div class="cat-body hidden" id="missions-term-body">${cats.terminee.map(missionCardHTML).join("") || `<p class="empty-note">Aucune mission terminée pour l'instant.</p>`}</div>`;
   bindMissionCards($("#missions-list"));
+  $$("#missions-list [data-reserve-send]").forEach(b => b.addEventListener("click", () => openReserveSend(+b.dataset.reserveSend)));
   // Section « Terminées » DÉPLIABLE (demande du joueur, 2026-12-01) :
   // la bannière sert de bouton, la liste est cachée par défaut.
   // État purement visuel et local à ce rendu : chaque nouveau rendu
@@ -2732,7 +2845,8 @@ function missionCardHTML(m) {
       <div class="mission-body"><h4>${m.title}${missionEventBadge(m)}${missionQuestBadge(m)}</h4>
       <p class="mission-obj">${m.desc}</p>
       <p class="mission-meta"><span>${icon("town-map")} ${m.lieu}</span><span>${icon("clock")} ${dureeMission(m)}</span><span class="reward">+${m.rewardPotins} ${icon("potins")}</span></p>
-      <p class="mission-status">${icon("hammer")} En cours : ${teamNames(team)} ${team.length > 1 ? "sont" : "est"} sur le coup.${m.evolutionQuest ? "" : ` <span class="mission-countdown" data-ends-at="${st.endsAt}">${icon("hourglass")} ${fmtRemaining(st.endsAt - Date.now())}</span>`}</p></div></div>`;
+      <p class="mission-status">${icon("hammer")} En cours : ${teamNames(team)} ${team.length > 1 ? "sont" : "est"} sur le coup.${m.evolutionQuest ? "" : ` <span class="mission-countdown" data-ends-at="${st.endsAt}">${icon("hourglass")} ${fmtRemaining(st.endsAt - Date.now())}</span>`}</p>
+      ${st.colis ? `<p class="mission-colis">📦 Colis : ${st.colis.emoji} ${st.colis.label}${st.colis.boosted ? " renforcé" : ""}</p>` : ""}</div></div>`;
     }
     if (st.status === "terminee") return `<div class="${missionCardCls(m)}">
       <div class="mission-vignette">${m.emoji}</div>
@@ -2879,12 +2993,626 @@ setInterval(() => {
       const m = MJ.missions.find(x => x.id === mid);
       if (m) {
         if (bootFlips) st.recapPending = true;
-        else { const team = missionTeam(st); P.potins += m.rewardPotins; toast(`✅ Mission terminée : « ${m.title} » — +${m.rewardPotins} 🪙 ! ${teamNames(team)} rentre${team.length > 1 ? "nt" : ""} au village.`, 5200); }
+        else { const team = missionTeam(st); P.potins += m.rewardPotins; const cc = applyColisCompletion(mid); toast(`✅ Mission terminée : « ${m.title} » — +${m.rewardPotins} 🪙 ! ${teamNames(team)} rentre${team.length > 1 ? "nt" : ""} au village.${cc && cc.lines.length ? " " + cc.lines.join(" ") : ""}`, 5200); }
       }
     }
   }
   if (changed) { save(); renderBandeau(); if (!$("#missions-overlay").classList.contains("hidden")) renderMissions(); if (!$("#screen-home").classList.contains("hidden")) renderHome(); if (!$("#screen-event").classList.contains("hidden")) renderEvent(); renderVillagePanels(); initWalkers(); }
 }, 2000);
+
+/* ═══════════════ QUIZ D'OKUBA & COLIS (mécanique validée par le joueur, 2026-12-01) ═══════════════
+   Toutes les heures, un quiz JLPT N2 devient prêt : badge « ! » ROUGE
+   au-dessus d'Okuba dans le village (voir updateQuizBadge, dessiné à
+   chaque image de drawVillage). Toucher Okuba ouvre le quiz ; bonne
+   réponse → choix entre 2 colis tirés (5 % de légendaire par
+   emplacement), puis envoi à une équipe en mission. Les questions
+   vivent dans le stock MJ `P.quizPool` ([{q, choices:[4], answer,
+   notion}]) : l'appli CONSOMME la question affichée, juste ou faux,
+   et repousse le prochain quiz d'1 h (P.quiz.nextAt, champ joueur).
+   AMENDEMENT n°1 du joueur — ÉLIGIBILITÉ des missions cibles, au gain
+   comme à l'envoi depuis la réserve : (a) la mission ne porte AUCUN
+   colis ; (b) il reste AU MOINS 1 HEURE avant sa fin (le MJ a ainsi
+   le temps de préparer les contenus avant le retour de l'équipe).
+   AMENDEMENT n°2 — GÉNÉRATION À L'ENVOI : chaque envoi journalise un
+   input `colis_envoye` {missionId, title, team, lieu, colisId,
+   endsAt} pour TOUS les colis (+ `colis_parcours` pour la Boisson
+   protéinée) ; le MJ prépare lettre, potin et photo PENDANT la
+   mission et les dépose dans `P.returnScenes` / `P.gallery` (clé
+   missionId). AUCUN input n'est journalisé à la récupération.
+   Effets TEMPS à l'envoi (endsAt avancé) ; effets COMPLÉTION à la
+   récupération (applyColisCompletion, une seule fois, drapeau
+   st.colisDone) — les affinités incrémentent DIRECTEMENT la jauge :
+   le guetteur détectera le franchissement de seuil, l'appli ne
+   déclenche aucune arrivée. Réserve (P.quiz.reserve, max 2) : colis
+   gagnés sans équipe éligible, envoyables depuis l'accueil ou le
+   tableau des missions. */
+const COLIS = {
+  encas:       { emoji: "🍙", label: "En-cas de la Pointeuse", desc: "+10 Potins à la fin de la mission", descBoost: "+20 Potins à la fin de la mission" },
+  dessert:     { emoji: "🍰", label: "Dessert du village", desc: "+25 Potins à la fin de la mission", descBoost: "+40 Potins à la fin de la mission" },
+  piece:       { emoji: "🪙", label: "Pièce porte-bonheur", desc: "+1 Potin par heure de mission, à la fin", descBoost: "+2 Potins par heure de mission, à la fin" },
+  aimant:      { emoji: "🧲", label: "Aimant à Potins", desc: "Récompense de la mission +50 % à la fin", descBoost: "Récompense de la mission +100 % à la fin" },
+  outil:       { emoji: "🧰", label: "Outil bien affûté", desc: "La mission finit 30 min plus tôt", descBoost: "La mission finit 1 h plus tôt" },
+  carte:       { emoji: "🗺️", label: "Carte annotée", desc: "La mission finit 15 % plus tôt", descBoost: "La mission finit 25 % plus tôt" },
+  sablier:     { emoji: "⏳", label: "Sablier pressé", desc: "La mission finit 2 h plus tôt", descBoost: "La mission finit 3 h plus tôt" },
+  ramen:       { emoji: "🍜", label: "Bol de ramen", desc: "La mission finit 1 h plus tôt, +5 Potins à la fin", descBoost: "La mission finit 2 h plus tôt, +10 Potins à la fin" },
+  coupdepouce: { emoji: "⭐", label: "Coup de pouce du lieu", desc: "+1 affinité pour l'axe du lieu, à la fin", descBoost: "+2 affinité pour l'axe du lieu, à la fin" },
+  adresse:     { emoji: "🎯", label: "Colis adressé", desc: "+1 affinité pour un axe au choix, à la fin", descBoost: "+2 affinité pour un axe au choix, à la fin" },
+  lettre:      { emoji: "💌", label: "Lettre pour l'équipe", desc: "Le MJ écrira une mini-scène du retour de l'équipe", descBoost: "Le MJ écrira une mini-scène du retour de l'équipe" },
+  potin:       { emoji: "🗞️", label: "Potin d'Okuba", desc: "Okuba glissera un potin sur un habitant au retour de l'équipe", descBoost: "Okuba glissera un potin sur un habitant au retour de l'équipe" },
+  photo:       { emoji: "📸", label: "Appareil photo jetable", desc: "L'équipe rapportera une photo de la mission (Galerie)", descBoost: "L'équipe rapportera une photo de la mission (Galerie)" },
+  surprise:    { emoji: "🎁", label: "Colis surprise", desc: "Se transforme en un colis simple RENFORCÉ, au hasard", descBoost: "" },
+  proteine:    { emoji: "🥤", label: "Boisson protéinée", desc: "+1 point de parcours pour un membre de l'équipe (via le MJ)", descBoost: "", legendaire: true },
+  dore:        { emoji: "🌟", label: "Colis doré", desc: "+2 affinité pour l'axe du lieu ET +20 Potins, à la fin", descBoost: "", legendaire: true }
+};
+const COLIS_SIMPLES = ["encas", "dessert", "piece", "aimant", "outil", "carte", "sablier", "ramen", "coupdepouce", "adresse", "lettre", "potin", "photo", "surprise"];
+const COLIS_LEGENDAIRES = ["proteine", "dore"];
+const COLIS_RESERVE_MAX = 2;
+const COLIS_MIN_RESTANT_MS = 3600000; // amendement n°1 : au moins 1 h avant la fin de la mission
+const LIEU_AXIS = { "La Source": "eau", "Les jardins": "plante", "Le dojo": "combat", "La bibliothèque": "psy", "La place": "sol", "La Rue principale": "sol", "Le moulin — emplacement": "electrik" };
+
+function quizReady() {
+  if (!P || !Array.isArray(P.quizPool) || !P.quizPool.length) return false;
+  const na = P.quiz && P.quiz.nextAt ? Date.parse(P.quiz.nextAt) : NaN;
+  return isNaN(na) || Date.now() >= na;
+}
+/* Missions cibles d'un colis (amendement n°1) : en cours, SANS colis,
+   et à au moins 1 h de leur fin. */
+function colisTargets() {
+  if (!P || !MJ) return [];
+  return Object.entries(P.missions)
+    .filter(([, st]) => st.status === "encours" && !st.colis && (st.endsAt - Date.now()) >= COLIS_MIN_RESTANT_MS)
+    .map(([mid, st]) => ({ mid, st, m: MJ.missions.find(x => x.id === mid) }))
+    .filter(x => x.m)
+    .sort((a, b) => a.st.endsAt - b.st.endsAt);
+}
+/* Tirage d'un emplacement : 5 % de légendaire, sinon un simple. */
+function drawColisSlot(rand) {
+  if (rand() < 0.05) return { id: COLIS_LEGENDAIRES[Math.floor(rand() * COLIS_LEGENDAIRES.length)], boosted: false };
+  return { id: COLIS_SIMPLES[Math.floor(rand() * COLIS_SIMPLES.length)], boosted: false };
+}
+/* Paire proposée au joueur : jamais deux fois le même colis. */
+function drawColisPair(rand) {
+  rand = rand || Math.random;
+  const a = drawColisSlot(rand);
+  let b = drawColisSlot(rand), tries = 0;
+  while (b.id === a.id && tries < 10) { b = drawColisSlot(rand); tries++; }
+  if (b.id === a.id) { // aléa dégénéré (constant) : le suivant du catalogue complet
+    const pool = COLIS_SIMPLES.concat(COLIS_LEGENDAIRES);
+    b = { id: pool[(pool.indexOf(a.id) + 1) % pool.length], boosted: false };
+  }
+  return [a, b];
+}
+/* Le Colis surprise se transforme IMMÉDIATEMENT en un simple RENFORCÉ. */
+function transformSurprise(rand) {
+  rand = rand || Math.random;
+  const pool = COLIS_SIMPLES.filter(id => id !== "surprise");
+  return { id: pool[Math.floor(rand() * pool.length)], boosted: true };
+}
+/* Badge « ! » rouge au-dessus d'Okuba : élément DOM positionné en %
+   de la scène (même logique que sa bulle), rafraîchi à chaque image
+   du village ; invisible dès que le quiz n'est plus prêt. */
+function updateQuizBadge() {
+  const b = $("#okuba-quiz-badge");
+  if (!b) return;
+  if (!quizReady() || !okubaWalker) { b.classList.add("hidden"); return; }
+  const cx = okubaWalker.x * TILE + TILE / 2;
+  const top = okubaWalker.y * TILE + TILE / 2 - VILLAGE_SPRITE - 46;
+  b.style.left = (cx / (COLS * TILE) * 100) + "%";
+  b.style.top = (top / (ROWS * TILE) * 100) + "%";
+  b.classList.remove("hidden");
+}
+
+/* ── Modale du quiz : machine à étapes ──
+   question → (faux) wrong | (juste) pair → [surprise] → team →
+   [axis si Colis adressé | member si Boisson protéinée] → done ;
+   sans équipe éligible : pair → reserveDone ; réserve pleine :
+   reserveFull. L'envoi depuis la réserve entre directement à « team »
+   (openReserveSend). */
+let quizUI = null;
+function openQuiz() {
+  if (!quizReady()) return;
+  quizUI = { step: "question", question: P.quizPool[0], pair: null, chosen: null, mid: null, fromReserve: null, doneText: "" };
+  $("#quiz-overlay").classList.remove("hidden");
+  renderQuiz();
+}
+function closeQuiz() { $("#quiz-overlay").classList.add("hidden"); quizUI = null; }
+$("#btn-close-quiz").addEventListener("click", closeQuiz);
+$("#quiz-overlay").addEventListener("click", e => { if (e.target.id === "quiz-overlay") closeQuiz(); });
+function bindQuizClose(box) { box.querySelectorAll("[data-quiz-close]").forEach(b => b.addEventListener("click", closeQuiz)); }
+function renderQuiz() {
+  const box = $("#quiz-content");
+  if (!box || !quizUI) return;
+  const q = quizUI;
+  if (q.step === "question") {
+    const qu = q.question;
+    box.innerHTML = `
+      <p class="quiz-okuba">Okuba brandit une fiche de la pointeuse : « Quiz de la Pointeuse ! Une question de japonais N2 — si tu réponds juste, je te laisse choisir un colis pour une équipe en mission. »</p>
+      ${qu.notion ? `<p class="quiz-notion">${qu.notion}</p>` : ""}
+      <p class="quiz-question">${qu.q}</p>
+      <div class="quiz-choices">${qu.choices.map((c, i) => `<button class="quiz-choice" data-quiz-choice="${i}">${c}</button>`).join("")}</div>`;
+    box.querySelectorAll("[data-quiz-choice]").forEach(b => b.addEventListener("click", () => answerQuiz(+b.dataset.quizChoice)));
+    return;
+  }
+  if (q.step === "wrong") {
+    box.innerHTML = `
+      <p class="quiz-verdict ko">❌ Pas tout à fait.</p>
+      <p class="quiz-okuba">La bonne réponse était : <strong>${q.question.choices[q.question.answer]}</strong>. Okuba tamponne la fiche sans un mot de plus. Prochain quiz dans une heure.</p>
+      <button class="action-btn" data-quiz-close="1">Fermer</button>`;
+    bindQuizClose(box);
+    return;
+  }
+  if (q.step === "pair") {
+    const dest = colisTargets().length ? "Choisis le colis, puis l'équipe qui le recevra." : "Aucune équipe n'est en mission éligible : ton colis partira en réserve.";
+    box.innerHTML = `
+      <p class="quiz-verdict ok">✅ Bonne réponse !</p>
+      <p class="quiz-okuba">Okuba te présente deux colis. ${dest}</p>
+      <div class="colis-pair">${q.pair.map((c, i) => { const d = COLIS[c.id]; return `<button class="colis-card${d.legendaire ? " legendaire" : ""}" data-quiz-colis="${i}">
+        <span class="colis-emoji">${d.emoji}</span>
+        <span class="colis-label">${d.label}</span>
+        ${d.legendaire ? `<span class="colis-tag">LÉGENDAIRE</span>` : ""}
+        <span class="colis-desc">${d.desc}</span>
+      </button>`; }).join("")}</div>`;
+    box.querySelectorAll("[data-quiz-colis]").forEach(b => b.addEventListener("click", () => chooseColis(+b.dataset.quizColis)));
+    return;
+  }
+  if (q.step === "surprise") {
+    const d = COLIS[q.chosen.id];
+    box.innerHTML = `
+      <p class="quiz-verdict ok">🎁 Le colis surprise se transforme…</p>
+      <div class="colis-pair single"><div class="colis-card boosted">
+        <span class="colis-emoji">${d.emoji}</span>
+        <span class="colis-label">${d.label} <span class="colis-tag">RENFORCÉ</span></span>
+        <span class="colis-desc">${d.descBoost || d.desc}</span>
+      </div></div>
+      <button class="action-btn" data-quiz-continue="1">Continuer</button>`;
+    box.querySelector("[data-quiz-continue]").addEventListener("click", proceedColisDestination);
+    return;
+  }
+  if (q.step === "team") {
+    const targets = colisTargets();
+    const d = COLIS[q.chosen.id];
+    box.innerHTML = `
+      <p class="quiz-okuba">${d.emoji} <strong>${d.label}${q.chosen.boosted ? " renforcé" : ""}</strong> — à quelle équipe l'envoyer ? (missions en cours, sans colis, à plus d'1 h de leur fin)</p>
+      <div class="quiz-teams">${targets.map(({ mid, m, st }) => `<button class="quiz-team" data-quiz-team="${mid}">
+        <span class="quiz-team-title">${m.emoji ? m.emoji + " " : ""}${m.title}</span>
+        <span class="quiz-team-meta">Se termine à ${fmtHeureFin(st.endsAt)} · dans ${fmtDans(st.endsAt - Date.now())}</span>
+        <span class="mh-team">${mhTeamHTML(st)}</span>
+      </button>`).join("") || `<p class="empty-note">Plus aucune équipe éligible pour le moment.</p>`}</div>`;
+    box.querySelectorAll("[data-quiz-team]").forEach(b => b.addEventListener("click", () => chooseColisTeam(b.dataset.quizTeam)));
+    return;
+  }
+  if (q.step === "axis") {
+    box.innerHTML = `
+      <p class="quiz-okuba">🎯 Colis adressé : pour quel axe l'affinité comptera-t-elle à la fin de la mission ?</p>
+      <div class="quiz-choices">${AXES.filter(axisUnlocked).map(a => `<button class="quiz-choice" data-quiz-axis="${a}">${axisIcon(a, "ti-mini")} ${MJ.gauges[a].label}</button>`).join("")}</div>`;
+    box.querySelectorAll("[data-quiz-axis]").forEach(b => b.addEventListener("click", () => sendColis(quizUI.mid, quizUI.chosen, { axis: b.dataset.quizAxis })));
+    return;
+  }
+  if (q.step === "member") {
+    const st = P.missions[q.mid];
+    const team = st ? missionTeam(st) : [];
+    box.innerHTML = `
+      <p class="quiz-okuba">🥤 Boisson protéinée : quel membre de l'équipe la boit ? (+1 point de parcours, transmis au MJ)</p>
+      <div class="quiz-teams">${team.map(id => { const r = residentById(id); return r ? `<button class="quiz-team" data-quiz-member="${id}"><span class="mh-team"><span class="lieu-pres-chip"><img src="${villageSprite(r.dex)}" alt=""> ${r.name}</span></span></button>` : ""; }).join("")}</div>`;
+    box.querySelectorAll("[data-quiz-member]").forEach(b => b.addEventListener("click", () => sendColis(quizUI.mid, quizUI.chosen, { residentId: b.dataset.quizMember })));
+    return;
+  }
+  if (q.step === "reserveDone") {
+    const d = COLIS[q.chosen.id];
+    box.innerHTML = `
+      <p class="quiz-verdict ok">📦 En réserve !</p>
+      <p class="quiz-okuba">${d.emoji} <strong>${d.label}${q.chosen.boosted ? " renforcé" : ""}</strong> attend dans la réserve (accueil ou tableau des missions) : tu pourras l'envoyer à une équipe en mission quand tu voudras.</p>
+      <button class="action-btn" data-quiz-close="1">Fermer</button>`;
+    bindQuizClose(box);
+    return;
+  }
+  if (q.step === "reserveFull") {
+    box.innerHTML = `
+      <p class="quiz-verdict ok">✅ Bonne réponse !</p>
+      <p class="quiz-okuba">Okuba désigne la réserve, pleine à craquer : « Deux colis en attente, c'est le maximum du règlement. Envoie-les d'abord — le prochain quiz arrive dans une heure. »</p>
+      <button class="action-btn" data-quiz-close="1">Fermer</button>`;
+    bindQuizClose(box);
+    return;
+  }
+  if (q.step === "done") {
+    box.innerHTML = `
+      <p class="quiz-verdict ok">📦 Colis envoyé !</p>
+      <p class="quiz-okuba">${q.doneText || "L'équipe le recevra sur le terrain."}</p>
+      <button class="action-btn" data-quiz-close="1">Fermer</button>`;
+    bindQuizClose(box);
+    return;
+  }
+}
+function answerQuiz(idx) {
+  if (!quizUI || quizUI.step !== "question") return;
+  const qu = quizUI.question;
+  const ok = idx === qu.answer;
+  // Consommation : la question affichée est retirée du pool, juste ou faux.
+  const qi = P.quizPool.indexOf(qu);
+  if (qi >= 0) P.quizPool.splice(qi, 1);
+  if (qu.q && !P.quizConsumed.includes(qu.q)) { P.quizConsumed.push(qu.q); if (P.quizConsumed.length > 50) P.quizConsumed = P.quizConsumed.slice(-50); }
+  if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] };
+  if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = [];
+  P.quiz.nextAt = new Date(Date.now() + 3600000).toISOString(); // prochain quiz dans 1 h, réussi ou raté
+  save();
+  if (!ok) { quizUI.step = "wrong"; renderQuiz(); return; }
+  const targets = colisTargets();
+  if (!targets.length && P.quiz.reserve.length >= COLIS_RESERVE_MAX) { quizUI.step = "reserveFull"; renderQuiz(); return; }
+  quizUI.pair = drawColisPair();
+  quizUI.step = "pair";
+  renderQuiz();
+}
+function chooseColis(i) {
+  if (!quizUI || quizUI.step !== "pair") return;
+  const c = quizUI.pair[i];
+  if (!c) return;
+  if (c.id === "surprise") { quizUI.chosen = transformSurprise(); quizUI.step = "surprise"; renderQuiz(); return; }
+  quizUI.chosen = c;
+  proceedColisDestination();
+}
+function proceedColisDestination() {
+  if (!quizUI || !quizUI.chosen) return;
+  if (colisTargets().length) { quizUI.step = "team"; renderQuiz(); return; }
+  // Aucune équipe éligible : le colis part en réserve (plafond déjà vérifié à la réponse).
+  if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = [];
+  if (P.quiz.reserve.length < COLIS_RESERVE_MAX) P.quiz.reserve.push({ id: quizUI.chosen.id, boosted: !!quizUI.chosen.boosted });
+  save(); renderHome();
+  quizUI.step = "reserveDone"; renderQuiz();
+}
+function chooseColisTeam(mid) {
+  if (!quizUI || quizUI.step !== "team") return;
+  quizUI.mid = mid;
+  if (quizUI.chosen.id === "adresse") { quizUI.step = "axis"; renderQuiz(); return; }
+  if (quizUI.chosen.id === "proteine") { quizUI.step = "member"; renderQuiz(); return; }
+  sendColis(mid, quizUI.chosen, {});
+}
+/* Envoi depuis la réserve : entrée directe à l'étape « équipe ». */
+function openReserveSend(idx) {
+  const c = P && P.quiz && Array.isArray(P.quiz.reserve) ? P.quiz.reserve[idx] : null;
+  if (!c || !COLIS[c.id]) return;
+  if (!colisTargets().length) { toast("⏳ Aucune équipe en mission éligible pour recevoir un colis (mission en cours, sans colis, à plus d'1 h de sa fin)."); return; }
+  quizUI = { step: "team", question: null, pair: null, chosen: { id: c.id, boosted: !!c.boosted }, mid: null, fromReserve: idx, doneText: "" };
+  $("#quiz-overlay").classList.remove("hidden");
+  renderQuiz();
+}
+
+/* ── Envoi d'un colis à une mission ──
+   Attache le colis à l'état de la mission, applique les effets TEMPS
+   (fin avancée), journalise `colis_envoye` pour TOUS les colis
+   (amendement n°2 : le MJ prépare les contenus pendant la mission) et
+   `colis_parcours` pour la Boisson protéinée. Si l'envoi vient de la
+   réserve, l'entrée en est retirée. */
+function colisTimeAdvanceMs(colis, m) {
+  const b = !!colis.boosted;
+  switch (colis.id) {
+    case "outil": return (b ? 60 : 30) * 60000;
+    case "carte": return Math.round(missionDurationMs(m) * (b ? 0.25 : 0.15));
+    case "sablier": return (b ? 3 : 2) * 3600000;
+    case "ramen": return (b ? 2 : 1) * 3600000;
+    default: return 0;
+  }
+}
+function sendColis(mid, colis, extra) {
+  const st = P.missions[mid];
+  const m = MJ.missions.find(x => x.id === mid);
+  if (!st || !m || !COLIS[colis.id]) return;
+  const def = COLIS[colis.id];
+  st.colis = { id: colis.id, label: def.label, emoji: def.emoji, boosted: !!colis.boosted, appliedData: {} };
+  if (extra && extra.axis) st.colis.appliedData.axis = extra.axis;
+  if (extra && extra.residentId) st.colis.appliedData.residentId = extra.residentId;
+  const adv = colisTimeAdvanceMs(colis, m);
+  if (adv) st.endsAt -= adv;
+  logInput("colis_envoye", { missionId: mid, title: m.title, team: missionTeam(st), lieu: m.lieu, colisId: colis.id, endsAt: new Date(st.endsAt).toISOString() });
+  if (colis.id === "proteine" && extra && extra.residentId) logInput("colis_parcours", { missionId: mid, residentId: extra.residentId });
+  if (quizUI && typeof quizUI.fromReserve === "number") { P.quiz.reserve.splice(quizUI.fromReserve, 1); quizUI.fromReserve = null; }
+  save(); renderBandeau();
+  if (!$("#missions-overlay").classList.contains("hidden")) renderMissions();
+  if (!$("#screen-home").classList.contains("hidden")) renderHome();
+  if (!$("#screen-village").classList.contains("hidden")) renderVillagePanels();
+  if (quizUI) {
+    quizUI.doneText = `Okuba glisse ${def.emoji} <strong>${def.label}${colis.boosted ? " renforcé" : ""}</strong> dans le sac de l'équipe « ${m.title} ».${adv ? ` La fin de la mission avance à <strong>${fmtHeureFin(st.endsAt)}</strong>.` : ""}`;
+    quizUI.step = "done";
+    renderQuiz();
+  }
+}
+
+/* ── Effets de COMPLÉTION des colis ──
+   Calcul PUR (aperçu des cartes de célébration) : colisCompletionCalc.
+   Application (une seule fois, drapeau st.colisDone) :
+   applyColisCompletion — appelée par les trois chemins de
+   récupération (carte de célébration, carte « Pendant ton absence »,
+   bascule en pleine session). Les affinités incrémentent directement
+   P.gauges : AUCUN seuil n'est traité ici (le guetteur s'en charge),
+   aucune arrivée n'est déclenchée côté appli. Si l'axe est verrouillé
+   (absent des jauges actuelles), repli : +5 Potins par point
+   d'affinité. Aucun input n'est journalisé ici (amendement n°2). */
+function colisCompletionCalc(mid) {
+  const st = P.missions[mid];
+  const m = MJ.missions.find(x => x.id === mid);
+  if (!st || !m || !st.colis) return null;
+  const c = st.colis, b = !!c.boosted;
+  const out = { potins: 0, gauge: null, lines: [] };
+  const head = `Colis ${c.emoji} :`;
+  const axisLieu = LIEU_AXIS[m.lieu] || "plante";
+  const affinite = (axis, pts) => {
+    if (axis && MJ.gauges[axis] && typeof P.gauges[axis] === "number") {
+      out.gauge = { axis, pts };
+      out.lines.push(`${head} +${pts} affinité (${MJ.gauges[axis].label})`);
+    } else {
+      out.potins += 5 * pts;
+      out.lines.push(`${head} +${5 * pts} Potins (l'axe du lieu n'est pas encore débloqué)`);
+    }
+  };
+  switch (c.id) {
+    case "encas": out.potins += b ? 20 : 10; out.lines.push(`${head} +${b ? 20 : 10} Potins`); break;
+    case "dessert": out.potins += b ? 40 : 25; out.lines.push(`${head} +${b ? 40 : 25} Potins`); break;
+    case "piece": { const h = Math.max(1, Math.round((m.durationMinutes || 180) / 60)); const n = h * (b ? 2 : 1); out.potins += n; out.lines.push(`${head} +${n} Potins`); break; }
+    case "aimant": { const n = Math.ceil((m.rewardPotins || 0) * (b ? 1 : 0.5)); out.potins += n; out.lines.push(`${head} +${n} Potins`); break; }
+    case "outil": case "carte": case "sablier": out.lines.push(`${head} la fin de la mission avait été avancée à l'envoi`); break;
+    case "ramen": out.potins += b ? 10 : 5; out.lines.push(`${head} +${b ? 10 : 5} Potins`); break;
+    case "coupdepouce": affinite(axisLieu, b ? 2 : 1); break;
+    case "adresse": affinite(c.appliedData && c.appliedData.axis, b ? 2 : 1); break;
+    case "dore": out.potins += 20; out.lines.push(`${head} +20 Potins`); affinite(axisLieu, 2); break;
+    case "proteine": out.lines.push(`${head} +1 point de parcours pour un membre de l'équipe (transmis au MJ)`); break;
+    case "lettre": out.lines.push(`${head} la lettre est partie avec l'équipe — son retour se lira ici dès que le MJ l'aura déposé`); break;
+    case "potin": out.lines.push(`${head} Okuba prépare un potin pour le retour de l'équipe`); break;
+    case "photo": out.lines.push(`${head} l'équipe rapportera une photo (Galerie)`); break;
+  }
+  return out;
+}
+function applyColisCompletion(mid) {
+  const st = P.missions[mid];
+  if (!st || !st.colis || st.colisDone) return null;
+  const calc = colisCompletionCalc(mid);
+  st.colisDone = true;
+  if (!calc) return null;
+  if (calc.potins) P.potins += calc.potins;
+  if (calc.gauge) P.gauges[calc.gauge.axis] += calc.gauge.pts;
+  return calc;
+}
+/* Bloc « colis » des cartes de célébration : l'aperçu du bonus (avant
+   récupération) et, si le MJ a déjà déposé la scène de retour de
+   cette mission (préparée pendant la mission, amendement n°2), le
+   bouton « Lire le retour » (lettre) ou le texte du potin. */
+function colisCelebHTML(mid) {
+  const st = P.missions[mid];
+  if (!st) return "";
+  let html = "";
+  if (st.colis && !st.colisDone) {
+    const calc = colisCompletionCalc(mid);
+    if (calc && calc.lines.length) html += calc.lines.map(l => `<p class="celeb-colis">${l}</p>`).join("");
+  }
+  const sc = returnScenesAll().find(s => s.missionId === mid);
+  if (sc) {
+    if (sc.kind === "lettre" && sc.script) html += `<button class="buy-btn celeb-return" data-return-play="${sc.id}">💌 Lire le retour de l'équipe</button>`;
+    else if (sc.kind === "potin" && sc.text) html += `<p class="celeb-potin">🗞️ <strong>Potin d'Okuba :</strong> ${sc.text}</p>${sc.watched ? "" : `<button class="buy-btn celeb-return" data-potin-read="${sc.id}">C'est noté</button>`}`;
+  }
+  return html;
+}
+
+/* ── Scènes de retour (colis lettre / potin) ──
+   Écrites par le MJ dans P.returnScenes pendant la mission ; l'appli
+   les affiche (lecteur VN pour les lettres, texte direct pour les
+   potins) et pose le drapeau watched. Encart d'accueil « Un retour à
+   lire » pour celles qui arrivent après la récupération. */
+function returnScenesAll() { return (P && Array.isArray(P.returnScenes)) ? P.returnScenes : []; }
+function renderReturnCard() {
+  const card = $("#home-return-card");
+  if (!card || !P) return;
+  const unread = returnScenesAll().filter(s => !s.watched);
+  if (!unread.length) { card.classList.add("hidden"); card.innerHTML = ""; return; }
+  const s0 = unread[0];
+  const m = MJ.missions.find(x => x.id === s0.missionId);
+  if (s0.kind === "potin") {
+    card.innerHTML = `
+      <span class="aa-emoji">🗞️</span>
+      <span class="aa-text"><strong>Un potin d'Okuba</strong><small>${s0.text || ""}</small></span>
+      <button class="action-btn aa-btn" data-potin-read="${s0.id}">C'est noté</button>`;
+  } else {
+    card.innerHTML = `
+      <span class="aa-emoji">💌</span>
+      <span class="aa-text"><strong>${unread.length > 1 ? `${unread.length} retours à lire` : "Un retour à lire"}</strong><small>« ${s0.title || (m ? m.title : "Mission")} » — l'équipe a quelque chose à raconter</small></span>
+      <button class="action-btn aa-btn" data-return-play="${s0.id}">Lire le retour</button>`;
+  }
+  card.classList.remove("hidden");
+  card.querySelectorAll("[data-return-play]").forEach(b => b.addEventListener("click", () => playReturnScene(b.dataset.returnPlay)));
+  card.querySelectorAll("[data-potin-read]").forEach(b => b.addEventListener("click", () => markPotinRead(b.dataset.potinRead)));
+}
+function markPotinRead(id) {
+  const sc = returnScenesAll().find(s => s.id === id);
+  if (sc && !sc.watched) { sc.watched = true; save(); }
+  renderHome();
+}
+function playReturnScene(id) {
+  const sc = returnScenesAll().find(s => s.id === id);
+  if (!sc || !sc.script) return;
+  currentPlay = { kind: "return", sceneId: id };
+  setAparteEventMode(false);
+  const lines = [{ speaker: "narrateur", text: `Retour de mission — « ${sc.title || "Sans titre"} »` }, ...sceneLines(sc.script)];
+  apPlayer.play(lines, {});
+}
+
+/* ── Encart « Colis en réserve » de l'accueil ── */
+function renderReserveCard() {
+  const card = $("#home-reserve-card");
+  if (!card || !P) return;
+  const reserve = (P.quiz && Array.isArray(P.quiz.reserve)) ? P.quiz.reserve : [];
+  if (!reserve.length) { card.classList.add("hidden"); card.innerHTML = ""; return; }
+  card.innerHTML = `
+    <span class="aa-emoji">📦</span>
+    <span class="aa-text"><strong>Colis en réserve (${reserve.length}/${COLIS_RESERVE_MAX})</strong><small>${reserve.map(c => { const d = COLIS[c.id]; return d ? `${d.emoji} ${d.label}${c.boosted ? " renforcé" : ""}` : ""; }).filter(Boolean).join(" · ")}</small></span>
+    <span class="reserve-btns">${reserve.map((c, i) => `<button class="action-btn aa-btn" data-reserve-send="${i}">Envoyer</button>`).join("")}</span>`;
+  card.classList.remove("hidden");
+  card.querySelectorAll("[data-reserve-send]").forEach(b => b.addEventListener("click", () => openReserveSend(+b.dataset.reserveSend)));
+}
+
+/* ═══════════════ GALERIE DES MISSIONS (colis photo, demande du joueur, 2026-12-01) ═══════════════
+   Les photos sont générées par le MJ pendant les missions (input
+   colis_envoye) et déposées dans P.gallery ; l'appli ne fait que les
+   afficher : grille (vignette, titre, équipe, date) et plein écran
+   au toucher, avec légende. */
+function renderGalerie() {
+  const box = $("#galerie-body");
+  if (!box || !P) return;
+  const photos = Array.isArray(P.gallery) ? P.gallery : [];
+  if (!photos.length) {
+    box.innerHTML = `<div class="card"><p class="empty-note">Aucune photo pour l'instant — envoie un appareil photo jetable à une équipe !</p></div>`;
+    return;
+  }
+  box.innerHTML = `<div class="galerie-grid">${photos.map(ph => `
+    <button class="galerie-card" data-gallery="${ph.id}">
+      <img src="${ph.img}" alt="${ph.title || "Photo de mission"}" loading="lazy">
+      <span class="galerie-title">${ph.title || "Mission"}</span>
+      <span class="galerie-meta">${(ph.team || []).join(", ")}${ph.date ? ` · ${new Date(ph.date).toLocaleDateString("fr-FR")}` : ""}</span>
+    </button>`).join("")}</div>`;
+  box.querySelectorAll("[data-gallery]").forEach(b => b.addEventListener("click", () => openGalleryPhoto(b.dataset.gallery)));
+}
+function openGalleryPhoto(id) {
+  const ph = (P.gallery || []).find(x => x.id === id);
+  if (!ph) return;
+  $("#gallery-content").innerHTML = `
+    <img class="gallery-full" src="${ph.img}" alt="${ph.title || "Photo de mission"}">
+    <p class="gallery-caption"><strong>${ph.title || "Mission"}</strong>${ph.lieu ? ` — ${ph.lieu}` : ""}<br>${(ph.team || []).join(", ")}${ph.date ? ` · ${new Date(ph.date).toLocaleDateString("fr-FR")}` : ""}</p>`;
+  $("#gallery-overlay").classList.remove("hidden");
+}
+function closeGallery() { $("#gallery-overlay").classList.add("hidden"); }
+$("#btn-close-gallery").addEventListener("click", closeGallery);
+$("#gallery-overlay").addEventListener("click", e => { if (e.target.id === "gallery-overlay") closeGallery(); });
+
+/* ═══════════════ CARACTÈRE RÉVÉLÉ AU REGISTRE (amendement du joueur, 2026-12-01) ═══════════════
+   Le caractère d'un résident (champ MJ `caracterePublic` de sa fiche)
+   se révèle sur sa fiche Registre une fois qu'il a figuré dans au
+   moins 4 apartés REGARDÉS par le joueur ; avant, la ligne affiche
+   « Inconnu ». Le compteur se calcule depuis l'ALBUM du joueur :
+   entrées P.watched résolues en duo par souvenirDuo (scripts de
+   stock comme apartés livrés) + readyApartes marqués watched,
+   dédupliqués par scène. (Ne pas se fier à parcours.apartes des
+   fiches, pas tenu à jour.) Aucun compteur n'est affiché. */
+function apartesVusPar(residentId) {
+  const seen = new Set();
+  let n = 0;
+  for (const w of (P.watched || [])) {
+    const duo = souvenirDuo(w);
+    if (duo && duo.includes(residentId) && !seen.has(w.scriptId)) { seen.add(w.scriptId); n++; }
+  }
+  for (const r of (P.readyApartes || [])) {
+    if (r.watched && (r.firstId === residentId || r.secondId === residentId) && !seen.has(r.id)) { seen.add(r.id); n++; }
+  }
+  return n;
+}
+function caractereRevele(r) {
+  return !!(r && r.caracterePublic) && apartesVusPar(r.id) >= 4;
+}
+
+/* ═══════════════ POKÉDEX DU VILLAGE — PAR AXES DU JEU (demande du joueur, 2026-12-01 ; amendement n°5) ═══════════════
+   PAS un Pokédex global ni par les 18 types officiels : un Pokédex
+   par AXE DU JEU (les 9 axes de Bourg Pointage). Une espèce
+   appartient au Pokédex d'un axe si le TYPE de l'axe fait partie de
+   ses types officiels (1 ou 2) — une espèce à deux types d'axe
+   (Lotad Eau/Plante) figure dans les DEUX Pokédex ; les espèces sans
+   aucun type d'axe (Dragon pur, Glace pure…) n'apparaissent nulle
+   part : assumé, elles ne sont pas collectionnables dans ce jeu.
+   « Rencontré » est GLOBAL à l'espèce : union des dex du catalogue
+   (tout statut : resident + réserve/déménagés) et du champ MJ
+   optionnel P.pokedexSeen (visiteurs d'événements). Pastille verte
+   ✓ = l'espèce VIT ACTUELLEMENT au village (statut « resident »).
+   Le sélecteur liste les 9 axes (libellé d'axe, type, couleur du
+   type, compteur propre) ; les axes pas encore débloqués portent
+   une mention discrète « à débloquer » (axisUnlocked) mais leurs
+   grilles restent CONSULTABLES. Compteur global : espèces UNIQUES
+   rencontrées parmi celles présentes dans au moins un Pokédex
+   d'axe (N calculé depuis les données, pas 493). Données : fichier
+   statique assets/pokedex-data.js (nom FR + types par espèce,
+   générés depuis PokeAPI à la construction — aucun appel réseau).
+   Grilles construites une fois par signature d'état ; sprites en
+   chargement paresseux ; aucune action au toucher sur les cartes. */
+const POKEDEX_DATA = (typeof window !== "undefined" && Array.isArray(window.POKEDEX_DATA)) ? window.POKEDEX_DATA : [];
+const POKEDEX_AXES = [
+  { id: "combat", label: "Sport", typeLabel: "Combat", color: "#DD3A5F" },
+  { id: "plante", label: "Alimentation", typeLabel: "Plante", color: "#4CAE50" },
+  { id: "eau", label: "Eau", typeLabel: "Eau", color: "#3585E0" },
+  { id: "psy", label: "Japonais", typeLabel: "Psy", color: "#F0567A" },
+  { id: "normal", label: "Normal", typeLabel: "Normal", color: "#919AA2" },
+  { id: "electrik", label: "Électrik", typeLabel: "Électrik", color: "#F2C230" },
+  { id: "spectre", label: "Spectre", typeLabel: "Spectre", color: "#3F51A0" },
+  { id: "sol", label: "Sol", typeLabel: "Sol", color: "#DC7F36" },
+  { id: "feu", label: "Feu", typeLabel: "Feu", color: "#F6871F" }
+];
+const POKEDEX_AXIS_IDS = POKEDEX_AXES.map(a => a.id);
+function pokedexSpeciesOfAxis(axisId) {
+  const out = [];
+  POKEDEX_DATA.forEach((e, i) => { if (e && Array.isArray(e.t) && e.t.includes(axisId)) out.push(i + 1); });
+  return out;
+}
+const POKEDEX_TOTAL_UNIQUE = new Set(POKEDEX_AXES.flatMap(a => pokedexSpeciesOfAxis(a.id))).size;
+function pokedexSets() {
+  const seen = new Set(), living = new Set();
+  for (const r of (MJ.residents || [])) {
+    if (r && r.dex) { seen.add(r.dex); if (r.status === "resident") living.add(r.dex); }
+  }
+  for (const d of (P && Array.isArray(P.pokedexSeen) ? P.pokedexSeen : [])) {
+    const n = +d;
+    if (n >= 1 && n <= 493) seen.add(n);
+  }
+  return { seen, living };
+}
+let pokedexGridSig = null;
+/* Écran Pokédex : le SÉLECTEUR des 9 axes (chaque ouverture d'écran
+   y revient). Compteurs recalculés à chaque rendu. */
+function renderPokedex() {
+  const sel = $("#pokedex-selector");
+  if (!sel || !P || !MJ) return;
+  const { seen } = pokedexSets();
+  const seenInDex = [...seen].filter(d => { const e = POKEDEX_DATA[d - 1]; return e && e.t.some(t => POKEDEX_AXIS_IDS.includes(t)); }).length;
+  $("#pokedex-count").textContent = `${seenInDex} / ${POKEDEX_TOTAL_UNIQUE} espèces rencontrées`;
+  sel.innerHTML = POKEDEX_AXES.map(a => {
+    const list = pokedexSpeciesOfAxis(a.id);
+    const x = list.filter(d => seen.has(d)).length;
+    const locked = !axisUnlocked(a.id);
+    return `<button class="dex-axis-btn" data-pokedex-axis="${a.id}" style="--axis-color:${a.color}">
+      <span class="dex-axis-icon">${axisIcon(a.id)}</span>
+      <span class="dex-axis-text"><strong>${a.label}</strong><small>type ${a.typeLabel}${locked ? ` · <em class="dex-locked">à débloquer</em>` : ""}</small></span>
+      <span class="dex-axis-count">${x} / ${list.length} rencontrés</span>
+    </button>`;
+  }).join("");
+  sel.querySelectorAll("[data-pokedex-axis]").forEach(b => b.addEventListener("click", () => openPokedexAxis(b.dataset.pokedexAxis)));
+  $("#pokedex-gridwrap").classList.add("hidden");
+  sel.classList.remove("hidden");
+}
+/* Grille d'UN axe : mêmes cartes que partout (silhouette + « ??? »,
+   couleur + nom FR, pastille ✓ si l'espèce vit au village). */
+function openPokedexAxis(axisId) {
+  const a = POKEDEX_AXES.find(x => x.id === axisId);
+  const grid = $("#pokedex-grid");
+  if (!a || !grid || !P || !MJ) return;
+  const { seen, living } = pokedexSets();
+  const list = pokedexSpeciesOfAxis(axisId);
+  const x = list.filter(d => seen.has(d)).length;
+  $("#pokedex-grid-title").textContent = `Pokédex ${a.label} — type ${a.typeLabel}`;
+  $("#pokedex-grid-count").textContent = `${x} / ${list.length} rencontrés`;
+  const sig = axisId + "|" + [...seen].sort((p, q) => p - q).join(",") + "|" + [...living].sort((p, q) => p - q).join(",");
+  if (pokedexGridSig !== sig) {
+    pokedexGridSig = sig;
+    grid.innerHTML = list.map(dex => {
+      const vu = seen.has(dex);
+      const nom = vu ? ((POKEDEX_DATA[dex - 1] || {}).n || "???") : "???";
+      return `<div class="dex-card${vu ? " seen" : ""}">
+      <span class="dex-num">N°${dex}</span>
+      ${living.has(dex) ? `<span class="dex-dot" title="Vit actuellement au village">✓</span>` : ""}
+      <img class="dex-sprite${vu ? "" : " silhouette"}" src="${villageSprite(dex)}" alt="${nom}" loading="lazy" onerror="this.onerror=null;this.src='${SPR}/${dex}.png'">
+      <span class="dex-name">${nom}</span>
+    </div>`;
+    }).join("");
+  }
+  $("#pokedex-selector").classList.add("hidden");
+  $("#pokedex-gridwrap").classList.remove("hidden");
+  window.scrollTo({ top: 0 });
+}
+$("#btn-pokedex-back").addEventListener("click", () => {
+  $("#pokedex-gridwrap").classList.add("hidden");
+  $("#pokedex-selector").classList.remove("hidden");
+  window.scrollTo({ top: 0 });
+});
 
 /* ═══════════════ BOUTIQUE À APARTÉS — MODE « DEMANDE » ═══════════════
    Décidé par le joueur le 2026-12-01 : le choix du second Pokémon doit
@@ -3096,7 +3824,9 @@ $("#btn-reroll").addEventListener("click", () => {
 function renderSouvenirs() {
   const evScenes = eventScenesAll();
   $("#vpanel-souvenirs").innerHTML = `
-    <div class="reg-head"><img class="okuba-deco-sm" src="assets/okuba/okuba-17.png" alt="" aria-hidden="true">${icon("heart-scale")} <strong>Album de souvenirs</strong> — les apartés que tu as vécus et les scènes de conclusion des événements restent ici, à revoir quand tu veux.</div>
+    <div class="reg-head"><img class="okuba-deco-sm" src="assets/okuba/okuba-17.png" alt="" aria-hidden="true">${icon("heart-scale")} <strong>Album de souvenirs</strong> — les apartés que tu as vécus et les scènes de conclusion des événements restent ici, à revoir quand tu veux.
+      <div class="reg-head-btns"><button class="buy-btn" id="btn-go-galerie-souv">${icon("camera")} Galerie des missions</button></div>
+    </div>
     ${evScenes.length ? `<h4 class="shop-section-title">${icon("sun-stone")} Scènes d'événement</h4>
     ${evScenes.map(s => `<div class="aparte-card event-scene-card">
       <span class="event-ribbon">★ Événement ★</span>
@@ -3105,6 +3835,7 @@ function renderSouvenirs() {
       <button class="buy-btn event-read-btn" data-event-scene="${s.id}">${icon("curtains")} ${s.watched ? "Relire la scène" : "Lire la scène"}</button>
     </div>`).join("")}` : ""}
     ${P.watched.length ? P.watched.map(w => { const duo = souvenirDuo(w); return `<div class="aparte-card"><h4>« ${w.title} »</h4><p class="res-meta">${duo ? `<span class="souv-duo">${duo.map(id => { const r = residentById(id); return r ? `<img class="souv-duo-img" src="${villageSprite(r.dex)}" alt="${r.name}">` : ""; }).join("")}<span class="souv-duo-names">${duoNames(duo[0], duo[1])}</span></span> · ` : ""}Vu le ${new Date(w.date).toLocaleDateString("fr-FR")}</p><button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button></div>`; }).join("") : (evScenes.length ? "" : `<p class="empty-note">Aucun souvenir pour l'instant. La Boutique à Apartés est ouverte, juste à côté.</p>`)}`;
+  const bgs = $("#btn-go-galerie-souv"); if (bgs) bgs.addEventListener("click", () => showScreen("galerie"));
   $$("#vpanel-souvenirs [data-replay]").forEach(b => b.addEventListener("click", () => replayAparte(b.dataset.replay)));
   $$("#vpanel-souvenirs [data-event-scene]").forEach(b => b.addEventListener("click", () => playEventScene(b.dataset.eventScene)));
 }
@@ -3269,6 +4000,13 @@ const apPlayer = makePlayer("ap", () => {
       save();
       if (!$("#screen-event").classList.contains("hidden")) renderEvent();
       toast("💭 Scène d'événement ajoutée à ton album de souvenirs.");
+    }
+  }
+  if (currentPlay && currentPlay.kind === "return") {
+    const scene = returnScenesAll().find(s => s.id === currentPlay.sceneId);
+    if (scene && !scene.watched) {
+      scene.watched = true; // scène de retour d'un colis lettre : lue jusqu'au bout = marquée lue
+      save(); renderHome();
     }
   }
   setAparteEventMode(false);
