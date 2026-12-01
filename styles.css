@@ -419,6 +419,47 @@ img{image-rendering:auto}
 .home-absence-card .aa-text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
 .home-absence-card .aa-text strong{font-family:var(--font-jeu);font-weight:400;font-size:1.15rem;letter-spacing:.4px}
 .home-absence-card .aa-text small{opacity:.92;font-size:.86rem}
+.home-absence-card .aa-text small.aa-total{font-size:1.02rem;font-weight:800;color:var(--dore-fonce);opacity:1;line-height:1.3}
+/* ═══ LE BAZAR — hub NÉON RÉTRO ARCADE (demande du joueur, 2026-12-02 ;
+   direction B validée sur maquette) ═══
+   Ambiance propre à l'écran-carrefour UNIQUEMENT : fond quasi noir,
+   marquee dorée, cadres néon cyan/magenta (BOOSTERS) et rose/orange
+   (APARTÉS), halos lumineux, tapis d'arcade en pied. Le reste de
+   l'appli garde sa palette habituelle. Toutes les classes sont
+   dédiées (.shop-hub-*, .hub-*) : réajustement du design sans
+   refonte. Libellés propres (BOOSTERS / APARTÉS + monnaies) — les
+   micro-textes de la maquette ne sont pas repris. */
+#shop-hub{background:radial-gradient(120% 90% at 50% 0%,#171737 0%,#0A0A1E 55%,#060614 100%);border:3px solid #2A2A55;border-radius:20px;padding:16px 12px 0;overflow:hidden;box-shadow:0 10px 30px rgba(6,6,30,.45)}
+.shop-hub-marquee{display:flex;align-items:center;justify-content:center;gap:12px;border:3px solid #E9C46A;border-radius:14px;padding:8px 10px;background:linear-gradient(180deg,#10102A,#0A0A1E);box-shadow:0 0 14px rgba(233,196,106,.45),inset 0 0 12px rgba(233,196,106,.18);margin-bottom:14px}
+.shop-hub-title{font-family:var(--font-jeu);font-weight:400;font-size:2rem;letter-spacing:1px;color:#F6D68A;text-shadow:2px 2px 0 #8A6D2F,0 0 16px rgba(246,214,138,.65)}
+.hub-spark{color:#F6D68A;text-shadow:0 0 8px rgba(246,214,138,.9);font-size:1.1rem}
+.shop-hub-btns{display:flex;gap:12px}
+.shop-hub-btn{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:9px;padding:14px 8px 16px;border-radius:16px;cursor:pointer;text-align:center;color:#E8E8FF}
+.shop-hub-btn:active{transform:translateY(2px)}
+.hub-boosters{background:linear-gradient(180deg,#0B1E3A 0%,#0A1030 70%,#081026 100%);border:3px solid #22D3EE;box-shadow:0 0 0 3px #A21CAF,0 0 18px rgba(34,211,238,.75),0 0 38px rgba(217,70,239,.45),inset 0 0 18px rgba(34,211,238,.22)}
+.hub-apartes{background:linear-gradient(180deg,#2A0E1E 0%,#1E0A18 70%,#160714 100%);border:3px solid #FB7185;box-shadow:0 0 0 3px #EA580C,0 0 18px rgba(251,113,133,.75),0 0 38px rgba(249,115,22,.45),inset 0 0 18px rgba(251,113,133,.20)}
+.hub-label{font-family:var(--font-jeu);font-size:1.55rem;letter-spacing:.5px;line-height:1.05}
+.hub-boosters .hub-label{color:#67E8F9;text-shadow:2px 2px 0 #C026D3,0 0 14px rgba(103,232,249,.85)}
+.hub-apartes .hub-label{color:#FDA4AF;text-shadow:2px 2px 0 #EA580C,0 0 14px rgba(253,164,175,.85)}
+.hub-art{position:relative;width:100%;height:172px;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:10px}
+.hub-art-pack{background:linear-gradient(180deg,rgba(34,211,238,.10),rgba(34,211,238,.02)),repeating-linear-gradient(0deg,transparent 0 15px,rgba(34,211,238,.14) 15px 16px),repeating-linear-gradient(90deg,transparent 0 15px,rgba(34,211,238,.14) 15px 16px)}
+.hub-art-pack .bpack-slot{width:118px;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(.76)}
+.hub-art-pack .hub-spark{position:absolute;z-index:2}
+.hub-art-pack .hub-spark.s1{top:8px;left:10px;color:#67E8F9;text-shadow:0 0 9px rgba(103,232,249,.95)}
+.hub-art-pack .hub-spark.s2{bottom:10px;right:12px;color:#F0ABFC;text-shadow:0 0 9px rgba(240,171,252,.95)}
+.hub-art-scene{background:radial-gradient(60% 55% at 50% 46%,rgba(255,190,90,.38) 0%,rgba(255,190,90,.10) 55%,transparent 75%)}
+.hub-curtain{position:absolute;top:0;bottom:0;width:30%;background:repeating-linear-gradient(90deg,#C02732 0 9px,#7E1420 9px 18px);border-bottom:3px solid #5E0E18}
+.hub-curtain.left{left:0;border-radius:0 0 46% 0/0 0 26% 0}
+.hub-curtain.right{right:0;border-radius:0 0 0 46%/0 0 0 26%}
+.hub-valance{position:absolute;top:0;left:0;right:0;height:20px;background-image:radial-gradient(circle at 11px -3px,#C02732 13px,#7E1420 14px,transparent 15px);background-size:22px 20px;background-repeat:repeat-x}
+.hub-teapot{width:96px;height:96px;object-fit:contain;image-rendering:pixelated;position:relative;z-index:1;filter:drop-shadow(0 6px 6px rgba(0,0,0,.5)) drop-shadow(0 0 14px rgba(255,200,90,.45))}
+.hub-sub{font-weight:800;font-size:.82rem;line-height:1.3}
+.hub-currency{font-family:var(--font-jeu);font-size:.95rem;letter-spacing:.5px;padding:4px 10px;border-radius:999px;border:2px solid currentColor}
+.hub-boosters .hub-currency{color:#67E8F9;background:rgba(34,211,238,.12)}
+.hub-apartes .hub-currency{color:#FDA4AF;background:rgba(251,113,133,.12)}
+.shop-hub-carpet{height:26px;margin:14px -12px 0;background-color:#08081A;background-image:radial-gradient(circle at 8px 8px,rgba(217,70,239,.5) 2.5px,transparent 3.5px),radial-gradient(circle at 24px 18px,rgba(34,211,238,.45) 2.5px,transparent 3.5px),repeating-linear-gradient(45deg,rgba(249,115,22,.20) 0 6px,transparent 6px 12px);background-size:32px 26px,32px 26px,32px 26px}
+.shop-back{margin-bottom:10px;background:var(--carte);border:var(--ds-frame);border-radius:999px;padding:7px 14px;font-weight:800;font-size:.88rem;color:var(--nuit);box-shadow:var(--ds-lisere);cursor:pointer}
+.shop-back:active{transform:translateY(1px)}
 .home-absence-card .aa-btn{flex:none;background:linear-gradient(180deg,var(--dore-clair),var(--dore));color:var(--nuit-fonce)}
 /* Cartes « Mission terminée » (accueil, sous la bannière du village) :
    petit événement ponctuel — carte dorée LÉGÈRE (papier doré clair,
@@ -443,7 +484,7 @@ img{image-rendering:auto}
   padding:2px 10px 2px 3px;font-weight:700;font-size:.85rem;color:var(--texte);
 }
 .celeb-mate img{width:26px;height:26px;image-rendering:pixelated}
-.celeb-reward{font-weight:800;margin-bottom:10px}
+.celeb-reward{font-weight:800;margin-bottom:10px;font-size:1.6rem;line-height:1.15;color:var(--dore-fonce)}
 .celeb-claim{background:linear-gradient(180deg,var(--dore-clair),var(--dore));color:var(--nuit-fonce)}
 .celeb-close{
   position:absolute;top:8px;right:8px;width:28px;height:28px;flex:none;
@@ -667,6 +708,24 @@ img{image-rendering:auto}
 .mission-obj{font-size:.88rem;margin:3px 0;line-height:1.45}
 .mission-meta{font-size:.8rem;color:var(--texte-doux);display:flex;gap:10px;flex-wrap:wrap}
 .mission-meta .reward{color:var(--dore-fonce);font-weight:800}
+/* Bande « chiffres XXL » des missions (demande du joueur, 2026-12-02) :
+   durée et récompense AU MOINS aussi visibles que la vignette
+   illustrée (74 px) — deux pastilles qui se partagent la largeur et
+   passent l'une sous l'autre si besoin (aucun débordement mobile),
+   valeur en 1.75rem (28 px) graisse 800, icônes des monnaies en em
+   (elles grandissent avec la valeur). */
+.mission-figures{display:flex;flex-wrap:wrap;gap:8px;margin:9px 0 5px}
+.mf{flex:1 1 148px;display:flex;align-items:center;gap:10px;border:var(--ds-frame);border-radius:14px;padding:7px 12px;min-width:0;
+  box-shadow:inset 0 0 0 2px rgba(255,253,244,.65), inset 0 -5px 9px rgba(30,42,68,.10), 0 3px 7px rgba(30,42,68,.13)}
+.mf-duree{background:linear-gradient(180deg,#EAF1FB,#C9DCF5)}
+.mf-reward{background:linear-gradient(180deg,#FDF6DC,var(--dore-clair) 80%,#E3C766)}
+.mf-ico{font-size:2rem;line-height:1;flex:none;display:flex}
+.mf-ico .pix-icon{width:32px;height:32px}
+.mf-txt{display:flex;flex-direction:column;min-width:0}
+.mf-label{font-size:.66rem;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:var(--texte-doux)}
+.mf-num{font-size:1.75rem;font-weight:800;line-height:1.08;color:var(--nuit);white-space:nowrap}
+.mf-reward .mf-num{color:var(--dore-fonce)}
+.mh-mission .mission-figures{margin-top:8px}
 .assign-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
 .assign-chip{
   display:inline-flex;align-items:center;gap:5px;background:var(--carte);
