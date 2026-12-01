@@ -1435,6 +1435,24 @@ button.colis-card:active{transform:translateY(2px);box-shadow:none}
 .bst-ceremony-pack{width:min(62vw,225px);margin:4px auto 0;cursor:pointer}
 .bst-ceremony-card{width:min(80vw,330px);margin:0 auto}
 .cardview-wrap{width:min(80vw,330px);margin:0 auto}
+/* — Révision libre (Bibliothèque, 2026-12-02) : entraînement Anki
+   sans enjeu. Ambiance Bibliothèque : calme, lisible, gros boutons
+   tactiles ; la carte réutilise le flip V4 (.bc-flip). — */
+.revision-entry .action-btn{margin-top:4px}
+.revision-box{max-width:520px}
+.revision-card{width:min(78vw,310px);margin:0 auto}
+.rev-progress{text-align:center;font-weight:600;margin:2px 0 12px;line-height:1.5;color:var(--nuit)}
+.rev-progress strong{color:var(--nuit-fonce,#141a30)}
+.rev-restantes{font-size:.86rem;color:var(--texte-doux);font-weight:500}
+.rev-actions{display:flex;gap:12px;margin:14px 0 4px}
+.rev-btn{flex:1;min-height:60px;border:none;border-radius:16px;font-family:var(--font-jeu);font-size:1.12rem;letter-spacing:.3px;cursor:pointer;color:#fff;box-shadow:0 4px 0 rgba(20,24,50,.35);transition:transform .08s,box-shadow .08s}
+.rev-btn:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(20,24,50,.35)}
+.rev-known{background:linear-gradient(180deg,#7fae7c,#5d8f5a)}
+.rev-review{background:linear-gradient(180deg,#d07a52,#b95c36)}
+.rev-stop{display:block;margin:10px auto 0;background:none;border:none;color:var(--texte-doux);font-size:.92rem;font-weight:600;text-decoration:underline;cursor:pointer;padding:8px 12px}
+.rev-recap-title{font-family:var(--font-jeu);font-size:1.25rem;text-align:center;margin:4px 0 8px;color:var(--nuit)}
+.rev-recap-line{text-align:center;line-height:1.55;margin:0 0 6px}
+.rev-recap-btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:10px}
 /* — Paquet foil (base 380 px) — */
 .bpack-slot{container-type:inline-size;aspect-ratio:380/720;width:100%}
 .bpack{height:100%;border-radius:5.3cqw;position:relative;overflow:hidden;background:linear-gradient(165deg,var(--mid) 0%,var(--c) 40%,var(--dark) 80%,var(--deep) 100%);box-shadow:0 14px 28px rgba(20,24,50,.45),0 4px 8px rgba(20,24,50,.3),inset 0 2px 3px rgba(255,255,255,.8),inset 0 -4px 8px rgba(0,0,0,.4);display:flex;flex-direction:column}
