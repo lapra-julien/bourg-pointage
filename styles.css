@@ -993,6 +993,11 @@ img{image-rendering:auto}
   padding:14px;
 }
 .lieu-action-card p{margin:0 0 10px}
+.lieu-action-card p:last-child{margin-bottom:0}
+/* Carte(s) de pointage de l'axe embarquée(s) dans l'écran de lieu
+   (déplacées depuis les saisies — composant unique partagé) : même
+   rythme vertical que dans l'écran des saisies. */
+#lieu-axis-slot{margin-top:14px}
 .lieu-back{margin-bottom:12px}
 
 /* ── Bulle de dialogue d'Okuba (2026-12-01) ──
