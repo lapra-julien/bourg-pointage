@@ -78,13 +78,14 @@ function defaultPlayer() {
     history: [],           // historique quotidien écrit par le MJ (player_state) : {d, psy, exam, effort, eau, kcal, prot, plante} — LU par l'écran « Ma progression », jamais écrit par l'appli
     weightLog: [],         // pesées écrites par le MJ (player_state) : {d, kg} — lues par l'écran « Ma progression » ; aucun champ de saisie côté appli
     stamps: {},            // anti-abus : axe -> {date, label} du dernier pointage (Boisson/Effort/Japonais : 1/jour)
-    lastGymDate: null,
+    lastGymDate: null,     // journée de jeu de la dernière séance à la salle déclarée — ANCRE du prix compte à rebours de la séance (voir gymPrice)
+    gymCountdownStart: null, // journée de jeu où le compte à rebours du prix de la salle a démarré (posée au premier calcul du prix, tant qu'aucune séance n'a été déclarée) — ancre initiale, supplantée par lastGymDate dès la première séance
     createdAt: new Date().toISOString()
   };
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -246,6 +247,8 @@ async function syncPlayerFromMJ() {
     const prevQuiz = (P && P.quiz && typeof P.quiz === "object") ? P.quiz : { nextAt: null, reserve: [] };
     const prevConsumed = Array.isArray(P && P.quizConsumed) ? P.quizConsumed : [];
     const prevReturns = Array.isArray(P && P.returnScenes) ? P.returnScenes : [];
+    const prevGymDate = P.lastGymDate || null;
+    const prevGymStart = P.gymCountdownStart || null;
     const prevStamps = (P && P.stamps) || {};
     P = remote;
     if (!P.stamps) P.stamps = {};
@@ -269,6 +272,18 @@ async function syncPlayerFromMJ() {
     if (!Array.isArray(P.returnScenes)) P.returnScenes = [];
     if (!Array.isArray(P.gallery)) P.gallery = [];
     if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = [];
+    if (!("gymCountdownStart" in P)) P.gymCountdownStart = null;
+    if (!("lastGymDate" in P)) P.lastGymDate = null;
+    /* Filet « compte à rebours de la salle » (2026-12-01) : les
+       ancres du prix de la séance (lastGymDate, gymCountdownStart)
+       sont des champs propres au joueur — l'ancre la plus RÉCENTE
+       gagne, pour qu'une adoption basée sur un instantané MJ ancien
+       ne puisse jamais restaurer un prix plus élevé que celui que
+       donne l'historique local. (Les dates « YYYY-MM-DD » se
+       comparent lexicographiquement = chronologiquement.) */
+    const ancreRecente = (a, b) => (a && b ? (a > b ? a : b) : (a || b || null));
+    P.lastGymDate = ancreRecente(prevGymDate, P.lastGymDate);
+    P.gymCountdownStart = ancreRecente(prevGymStart, P.gymCountdownStart);
     /* Filet « progression » : history et weightLog sont écrits par le
        MJ ; fusion par date (distant fait foi, dates locales gardées)
        pour qu'un instantané MJ ancien n'efface pas de jours adoptés. */
@@ -1467,6 +1482,7 @@ function renderSaisieLocks() {
   const c = axisStamp("combat"), j = axisStamp("psy");
   $("#btn-effort-none").classList.toggle("pointed", !!(c && c.label.indexOf("Aucun") === 0));
   $("#btn-study-none").classList.toggle("pointed", !!(j && j.label.indexOf("Aucun") === 0));
+  renderGymPrice(); // le bouton de la salle affiche toujours le prix du jour (compte à rebours)
 }
 
 /* ── Repas : journal du jour + jugement de fin de journée ──
@@ -1640,16 +1656,63 @@ $("#btn-effort-none").addEventListener("click", () => {
   save(); renderDayLog(); renderSaisieLocks();
   toast("🚶 Aucun effort aujourd'hui — pointé par Okuba. Le repos fait partie de l'entraînement.");
 });
+/* ── Prix de la séance à la salle : COMPTE À REBOURS (décision du
+   joueur, 2026-12-01 — remplace la prime fixe de +100 Potins) ──
+   Motivation par la perte : le joueur VOIT les Potins filer chaque
+   jour sans séance, et fonce à la salle avant que le prix ne touche
+   le plancher. Le prix démarre à 60, chute de 10 par journée de jeu
+   écoulée sans séance, plancher 40 — états possibles : 60, 50, 40.
+   Calcul DÉTERMINISTE depuis les dates (aucun compteur qui dérive) :
+     prix(jour) = min(60, max(40, 60 − 10 × journées écoulées
+                  depuis la journée ANCRE))
+   Ancre : la journée de la dernière séance (P.lastGymDate, posée à
+   la déclaration — déclarer une séance redémarre donc le compte à
+   rebours : le jour même vaut 60, le lendemain 50, puis 40). Tant
+   qu'aucune séance n'a été déclarée, l'ancre est P.gymCountdownStart,
+   posée et persistée au premier calcul du prix (le compte à rebours
+   démarre ce jour-là à 60). Le filet d'adoption (syncPlayerFromMJ)
+   garantit que l'ancre la plus récente gagne toujours : une adoption
+   ne peut jamais restaurer un prix plus élevé que l'historique local.
+   INCHANGÉS : le pré-crédit Combat de la séance (+3), le verrou
+   mutuel Effort/Salle (stamp combat, une déclaration par jour). */
+const GYM_PRIX_MAX = 60, GYM_PRIX_MIN = 40, GYM_PRIX_PAS = 10;
+function gameDayDiff(a, b) { // journées de jeu écoulées de a à b (dates « YYYY-MM-DD », lues en UTC)
+  const pa = Date.parse(a), pb = Date.parse(b);
+  if (isNaN(pa) || isNaN(pb)) return 0;
+  return Math.round((pb - pa) / 86400000);
+}
+function gymAnchor() {
+  if (P.lastGymDate) return P.lastGymDate;
+  if (!P.gymCountdownStart) { P.gymCountdownStart = todayStr(); save(); } // premier calcul : le compte à rebours démarre aujourd'hui
+  return P.gymCountdownStart;
+}
+function gymPrice() {
+  const jours = Math.max(0, gameDayDiff(gymAnchor(), todayStr()));
+  return Math.min(GYM_PRIX_MAX, Math.max(GYM_PRIX_MIN, GYM_PRIX_MAX - GYM_PRIX_PAS * jours));
+}
+function renderGymPrice() {
+  const btn = $("#btn-gym");
+  if (!btn || !P) return;
+  const prix = gymPrice();
+  const bonus = btn.querySelector(".gym-bonus");
+  if (bonus) bonus.textContent = `+${prix} Potins`;
+  const note = $("#gym-countdown-note");
+  if (note) {
+    note.classList.toggle("hidden", prix >= GYM_PRIX_MAX);
+    if (prix < GYM_PRIX_MAX) note.textContent = `⏳ −${GYM_PRIX_PAS} Potins par jour sans séance (plancher ${GYM_PRIX_MIN}) — le prix repart à ${GYM_PRIX_MAX} dès la prochaine séance.`;
+  }
+}
 $("#btn-gym").addEventListener("click", () => {
   if (axisStamp("combat")) return; // l'effort du jour est déjà pointé
   if (P.lastGymDate === todayStr()) { toast("🏋️ Séance déjà tamponnée aujourd'hui. Okuba a rangé le tampon de la salle."); return; }
-  P.lastGymDate = todayStr();
+  const prix = gymPrice(); // prix du jour, calculé AVANT de reposer l'ancre
+  P.lastGymDate = todayStr(); // la déclaration redémarre le compte à rebours
   addGauge("combat", 3, "Séance à la salle");
-  addPotins(100, null); P.dayLog.push({ date: todayStr(), label: "Séance à la salle", potins: 100 });
-  logInput("salle", { combat: 3, potins: 100 });
+  addPotins(prix, null); P.dayLog.push({ date: todayStr(), label: "Séance à la salle", potins: prix });
+  logInput("salle", { combat: 3, potins: prix }); // le montant RÉELLEMENT crédité, pour la comptabilité des paliers du MJ
   stampAxis("combat", "Séance à la salle");
   save(); renderDayLog(); renderSaisieLocks();
-  toast("🏋️ +100 Potins ! La plus grosse prime du village. La Boutique à Apartés t'attend…", 5000);
+  toast(`🏋️ +${prix} Potins ! Le compte à rebours de la salle repart à ${GYM_PRIX_MAX}. La Boutique à Apartés t'attend…`, 5000);
 });
 /* ── Point UNIQUE d'enregistrement d'un pointage Psy ──
    Les deux boutons de la carte Japonais (« J'ai étudié » et
