@@ -81,8 +81,8 @@
   <div class="bandeau-left">
     <span class="bandeau-village"><span class="pokeball" aria-hidden="true"></span> Bourg Pointage</span>
     <span class="ds-leds" aria-hidden="true"><i class="led r"></i><i class="led g"></i><i class="led b"></i></span>
-    <button type="button" class="bandeau-potins" id="bandeau-potins" title="Tes Potins — toucher pour ouvrir la Boutique" aria-label="Tes Potins — ouvrir la Boutique"><img class="pix-icon" src="assets/icons/potins.png" alt="" aria-hidden="true"> 0 Potins</button>
-    <button type="button" class="bandeau-potins bandeau-baies" id="bandeau-baies" title="Tes Baies — la monnaie des boosters de cartes ; toucher pour ouvrir la Boutique" aria-label="Tes Baies — ouvrir la Boutique"><img class="pix-icon" src="assets/baies-icon.png" alt="" aria-hidden="true"> 0 Baies</button>
+    <button type="button" class="bandeau-potins" id="bandeau-potins" title="Tes Potins — toucher pour ouvrir la boutique des apartés du Bazar" aria-label="Tes Potins — ouvrir la boutique des apartés"><img class="pix-icon" src="assets/icons/potins.png" alt="" aria-hidden="true"> 0 Potins</button>
+    <button type="button" class="bandeau-potins bandeau-baies" id="bandeau-baies" title="Tes Baies — la monnaie des boosters de cartes ; toucher pour ouvrir la boutique des boosters du Bazar" aria-label="Tes Baies — ouvrir la boutique des boosters"><img class="pix-icon" src="assets/baies-icon.png" alt="" aria-hidden="true"> 0 Baies</button>
   </div>
   <div class="bandeau-gauges" id="bandeau-gauges"></div>
 </header>
@@ -399,19 +399,55 @@
     <div id="vpanel-registre" class="vpanel"></div>
     <div id="vpanel-absents" class="vpanel hidden"></div>
 
-    <!-- BOUTIQUE À APARTÉS -->
+    <!-- LE BAZAR — écran-carrefour de la boutique (2026-12-02) : un
+         HUB à deux énormes boutons néon rétro arcade (BOOSTERS à
+         gauche, payés en Baies ; APARTÉS à droite, payés en Potins)
+         et deux SOUS-VUES dans le même panneau. Le nom du carrefour
+         vit dans la constante SHOP_NAME d'app.js : le titre du hub
+         et les libellés de retour sont remplis depuis elle. -->
     <div id="vpanel-boutique" class="vpanel hidden">
-      <div class="shop-head">
-        <img class="okuba-deco" src="assets/okuba/okuba-04.png" alt="" aria-hidden="true">
-        <p>Okuba transmet les demandes d'aparté sans jamais en dévoiler le contenu. « C'est le principe d'un potin. » Le MJ propose le premier personnage ; <strong>tu choisis librement le second</strong> parmi tous les habitants. Si la scène du duo est déjà écrite, elle arrive tout de suite ; sinon, le MJ l'écrit de son côté et te prévient quand elle est prête.</p>
-        <button class="action-btn reroll" id="btn-reroll">↻ Relancer la sélection — 5 Potins</button>
+      <div id="shop-hub">
+        <div class="shop-hub-marquee">
+          <span class="hub-spark" aria-hidden="true">✦</span>
+          <h3 class="shop-hub-title" id="shop-hub-title">Le Bazar</h3>
+          <span class="hub-spark" aria-hidden="true">✦</span>
+        </div>
+        <div class="shop-hub-btns">
+          <button class="shop-hub-btn hub-boosters" id="hub-btn-boosters" aria-label="Ouvrir la boutique des boosters de cartes japonaises">
+            <span class="hub-label">BOOSTERS</span>
+            <span class="hub-art hub-art-pack"><span id="hub-pack-art"></span><span class="hub-spark s1" aria-hidden="true">✦</span><span class="hub-spark s2" aria-hidden="true">✦</span></span>
+            <span class="hub-sub">Cartes japonaises N2 à collectionner</span>
+            <span class="hub-currency">Payés en Baies</span>
+          </button>
+          <button class="shop-hub-btn hub-apartes" id="hub-btn-apartes" aria-label="Ouvrir la boutique des apartés">
+            <span class="hub-label">APARTÉS</span>
+            <span class="hub-art hub-art-scene">
+              <span class="hub-curtain left" aria-hidden="true"></span><span class="hub-curtain right" aria-hidden="true"></span><span class="hub-valance" aria-hidden="true"></span>
+              <img class="hub-teapot" src="assets/icons/potins.png" alt="">
+            </span>
+            <span class="hub-sub">Scènes entre habitants</span>
+            <span class="hub-currency">Payés en Potins</span>
+          </button>
+        </div>
+        <div class="shop-hub-carpet" aria-hidden="true"></div>
       </div>
-      <!-- BOOSTERS DE CARTES JAPONAISES (2026-12-02) : les 4 paquets du
-           set en cours, rendus par renderBoosters() dans app.js. -->
-      <div id="shop-boosters"></div>
-      <div id="shop-ready"></div>
-      <div id="shop-pending"></div>
-      <div id="shop-list"></div>
+      <div id="shop-view-boosters" class="hidden">
+        <button class="shop-back" data-shop-back>← Retour</button>
+        <!-- BOOSTERS DE CARTES JAPONAISES (2026-12-02) : les 4 paquets
+             du set en cours, rendus par renderBoosters() dans app.js. -->
+        <div id="shop-boosters"></div>
+      </div>
+      <div id="shop-view-apartes" class="hidden">
+        <button class="shop-back" data-shop-back>← Retour</button>
+        <div class="shop-head">
+          <img class="okuba-deco" src="assets/okuba/okuba-04.png" alt="" aria-hidden="true">
+          <p>Okuba transmet les demandes d'aparté sans jamais en dévoiler le contenu. « C'est le principe d'un potin. » Le MJ propose le premier personnage ; <strong>tu choisis librement le second</strong> parmi tous les habitants. Si la scène du duo est déjà écrite, elle arrive tout de suite ; sinon, le MJ l'écrit de son côté et te prévient quand elle est prête.</p>
+          <button class="action-btn reroll" id="btn-reroll">↻ Relancer la sélection — 5 Potins</button>
+        </div>
+        <div id="shop-ready"></div>
+        <div id="shop-pending"></div>
+        <div id="shop-list"></div>
+      </div>
     </div>
 
     <div id="vpanel-souvenirs" class="vpanel hidden"></div>
