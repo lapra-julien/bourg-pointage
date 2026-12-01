@@ -189,9 +189,12 @@ img{image-rendering:auto}
    portée, théière dorée à gauche (assets/title-logo.png, fond
    transparent). Le bandeau du haut (nom + jauges + Potins) est un
    élément distinct, inchangé. */
-.home-hero{text-align:center;padding:10px 2px 4px}
+.home-hero{text-align:center;padding:18px 2px 4px}
 .home-logo-wrap{margin:0;line-height:0}
-.home-logo{display:block;width:min(94%,440px);height:auto;margin:0 auto 8px;image-rendering:pixelated}
+/* Logo recadré avec marge transparente DANS le fichier (voir
+   work/gen-title-logo.py) + contain et hauteur libre : il tient
+   toujours en entier, jamais rogné (correctif du joueur, 2026-12-01). */
+.home-logo{display:block;width:min(92%,430px);height:auto;object-fit:contain;margin:0 auto 10px;image-rendering:pixelated}
 .home-banner{
   position:relative;margin:12px 0 10px;border:4px solid var(--ink);border-radius:20px;overflow:hidden;
   box-shadow:0 0 0 3px #F4F1E4, 0 0 0 6.5px rgba(20,24,40,.85), var(--ombre-forte);
@@ -233,13 +236,33 @@ img{image-rendering:auto}
 .big-choice .bc-text{display:flex;flex-direction:column;gap:2px}
 .big-choice .bc-text strong{font-family:var(--font-jeu);font-weight:400;font-size:1.3rem;letter-spacing:.5px}
 .big-choice .bc-text small{opacity:.85;font-size:.88rem}
-.big-choice.saisies{background:linear-gradient(160deg,#FBE3A1 0%,#F6CD6B 60%,#F0B84E 100%);color:#503314}
-.big-choice.saisies .bc-text small{color:#7A5A24}
-.big-choice.saisies::after{right:118px} /* la vignette pointeuse occupe la droite, comme l'ancienne vignette village */
-.big-choice .bc-thumb{
-  margin-left:auto;flex:none;width:96px;height:66px;object-fit:cover;object-position:50% 35%;
-  border-radius:13px;border:2.5px solid var(--ink);box-shadow:0 4px 10px rgba(19,40,20,.35);
+/* Carte « À la pointeuse ! » : BANNIÈRE illustrée pleine largeur,
+   même traitement que la bannière du village (demande du joueur,
+   2026-12-01) — grande image plein cadre (la place et la Pointeuse
+   entière, assets/pointeuse-banner.png), titre et sous-titre posés
+   dessus dans un panneau bleu nuit. Remplace l'ancienne carte à
+   vignette (assets/pointeuse-thumb.png, supprimée). */
+.banner-choice{
+  position:relative;display:block;width:100%;padding:0;text-align:left;
+  border:4px solid var(--ink);border-radius:20px;overflow:hidden;
+  box-shadow:0 0 0 3px #F4F1E4, 0 0 0 6.5px rgba(20,24,40,.85), var(--ombre-forte);
+  background:#C9B489;
+  transition:transform .08s ease, box-shadow .08s ease;
 }
+.banner-choice:active{transform:translateY(2px) scale(.995);box-shadow:0 0 0 3px #F4F1E4, 0 0 0 6.5px rgba(20,24,40,.85), 0 4px 12px rgba(19,28,48,.3)}
+.banner-choice::after{ /* liseré intérieur, comme la bannière village */
+  content:"";position:absolute;inset:5px;border:2px solid rgba(251,249,239,.55);border-radius:14px;pointer-events:none;z-index:3;
+}
+.banner-choice .bc-banner-img{display:block;width:100%;aspect-ratio:16/8.2;object-fit:cover;object-position:50% 50%}
+.bc-banner-caption{
+  position:absolute;left:13px;bottom:13px;z-index:2;max-width:calc(100% - 26px);
+  display:flex;flex-direction:column;gap:1px;
+  background:linear-gradient(180deg,var(--nuit-clair),var(--nuit));color:var(--creme);
+  border:2.5px solid var(--ink);border-radius:14px;padding:8px 14px 9px;
+  box-shadow:var(--ds-btn), 0 4px 10px rgba(0,0,0,.4);
+}
+.bc-banner-caption strong{font-family:var(--font-jeu);font-weight:400;font-size:1.25rem;letter-spacing:.5px}
+.bc-banner-caption small{opacity:.88;font-size:.82rem}
 .big-choice.opening{background:linear-gradient(150deg,#D98E63,var(--terre) 55%,var(--terre-fonce));color:#FFF7EA}
 .opening-cta{margin-top:14px}
 /* « État du village » = écran d'état de jeu : plaque de titre façon
