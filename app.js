@@ -1458,6 +1458,37 @@ function examHistoryHTML(excludeDate) {
     </div>
   </div>`;
 }
+/* ── Icône de la carte testée, pendant les questions (demande du
+   joueur, 2026-12-02) ─────────────────────────────────────────────
+   Les questions que le MJ génère portent un champ `cardId` (l'id de
+   la carte du catalogue `game_state.data.cardCatalogue` depuis
+   laquelle la question est construite). Pendant l'épreuve — examen
+   de la Bibliothèque ET quiz d'Okuba — on affiche à côté de
+   l'énoncé l'image de la carte : le sprite officiel du Pokémon
+   (même source que le classeur : `${SPR}/<dex>.png`), ou le
+   portrait du PNJ pour une carte keigo (`assets/<npc.img>`, même
+   source que les cartes). C'est un repère visuel de la carte, PAS
+   un indice de plus : la `notion` reste masquée pendant les
+   questions (règle anti-fuite, voir renderExam / renderQuiz).
+   Replis, tous silencieux et sans trou visuel : pas de `cardId`
+   (questions déjà en stock), catalogue absent, carte introuvable,
+   carte sans image → chaîne vide, et les vues retombent sur leur
+   mise en page historique exacte. Image en échec de chargement →
+   `onerror` la retire (jamais d'icône cassée). Le corrigé de
+   l'examen n'affiche PAS l'icône : la notion y est déjà visible,
+   ce serait redondant. */
+function questionCardIconHTML(q) {
+  if (!q || !q.cardId) return "";
+  const card = bcCardById(q.cardId);
+  if (!card) return "";
+  if (card.npc) {
+    if (card.npc.img) return `<img class="q-card-icon npc" src="assets/${bcEsc(card.npc.img)}" alt="" onerror="this.remove()">`;
+    const initial = bcEsc((card.npc.name || "?").trim().charAt(0) || "?");
+    return `<span class="q-card-icon q-card-icon-initial" aria-hidden="true">${initial}</span>`;
+  }
+  if (card.poke && card.poke.dex) return `<img class="q-card-icon" src="${SPR}/${card.poke.dex}.png" alt="" onerror="this.remove()">`;
+  return "";
+}
 function renderExam() {
   const slot = $("#exam-slot");
   if (!slot || !P) return;
@@ -1497,11 +1528,12 @@ function renderExam() {
   } else if (examRun) {
     const q = ex.questions[examRun.idx];
     const n = ex.questions.length;
+    const qIcon = questionCardIconHTML(q);
     html = `<div class="lieu-action-card exam-card">
       <div class="exam-progress-line"><span>Question ${examRun.idx + 1}/${n}</span></div>
       ${"" /* NOTION MASQUÉE pendant l'épreuve (bug signalé par le joueur, 2026-12-02, même écueil que le quiz) : q.notion n'apparaît plus dans la vue question — elle reste affichée dans le CORRIGÉ (examCorrectionRows), où elle est pédagogique. */}
       <div class="exam-progress"><div class="exam-progress-bar" style="width:${Math.round(examRun.idx / n * 100)}%"></div></div>
-      <p class="exam-q">${q.q}</p>
+      ${qIcon ? `<div class="exam-q-row">${qIcon}<p class="exam-q">${q.q}</p></div>` : `<p class="exam-q">${q.q}</p>`}
       <div class="exam-choices">
         ${q.choices.map((c, i) => `<button class="exam-choice" data-idx="${i}">${c}</button>`).join("")}
       </div>
@@ -3699,18 +3731,21 @@ function renderQuiz() {
   const q = quizUI;
   if (q.step === "question") {
     const qu = q.question;
+    const quIcon = questionCardIconHTML(qu);
     box.innerHTML = `
       <p class="quiz-okuba">Okuba brandit une fiche de la pointeuse : « Quiz de la Pointeuse ! Une question de japonais N2 — si tu réponds juste, je te laisse choisir un colis pour une équipe en mission. »</p>
       ${"" /* NOTION MASQUÉE pendant la question (bug signalé par le joueur, 2026-12-02) : la pastille affichait qu.notion au-dessus de l'énoncé — c'était littéralement la réponse. La notion ne doit apparaître NULLE PART dans la vue question. */}
-      <p class="quiz-question">${qu.q}</p>
+      ${quIcon ? `<div class="quiz-q-row">${quIcon}<p class="quiz-question">${qu.q}</p></div>` : `<p class="quiz-question">${qu.q}</p>`}
       <div class="quiz-choices">${qu.choices.map((c, i) => `<button class="quiz-choice" data-quiz-choice="${i}">${c}</button>`).join("")}</div>`;
     box.querySelectorAll("[data-quiz-choice]").forEach(b => b.addEventListener("click", () => answerQuiz(+b.dataset.quizChoice)));
     return;
   }
   if (q.step === "wrong") {
+    const wIcon = questionCardIconHTML(q.question);
+    const wText = `<p class="quiz-verdict ko">❌ Pas tout à fait.</p>
+      <p class="quiz-okuba">La bonne réponse était : <strong>${q.question.choices[q.question.answer]}</strong>. Okuba tamponne la fiche sans un mot de plus. Prochain quiz dans une heure.</p>`;
     box.innerHTML = `
-      <p class="quiz-verdict ko">❌ Pas tout à fait.</p>
-      <p class="quiz-okuba">La bonne réponse était : <strong>${q.question.choices[q.question.answer]}</strong>. Okuba tamponne la fiche sans un mot de plus. Prochain quiz dans une heure.</p>
+      ${wIcon ? `<div class="quiz-q-row">${wIcon}<div class="quiz-q-main">${wText}</div></div>` : wText}
       <button class="action-btn" data-quiz-close="1">Fermer</button>`;
     bindQuizClose(box);
     return;
