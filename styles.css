@@ -550,21 +550,102 @@ img{image-rendering:auto}
 }
 .missions-fab:active{transform:translateY(2px);box-shadow:var(--ds-btn-presse)}
 .fab-badge{background:var(--terre-fonce);color:#fff;border-radius:999px;padding:1px 8px;font-size:.8rem;border:1.5px solid rgba(18,21,29,.6)}
-.lieux-chips{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0 4px}
+/* ── Navigation illustrée du village (2026-12-02) ──────────────
+   Les boutons de lieux et d'actions de l'écran Village deviennent
+   de petits panneaux dans l'esprit du hub du Bazar : zone d'art
+   colorée/texturée propre à chaque destination (--nav-c1 → --nav-c2,
+   rayures diagonales + reflet), motif pixel art dédié
+   (assets/nav/nav-*.png, un par destination), plaque crème au
+   libellé sombre toujours lisible (contraste ≥ 14:1), bordure
+   encre épaisse et relief « bouton de jeu » (ombre dure qui
+   s'écrase au toucher). L'onglet actif se remplit du dégradé de SA
+   destination (libellé crème, contraste vérifié ≥ 4,4:1 sur les
+   deux bornes). Aucun changement fonctionnel : mêmes classes
+   porteuses (.lieu-chip, .vtab), mêmes data-*, mêmes écrans. */
+.nav-pointeuse{--nav-c1:#31456E;--nav-c2:#22314F;--nav-c3:#141F36}
+.nav-maison{--nav-c1:#E08A5A;--nav-c2:#C05A33;--nav-c3:#96431F}
+.nav-bazar{--nav-c1:#F06BA8;--nav-c2:#C4377A;--nav-c3:#A8235C}
+.nav-dojo{--nav-c1:#E2483A;--nav-c2:#C22E22;--nav-c3:#8F1D14}
+.nav-jardins{--nav-c1:#66C466;--nav-c2:#3DA34A;--nav-c3:#277533}
+.nav-source{--nav-c1:#55A9E8;--nav-c2:#2B83CC;--nav-c3:#1B5E99}
+.nav-bibliotheque{--nav-c1:#A98FD6;--nav-c2:#7E5FB8;--nav-c3:#573F8C}
+.nav-moulin{--nav-c1:#F0B95A;--nav-c2:#DE9A33;--nav-c3:#B5761D}
+.nav-registre{--nav-c1:#C08B4E;--nav-c2:#9C6B32;--nav-c3:#75501F}
+.nav-absents{--nav-c1:#7E97B5;--nav-c2:#55708F;--nav-c3:#3A5470}
+.nav-souvenirs{--nav-c1:#E58AA5;--nav-c2:#BC4A70;--nav-c3:#A83E63}
+.nav-pokedex{--nav-c1:#E2483A;--nav-c2:#C22E22;--nav-c3:#8F1D14}
+.nav-galerie{--nav-c1:#4FBFB2;--nav-c2:#20806F;--nav-c3:#1C6B62}
+.nav-classeur{--nav-c1:#7C97E0;--nav-c2:#4763C4;--nav-c3:#2F4396}
+.nav-motif{object-fit:contain;image-rendering:pixelated}
+.lieux-chips{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0 6px}
+@media (min-width:640px){.lieux-chips{grid-template-columns:repeat(8,1fr)}}
 .lieu-chip{
-  background:linear-gradient(180deg,var(--carte),#FBF2DC);border:2.5px solid var(--ink);border-radius:999px;
-  padding:8px 13px;font-size:.9rem;font-weight:400;font-family:var(--font-jeu);letter-spacing:.3px;color:var(--nuit);
-  box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.85), inset 0 -4px 0 rgba(32,36,46,.06), 0 3px 8px rgba(30,42,68,.10);
+  display:flex;flex-direction:column;padding:0;overflow:hidden;text-align:center;
+  background:var(--carte);border:3px solid var(--ink);border-radius:14px;
+  font-family:var(--font-jeu);letter-spacing:.3px;color:var(--nuit-fonce);
+  box-shadow:0 4px 0 rgba(18,21,29,.85), 0 7px 12px rgba(30,42,68,.16);
 }
-.lieu-chip:active{transform:translateY(2px);box-shadow:var(--ds-btn-presse)}
-.village-tabs{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0 12px}
+.lieu-chip .nav-art{
+  position:relative;height:52px;flex:none;display:flex;align-items:center;justify-content:center;
+  border-bottom:3px solid var(--ink);
+  background:
+    repeating-linear-gradient(45deg, rgba(255,255,255,.10) 0 6px, rgba(255,255,255,0) 6px 12px),
+    radial-gradient(120% 95% at 50% 0%, rgba(255,255,255,.38), rgba(255,255,255,0) 55%),
+    linear-gradient(160deg, var(--nav-c1), var(--nav-c2));
+}
+.lieu-chip .nav-motif{width:44px;height:44px;filter:drop-shadow(0 2px 2px rgba(18,21,29,.35))}
+.lieu-chip .nav-label{
+  flex:1;display:flex;align-items:center;justify-content:center;padding:5px 3px;
+  background:linear-gradient(180deg,#FFFDF6,#F7EDD2);
+  font-size:.7rem;line-height:1.18;
+}
+.lieu-chip:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(18,21,29,.85), 0 3px 6px rgba(30,42,68,.14)}
+/* État chantier (Moulin) : rayures de travaux sur la zone d'art,
+   motif désaturé, pastille « Chantier » — le bouton reste actif et
+   ouvre le même écran que le toucher sur le bâtiment. */
+.lieu-chip.is-chantier .nav-art{
+  background:
+    repeating-linear-gradient(45deg, rgba(32,36,46,.20) 0 8px, rgba(32,36,46,0) 8px 16px),
+    linear-gradient(160deg, var(--nav-c1), var(--nav-c2));
+}
+.lieu-chip.is-chantier .nav-motif{filter:saturate(.45) drop-shadow(0 2px 2px rgba(18,21,29,.35))}
+.lieu-chip .nav-tag{
+  position:absolute;top:4px;right:4px;background:var(--ink);color:#FFE9A8;
+  font-size:.52rem;letter-spacing:.08em;padding:2px 5px;border-radius:999px;
+}
+.village-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0 12px}
 .vtab{
-  flex:1 1 auto;background:linear-gradient(180deg,#FBF6E9,var(--creme-fonce));border:2.5px solid var(--ink);border-radius:12px;
-  padding:11px 8px;font-size:.94rem;font-weight:400;font-family:var(--font-jeu);letter-spacing:.3px;color:var(--texte-doux);
-  box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.8), 0 2px 5px rgba(30,42,68,.08);
+  display:flex;align-items:center;gap:9px;padding:7px 10px 7px 7px;text-align:left;
+  background:linear-gradient(180deg,#FFFDF6,#FBF2DC);border:3px solid var(--ink);border-radius:14px;
+  font-size:.92rem;font-weight:400;font-family:var(--font-jeu);letter-spacing:.3px;color:var(--nuit-fonce);
+  box-shadow:0 3px 0 rgba(18,21,29,.85), 0 5px 10px rgba(30,42,68,.12);
 }
-.vtab:active{transform:translateY(2px);box-shadow:var(--ds-btn-presse)}
-.vtab.active{background:linear-gradient(180deg,var(--nuit-clair),var(--nuit));color:var(--creme);border-color:var(--ink-deep)}
+.vtab .nav-medal{
+  flex:none;width:38px;height:38px;border-radius:10px;border:2.5px solid var(--ink);
+  display:flex;align-items:center;justify-content:center;
+  background:
+    repeating-linear-gradient(45deg, rgba(255,255,255,.10) 0 5px, rgba(255,255,255,0) 5px 10px),
+    linear-gradient(160deg, var(--nav-c1), var(--nav-c2));
+}
+.vtab .nav-motif{width:30px;height:30px}
+.vtab:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(18,21,29,.85)}
+.vtab.active{
+  background:linear-gradient(180deg,var(--nav-c2),var(--nav-c3));color:#FFFDF6;border-color:var(--ink-deep);
+  text-shadow:0 1px 2px rgba(0,0,0,.45);
+}
+.vtab.active .nav-medal{border-color:#FFFDF6;box-shadow:0 0 0 2px rgba(18,21,29,.35)}
+/* Boutons-panneaux des têtes de panneaux (Registre, Souvenirs) :
+   pleine largeur, dégradé de la destination, motif sur médaillon
+   crème — mêmes ids, mêmes destinations que les anciens buy-btn. */
+.buy-btn.nav-panel-btn{
+  display:flex;align-items:center;gap:11px;text-align:left;
+  background:linear-gradient(165deg,var(--nav-c2),var(--nav-c3));color:#FFFDF6;
+  text-shadow:0 1px 2px rgba(0,0,0,.4);
+}
+.buy-btn.nav-panel-btn .nav-motif{
+  width:34px;height:34px;flex:none;padding:2px;
+  background:rgba(255,253,246,.94);border:2px solid var(--ink);border-radius:9px;
+}
 .vpanel{animation:fadein .25s ease}
 @keyframes fadein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 

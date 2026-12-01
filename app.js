@@ -3128,9 +3128,9 @@ function renderRegistre() {
   $("#vpanel-registre").innerHTML = `
     <div class="reg-head"><img class="okuba-deco-sm" src="assets/okuba/okuba-03.png" alt="" aria-hidden="true">${icon("book")} <strong>Registre du Village</strong> — ${MJ.residents.length} espèce(s) rencontrée(s) sur le périmètre Gén. 1–4 (493). Le Registre garde la trace de tous les habitants, pour toujours.
       <div class="reg-head-btns">
-        <button class="buy-btn" id="btn-go-pokedex">${icon("book")} Pokédex du village</button>
-        <button class="buy-btn" id="btn-go-galerie">${icon("camera")} Galerie des missions</button>
-        <button class="buy-btn" id="btn-go-collection">🃏 Classeur de cartes</button>
+        <button class="buy-btn nav-panel-btn nav-pokedex" id="btn-go-pokedex"><img class="nav-motif" src="assets/nav/nav-pokedex.png" alt="" aria-hidden="true"> Pokédex du village</button>
+        <button class="buy-btn nav-panel-btn nav-galerie" id="btn-go-galerie"><img class="nav-motif" src="assets/nav/nav-galerie.png" alt="" aria-hidden="true"> Galerie des missions</button>
+        <button class="buy-btn nav-panel-btn nav-classeur" id="btn-go-collection"><img class="nav-motif" src="assets/nav/nav-classeur.png" alt="" aria-hidden="true"> Classeur de cartes</button>
       </div>
     </div>
     ${MJ.residents.map(r => {
@@ -4964,7 +4964,7 @@ function renderSouvenirs() {
   const evScenes = eventScenesAll();
   $("#vpanel-souvenirs").innerHTML = `
     <div class="reg-head"><img class="okuba-deco-sm" src="assets/okuba/okuba-17.png" alt="" aria-hidden="true">${icon("heart-scale")} <strong>Album de souvenirs</strong> — les apartés que tu as vécus et les scènes de conclusion des événements restent ici, à revoir quand tu veux.
-      <div class="reg-head-btns"><button class="buy-btn" id="btn-go-galerie-souv">${icon("camera")} Galerie des missions</button></div>
+      <div class="reg-head-btns"><button class="buy-btn nav-panel-btn nav-galerie" id="btn-go-galerie-souv"><img class="nav-motif" src="assets/nav/nav-galerie.png" alt="" aria-hidden="true"> Galerie des missions</button></div>
     </div>
     ${evScenes.length ? `<h4 class="shop-section-title">${icon("sun-stone")} Scènes d'événement</h4>
     ${evScenes.map(s => `<div class="aparte-card event-scene-card">
