@@ -588,6 +588,24 @@
     </div>
   </div>
 
+  <!-- ══════════ RÉVISION LIBRE (Bibliothèque, 2026-12-02) ══════════
+       Entraînement libre façon Anki, SANS enjeu : aucune récompense
+       (ni Potins, ni Baies, ni pointage Psy). Cartes piochées au
+       hasard dans la collection POSSÉDÉE ; recto → toucher pour le
+       verso (sens + exemple en furigana) → « Je savais ✓ » /
+       « À revoir ✗ » (celles-ci reviennent dans la file). À la fin
+       ou à l'arrêt, UN input `revision_libre` part au MJ pour rendre
+       les cartes ratées prioritaires dans les prochains tests. -->
+  <div id="revision-overlay" class="overlay center hidden">
+    <div class="overlay-box fiche-box revision-box">
+      <div class="overlay-head">
+        <h3>🔁 Révision libre</h3>
+        <button class="close-btn" id="btn-close-revision">✕</button>
+      </div>
+      <div id="revision-content"></div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 </main>
 
