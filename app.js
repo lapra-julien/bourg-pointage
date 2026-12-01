@@ -1398,6 +1398,17 @@ function playEventScene(id) {
    résultat (relisible en détail tant que l'examen du jour est là),
    jamais de second passage. */
 let examRun = null; // brouillon de session { idx, answers: [], done, score } — rien n'est écrit avant la fin
+/* Repliement des résultats à la Bibliothèque (demande du joueur,
+   2026-12-02) : quand l'examen du jour est TERMINÉ, le corrigé
+   question par question occupe toute la page. Les états « clos »
+   (examen terminé, résultats passés) s'affichent donc REPLIÉS par
+   défaut — résumé visible, détail dans le DOM mais masqué, rouvert
+   en un toucher (chevron ▸/▾). États d'AFFICHAGE locaux : variables
+   de session seulement, aucune écriture en base, aucun input.
+   Remis au défaut (replié) à chaque arrivée sur l'écran du lieu ;
+   finishExam déplie le corrigé qui vient d'être produit. */
+let examFoldOpen = false; // corrigé de l'examen du jour déplié ?
+let examHistOpen = false; // « Résultats passés » dépliés ?
 const examToday = () => (P && P.exam && P.exam.gameDate === todayStr() && Array.isArray(P.exam.questions) && P.exam.questions.length) ? P.exam : null;
 const examResultFor = d => ((P && P.examResults) || []).find(e => e && e.gameDate === d) || null;
 function fmtGameDateFr(dstr) {
@@ -1418,17 +1429,33 @@ function examCorrectionRows(ex, answers) {
     </div>`;
   }).join("");
 }
-function examScoreHTML(score, total) {
-  const pct = total ? Math.round(score / total * 100) : 0;
-  return `<p class="exam-score">${icon("book")} Note : <strong>${score}/${total}</strong> (${pct} %)</p>
-    <p class="exam-note">Résultat transmis — ton étude du jour est comptée.</p>`;
+/* Carte de résultat REPLIABLE : un en-tête cliquable (chevron
+   ▸ fermé / ▾ ouvert) porte la ligne de résumé — toujours visible —
+   et le détail vit dans `.exam-fold-body`, présent dans le DOM mais
+   masqué (`hidden`) quand la carte est repliée. Un toucher sur
+   l'en-tête bascule `examFoldOpen` et re-rend la section. */
+function examFoldCardHTML(summaryHTML, subHTML, bodyHTML, open) {
+  return `<div class="lieu-action-card exam-card exam-foldable">
+    <button type="button" class="exam-fold-head" data-exam-fold aria-expanded="${open ? "true" : "false"}">
+      <span class="exam-fold-chev" aria-hidden="true">${open ? "▾" : "▸"}</span>
+      <span class="exam-fold-text"><span class="exam-score">${summaryHTML}</span>${subHTML ? `<span class="exam-fold-sub">${subHTML}</span>` : ""}</span>
+    </button>
+    <div class="exam-fold-body"${open ? "" : " hidden"}>${bodyHTML}</div>
+  </div>`;
 }
 function examHistoryHTML(excludeDate) {
   const list = ((P && P.examResults) || []).filter(e => e && e.gameDate && e.gameDate !== excludeDate)
     .slice().sort((a, b) => (a.gameDate < b.gameDate ? 1 : -1));
   if (!list.length) return "";
-  return `<div class="exam-history"><h4 class="exam-h4">${icon("clipboard")} Résultats passés</h4>
+  return `<div class="exam-history">
+    <button type="button" class="exam-hist-head" data-exam-hist-fold aria-expanded="${examHistOpen ? "true" : "false"}">
+      <span class="exam-fold-chev" aria-hidden="true">${examHistOpen ? "▾" : "▸"}</span>
+      <span class="exam-h4">${icon("clipboard")} Résultats passés</span>
+      <span class="exam-hist-count">${list.length} résultat${list.length > 1 ? "s" : ""}</span>
+    </button>
+    <div class="exam-hist-body"${examHistOpen ? "" : " hidden"}>
     ${list.map(e => `<div class="exam-hist-row"><span class="exam-hist-date">${fmtGameDateFr(e.gameDate)}</span><strong>${e.score}/${e.total}</strong>${e.missed && e.missed.length ? `<span class="exam-hist-missed">À retravailler : ${e.missed.join(" · ")}</span>` : ""}</div>`).join("")}
+    </div>
   </div>`;
 }
 function renderExam() {
@@ -1439,20 +1466,29 @@ function renderExam() {
   const ex = examToday();
   let html = "";
   if (examRun && examRun.done && ex) {
-    // Juste après la dernière réponse : le corrigé complet, calculé en local.
-    html = `<div class="lieu-action-card exam-card">
-      ${examScoreHTML(examRun.score, ex.questions.length)}
-      <div class="exam-reviews">${examCorrectionRows(ex, examRun.answers)}</div>
-    </div>`;
+    // Juste après la dernière réponse : le corrigé complet, calculé en
+    // local — déplié par finishExam (c'est le moment de le lire), puis
+    // repliable en un toucher comme l'état « déjà passé ».
+    const total = ex.questions.length;
+    html = examFoldCardHTML(
+      `${icon("check")} Examen du jour terminé : <strong>${examRun.score}/${total}</strong>${total ? ` (${Math.round(examRun.score / total * 100)} %)` : ""}`,
+      "Résultat transmis — ton étude du jour est comptée.",
+      `<div class="exam-reviews">${examCorrectionRows(ex, examRun.answers)}</div>`,
+      examFoldOpen);
   } else if (result) {
-    // Déjà passé aujourd'hui : résultat relisible, pas de second passage.
-    html = `<div class="lieu-action-card exam-card">
-      <p class="exam-score">${icon("check")} Examen du jour terminé : <strong>${result.score}/${result.total}</strong>${result.total ? ` (${Math.round(result.score / result.total * 100)} %)` : ""}</p>
-      <p class="exam-note">Résultat transmis — ton étude du jour est comptée. Un seul examen par journée : le prochain arrive demain.</p>
-      ${ex && Array.isArray(result.answers)
-        ? `<div class="exam-reviews">${examCorrectionRows(ex, result.answers)}</div>`
-        : (result.missed && result.missed.length ? `<p class="exam-note">Notions à retravailler : ${result.missed.join(" · ")}</p>` : "")}
-    </div>`;
+    // Déjà passé aujourd'hui : résultat relisible, pas de second
+    // passage — REPLIÉ par défaut (résumé + chevron), le corrigé
+    // complet reste dans le DOM, à un toucher.
+    const detail = ex && Array.isArray(result.answers)
+      ? `<div class="exam-reviews">${examCorrectionRows(ex, result.answers)}</div>`
+      : (result.missed && result.missed.length
+        ? `<p class="exam-note">Notions à retravailler : ${result.missed.join(" · ")}</p>`
+        : `<p class="exam-note">Le corrigé détaillé n'est plus disponible pour cet examen.</p>`);
+    html = examFoldCardHTML(
+      `${icon("check")} Examen du jour terminé : <strong>${result.score}/${result.total}</strong>${result.total ? ` (${Math.round(result.score / result.total * 100)} %)` : ""}`,
+      "Résultat transmis — ton étude du jour est comptée. Un seul examen par journée : le prochain arrive demain.",
+      detail,
+      examFoldOpen);
   } else if (!ex) {
     html = `<div class="lieu-action-card exam-card">
       <p>${icon("hourglass")} <strong>L'examen du jour n'est pas encore arrivé</strong> — reviens un peu plus tard.</p>
@@ -1481,8 +1517,12 @@ function renderExam() {
   html += examHistoryHTML(today);
   slot.innerHTML = html;
   const start = slot.querySelector("#exam-start-btn");
-  if (start) start.addEventListener("click", () => { examRun = { idx: 0, answers: [], done: false, score: 0 }; renderExam(); });
+  if (start) start.addEventListener("click", () => { examFoldOpen = false; examRun = { idx: 0, answers: [], done: false, score: 0 }; renderExam(); });
   slot.querySelectorAll(".exam-choice").forEach(b => b.addEventListener("click", () => examAnswer(+b.dataset.idx)));
+  const foldBtn = slot.querySelector("[data-exam-fold]");
+  if (foldBtn) foldBtn.addEventListener("click", () => { examFoldOpen = !examFoldOpen; renderExam(); });
+  const histBtn = slot.querySelector("[data-exam-hist-fold]");
+  if (histBtn) histBtn.addEventListener("click", () => { examHistOpen = !examHistOpen; renderExam(); });
 }
 function examAnswer(idx) {
   const ex = examToday();
@@ -1507,6 +1547,7 @@ function finishExam(ex) {
   logInput("examen_bibliotheque", { gameDate: entry.gameDate, score, total: entry.total, missed, answers });
   save(); // pousse player_state via la file et le débounce habituels (gardes mjRevision inchangées)
   renderSaisieLocks(); // l'examen compte l'étude du jour : la carte Japonais de la Pointeuse se verrouille aussitôt
+  examFoldOpen = true; // le corrigé qui vient d'être produit s'affiche déplié ; il se replie ensuite en un toucher / à la prochaine visite
   renderExam();
   toast(`📚 Examen terminé : ${score}/${entry.total} — résultat transmis, ton étude du jour est comptée.`);
 }
@@ -2891,6 +2932,7 @@ function openLieu(id) {
     const wrap = document.createElement("div");
     wrap.innerHTML = `<h3 class="lieu-h3" style="--lieu-accent:${meta.accent}">${icon("book")} Examen du jour</h3><div id="exam-slot"></div>`;
     $("#lieu-body").appendChild(wrap);
+    examFoldOpen = false; examHistOpen = false; // arrivée sur le lieu : les résultats clos repartent REPLIÉS (défaut)
     renderExam();
     // La révision libre vit juste en dessous : entraînement façon Anki,
     // sans enjeu, sur la collection possédée (voir la section dédiée).
