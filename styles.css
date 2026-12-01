@@ -682,6 +682,10 @@ img{image-rendering:auto}
 /* Demandes d'aparté : sections prêts / en cours + carte d'annonce accueil */
 .shop-section-title{font-family:var(--font-jeu);font-weight:400;font-size:1.15rem;color:var(--nuit);margin:14px 0 8px;letter-spacing:.3px}
 .aparte-card.ready-card{border-left-color:var(--sauge-fonce)}
+/* Souvenirs : les petites icônes du duo à côté du titre (2026-12-01) */
+.souv-duo{display:inline-flex;align-items:center;gap:3px;vertical-align:middle}
+.souv-duo-img{width:28px;height:28px;object-fit:contain;image-rendering:pixelated}
+.souv-duo-names{margin-left:3px}
 .aparte-card.pending-card{border-left-color:var(--dore)}
 .home-aparte-card{
   display:flex;align-items:center;gap:12px;margin-top:14px;

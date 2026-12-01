@@ -63,6 +63,8 @@ function defaultPlayer() {
     watched: [],           // {scriptId, title, date}
     pendingApartes: [],    // demandes d'aparté en attente du MJ : {id, offerId, firstId, secondId, tier, title, requestedAt}
     readyApartes: [],      // apartés livrés (stock immédiat ou écrits par le MJ) : {id, requestId?, title, firstId, secondId, tier, script, readyAt, watched}
+    okubaCostume: null,    // costume d'Okuba du jour, constaté par l'appli : {date, costume} (traçabilité en base — voir « Costumes d'Okuba »)
+    costumeLines: null,    // phrases des costumes rares, écrites par le MJ dans l'état partagé : {costumeId: [10 textes]} — lues par l'appli, jamais modifiées par elle
     stamps: {},            // anti-abus : axe -> {date, label} du dernier pointage (Boisson/Effort/Japonais : 1/jour)
     lastGymDate: null,
     createdAt: new Date().toISOString()
@@ -70,7 +72,7 @@ function defaultPlayer() {
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -211,6 +213,8 @@ async function syncPlayerFromMJ() {
     if (!Array.isArray(P.readyApartes)) P.readyApartes = [];
     if (!("event" in P)) P.event = null;
     if (!Array.isArray(P.eventScenes)) P.eventScenes = [];
+    if (!("costumeLines" in P)) P.costumeLines = null;
+    if (!("okubaCostume" in P)) P.okubaCostume = null;
     preserveTodayStamps(prevStamps, P); // un pointage du jour ne se déverrouille jamais par adoption
     /* Filet « demandes d'aparté » : l'adoption reste intégrale, sauf que
        les demandes locales créées après le dernier état lu par le MJ
@@ -991,7 +995,7 @@ const RN = {
   etangO: [14.0, 85], etangNO: [14.9, 79.5], etangN: [18.1, 77.2], etangNE: [21.3, 79.5], etangE: [22.05, 85], etangSE: [21.3, 90.5], etangS: [18.1, 92.4], etangSO: [14.9, 90.5],
   // la place de la Pointeuse (allées pavées, obstacles contournés)
   plNO: [6.5, 3.45], plNE: [16.5, 3.45], plPO: [6.6, 6.9], plPE: [16.6, 6.9], plMO: [8.9, 7.2], plME: [13.2, 7.2],
-  plFO: [4.0, 9.9], plFE: [8.6, 9.9], plEM: [19.9, 9.9], plFS: [6.6, 11.25], plSE: [13.2, 12.6], plPorte: [10.9, 12.6],
+  plFO: [4.0, 9.9], plFE: [8.6, 9.9], plEM: [19.9, 9.9], plFS: [6.6, 11.25], plSE: [13.2, 12.6], plPorte: [12.6, 13.6],
   plSO: [3.45, 13.0], plS1: [4.0, 15.5], plS2: [10.9, 15.5], plS3: [19.9, 15.5]
 };
 const ROAD_NODES = Object.values(RN);
@@ -1074,21 +1078,24 @@ function residentIsFlying(r) {
    réseau — trajets calculés sur le SOUS-GRAPHE de la place
    (PLAZA_ADJ) : il contourne le monument, la fontaine et les
    parterres, et ne quitte jamais la place. Son sprite (assets/
-   okuba-walker.png, généré par work/gen-okuba-sprite.py) est un
-   pixel art corps entier de 64×64 px, EXACTEMENT comme les sprites
-   officiels Émeraude des Pokémon en balade, et il reçoit le même
-   traitement d'affichage (même taille à l'écran, même bobbing,
-   même étiquette). Ce n'est PAS un résident : pas de fiche, pas
-   d'assignation aux missions, pas de jauge. */
+   okuba-walker.png, produit par work/gen-walkers-256.py depuis le
+   grand détouré) est un corps entier en 256×256 px : le village le
+   dessine à 132 px, donc en RÉDUCTION — net. (Les anciens fichiers
+   64×64, montés en upscale ×2, le rendaient tout flou : correction
+   du joueur, 2026-12-01. Les marcheurs des costumes rares sont en
+   256×256 aussi.) Il reçoit le même traitement d'affichage que les
+   Pokémon (même taille à l'écran, même bobbing, même étiquette).
+   Ce n'est PAS un résident : pas de fiche, pas d'assignation aux
+   missions, pas de jauge. */
 const OKUBA_WALKER_SPRITE = "assets/okuba-walker.png";
 const OKUBA_ZONE = { x0: 3.3, y0: 3.3, x1: 20.7, y1: 16.2 }; // tuiles : la place pavée, bornes de sa balade
-const OKUBA_DOOR = { x: 10.9, y: 12.6 }; // devant le monument de la Pointeuse (nœud plPorte) : son poste, pauses longues
+const OKUBA_DOOR = { x: 12.6, y: 13.6 }; // au pied SUD-EST du monument de la Pointeuse (nœud plPorte) : son poste, pauses longues — décalé le 2026-12-01 : centré devant le monument, son sprite masquait l'étiquette « Pointeuse » du lieu ; ici, ni lui ni son nom ne la couvrent
 const OKUBA_HOME = NI.plPorte;
 const OKUBA_SPOTS = ["plPorte", "plS2", "plPO", "plPE", "plMO", "plME", "plFO", "plFE", "plEM", "plFS", "plSE", "plSO", "plS1", "plS3", "plNO", "plNE", "plazaN"];
 let okubaWalker = null;
 function initOkuba() {
   if (okubaWalker) return; // créé une fois : il ne se téléporte pas quand le village se re-rend
-  const img = new Image(); img.src = OKUBA_WALKER_SPRITE;
+  const img = new Image(); img.src = okubaWalkerSprite(); // costume du jour (classique le plus souvent)
   okubaWalker = { name: "Okuba", x: OKUBA_DOOR.x, y: OKUBA_DOOR.y, tx: OKUBA_DOOR.x, ty: OKUBA_DOOR.y, node: OKUBA_HOME, destNode: OKUBA_HOME, path: [], wait: 200, img };
 }
 /* Moteur de suivi de trajet, partagé par Okuba et les habitants au
@@ -1132,6 +1139,85 @@ function stepOkuba() {
     w.wait = w.destNode === OKUBA_HOME ? 400 + Math.random() * 500 : 140 + Math.random() * 320;
   }
 }
+/* ── Les costumes d'Okuba : classique 4/5, rare 1/5 (demande du
+   joueur, 2026-12-01) ──
+   Chaque journée de jeu (frontière 04:00, todayStr()), Okuba porte
+   le plus souvent son costume classique — mais certains jours, il
+   apparaît dans l'un de ses 8 costumes rares, gardé TOUTE la
+   journée : le sprite de balade du village change, la pose
+   « normale » de l'écran de chargement aussi, et ses phrases au
+   toucher deviennent celles du costume (10 textes écrits par le MJ
+   dans l'état partagé, clé `costumeLines` ; 5 tirés pour la
+   journée).
+   TIRAGE DÉTERMINISTE : le résultat ne dépend que de la date de jeu
+   (graine = hash FNV-1a de la date) — aucun jeton serveur, aucun
+   écrit nécessaire pour décider : tous les chargements du jour
+   donnent le même costume, sur tous les appareils. Probabilité
+   d'un jour rare : 1/5 (graine % 5 === 0) ; costume = (graine >> 3)
+   % 8 ; sélection des 5 phrases : Fisher-Yates ensemencé par
+   (date + costume), 5 indices distincts parmi les 10.
+   Le résultat du jour est aussi inscrit dans l'état partagé
+   (P.okubaCostume = {date, costume}) lors de la synchro habituelle
+   — simple traçabilité pour le MJ, l'appli ne le relit jamais pour
+   décider.
+   FORÇAGES DE TEST (paramètre d'URL) : ?costume=<id> force un
+   costume, ?costume=classique force le classique, ?costume=auto
+   (ou paramètre absent) revient au tirage du jour. */
+const COSTUME_IDS = ["chill", "vacances", "workout", "pyjama", "ceremonie", "terraiste", "etouraptor", "komala"];
+const COSTUME_WALKERS = {
+  chill: "assets/okuba-walker-chill.png", vacances: "assets/okuba-walker-vacances.png",
+  workout: "assets/okuba-walker-workout.png", pyjama: "assets/okuba-walker-pyjama.png",
+  ceremonie: "assets/okuba-walker-ceremonie.png", terraiste: "assets/okuba-walker-terraiste.png",
+  etouraptor: "assets/okuba-walker-etouraptor.png", komala: "assets/okuba-walker-komala.png"
+};
+const COSTUME_LOADING = {
+  chill: "assets/okuba-costume-chill.png", vacances: "assets/okuba-costume-vacances.png",
+  workout: "assets/okuba-costume-workout.png", pyjama: "assets/okuba-costume-pyjama.png",
+  ceremonie: "assets/okuba-costume-ceremonie.png", terraiste: "assets/okuba-costume-terraiste.png",
+  etouraptor: "assets/okuba-costume-etouraptor.png", komala: "assets/okuba-costume-komala.png"
+};
+function costumeHash(str) {
+  let h = 2166136261; // FNV-1a 32 bits
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+function costumeRollForDate(dateStr) {
+  const h = costumeHash("bourg-pointage:" + dateStr);
+  if (h % 5 !== 0) return null; // 4/5 : costume classique
+  return COSTUME_IDS[(h >>> 3) % COSTUME_IDS.length];
+}
+function costumeLineIndexes(dateStr, costumeId, count) {
+  let s = costumeHash("phrases:" + dateStr + ":" + costumeId);
+  const idx = Array.from({ length: count }, (_, i) => i);
+  for (let i = idx.length - 1; i > 0; i--) {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0; // LCG : la graine avance à chaque pas
+    const j = s % (i + 1);
+    const t = idx[i]; idx[i] = idx[j]; idx[j] = t;
+  }
+  return idx.slice(0, Math.min(5, count));
+}
+let okubaCostumeForced; // undefined = tirage auto ; null = classique forcé ; sinon id de costume forcé
+try {
+  const c = new URLSearchParams(location.search).get("costume");
+  if (c === "classique") okubaCostumeForced = null;
+  else if (c && c !== "auto" && COSTUME_IDS.includes(c)) okubaCostumeForced = c;
+} catch (e) {}
+function okubaCostumeToday() {
+  if (okubaCostumeForced !== undefined) return okubaCostumeForced;
+  return costumeRollForDate(todayStr());
+}
+function okubaWalkerSprite() {
+  const c = okubaCostumeToday();
+  return c ? COSTUME_WALKERS[c] : OKUBA_WALKER_SPRITE;
+}
+/* Si la journée a basculé pendant que l'appli était ouverte (retour
+   au premier plan), le sprite de balade suit le costume du jour. */
+function refreshOkubaCostume() {
+  if (!okubaWalker) return;
+  const src = okubaWalkerSprite();
+  if (!okubaWalker.img.src.endsWith(src)) okubaWalker.img.src = src;
+}
+
 /* ── Les phrases d'Okuba (demande du joueur, 2026-12-01) ──
    Toucher Okuba dans le village ouvre une petite bulle (pas le
    lecteur VN) affichant UNE de ses phrases. Les textes vivent dans
@@ -1168,28 +1254,53 @@ async function ensureOkubaLines() {
   } catch (e) { /* table absente ou base injoignable : les phrases de secours font foi, en silence */ }
 }
 const OKUBA_DAY_KEY = "bourgPointage.okubaDay.v1";
-let okubaDay = null; // { date, drawn:[ids], said:[ids], clotureIdx }
+let okubaDay = null; // { date, costume (id ou null), drawn:[ids], said:[ids], clotureIdx }
 function saveOkubaDay() { try { localStorage.setItem(OKUBA_DAY_KEY, JSON.stringify(okubaDay)); } catch (e) {} }
+/* Résolution d'un id de phrase du jour : les ids « costume-<id>-<n> »
+   pointent dans P.costumeLines (état partagé, écrit par le MJ) ; les
+   autres, dans la table okuba_lines (ou les phrases de secours). */
+function okubaLineText(id) {
+  const m = /^costume-([a-z]+)-(\d+)$/.exec(id);
+  if (m) {
+    const arr = (typeof P !== "undefined" && P && P.costumeLines) ? P.costumeLines[m[1]] : null;
+    return (Array.isArray(arr) && arr[+m[2]]) ? arr[+m[2]] : null;
+  }
+  const l = (okubaLines || []).find(x => x.id === id);
+  return l ? l.text : null;
+}
 async function ensureOkubaDay() {
   await ensureOkubaLines();
   const today = todayStr();
-  if (okubaDay && okubaDay.date === today) return;
+  /* Jour de costume rare : si les phrases du costume sont présentes
+     dans l'état partagé, le pool du jour = les 5 phrases du costume
+     choisies par la graine (voir « Costumes d'Okuba »). Sinon — clé
+     absente, base injoignable — repli silencieux sur les phrases
+     classiques : jamais d'erreur visible. */
+  const costume = okubaCostumeToday();
+  const cl = (typeof P !== "undefined" && P && P.costumeLines && costume) ? P.costumeLines[costume] : null;
+  const mode = (costume && Array.isArray(cl) && cl.length) ? costume : null;
+  if (okubaDay && okubaDay.date === today && (okubaDay.costume || null) === mode) return;
   try {
     const saved = JSON.parse(localStorage.getItem(OKUBA_DAY_KEY) || "null");
-    if (saved && saved.date === today && Array.isArray(saved.drawn) && Array.isArray(saved.said)) { okubaDay = saved; return; }
+    if (saved && saved.date === today && (saved.costume || null) === mode && Array.isArray(saved.drawn) && Array.isArray(saved.said)) { okubaDay = saved; return; }
   } catch (e) {}
-  const pool = okubaLines.filter(l => l.kind === "jour");
-  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
-  okubaDay = { date: today, drawn: pool.slice(0, Math.min(13, pool.length)).map(l => l.id), said: [], clotureIdx: 0 };
+  if (mode) {
+    const idxs = costumeLineIndexes(today, mode, cl.length);
+    okubaDay = { date: today, costume: mode, drawn: idxs.map(i => "costume-" + mode + "-" + i), said: [], clotureIdx: 0 };
+  } else {
+    const pool = okubaLines.filter(l => l.kind === "jour");
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+    okubaDay = { date: today, costume: null, drawn: pool.slice(0, Math.min(13, pool.length)).map(l => l.id), said: [], clotureIdx: 0 };
+  }
   saveOkubaDay();
 }
 function nextOkubaLine() {
   if (!okubaDay || !okubaLines) return null;
-  const restantes = okubaDay.drawn.filter(id => !okubaDay.said.includes(id) && okubaLines.some(l => l.id === id));
+  const restantes = okubaDay.drawn.filter(id => !okubaDay.said.includes(id) && okubaLineText(id) != null);
   if (restantes.length) {
     const id = restantes[Math.floor(Math.random() * restantes.length)];
     okubaDay.said.push(id); saveOkubaDay();
-    return okubaLines.find(l => l.id === id).text;
+    return okubaLineText(id);
   }
   const clot = okubaLines.filter(l => l.kind === "cloture");
   if (!clot.length) return null;
@@ -1989,6 +2100,7 @@ setInterval(() => {
    comportement historique : versement immédiat + toast. */
 let bootFlips = true;
 setInterval(() => {
+  if (!P || !MJ) return; // boot encore en cours (état pas encore chargé) : rien à basculer
   let changed = false;
   for (const [mid, st] of Object.entries(P.missions)) {
     if (st.status === "encours" && Date.now() >= st.endsAt) {
@@ -2024,18 +2136,41 @@ function visibleOffers() {
   for (let i = 0; i < Math.min(n, pool.length); i++) out.push(pool[(P.shopOffset + i) % pool.length]);
   return out;
 }
-/* Stock immédiat : cherche une scène déjà écrite pour ce duo.
-   Les scripts publiés identifient leurs personnages par `pair`
-   (deux ids de résidents, ordre indifférent). Si le script lié à
-   l'offre correspond au duo, c'est lui qui est livré ; sinon le
-   premier script publié dont la paire correspond (ordre des clés). */
-function stockScriptFor(offer, partnerId) {
+/* Stock immédiat : la scène d'une carte (offre + partenaire) se
+   résout PAR IDENTITÉ DE SCÈNE, jamais par la seule paire
+   (correction du joueur, 2026-12-01 : plusieurs scènes distinctes
+   partagent le même duo — l'ancien système raisonnait par paire,
+   et une carte finissait par « jouer » une autre scène déjà vue
+   du même duo). Règles de résolution :
+   (a) si le script lié à l'offre (offer.scriptId) existe et que sa
+       paire == duo choisi, c'est LA scène de la carte ;
+   (b) sinon, parmi les scripts dont la paire == duo, on préfère
+       un NON regardé (ordre déterministe par id si plusieurs) ;
+   (c) sinon (tous les scripts du duo sont regardés), aucun script
+       ne se résout : la carte repart en demande fraîche.
+   L'état « vu » ne vaut que pour LA scène résolue : preuves
+   acceptées = « <scriptId> » ou « stock-<scriptId> » dans
+   P.watched, ou l'entrée readyApartes « stock-<scriptId> » déjà
+   regardée. Les entrées readyApartes « stock-… » ne matchent QUE
+   leur propre script ; les scènes écrites par le MJ pour une
+   demande précise (id sans préfixe « stock- ») continuent, elles,
+   de matcher par paire. */
+function scriptWatched(scriptId) {
+  if (!scriptId) return false;
+  if (P.watched.some(w => w.scriptId === scriptId || w.scriptId === "stock-" + scriptId)) return true;
+  const r = (P.readyApartes || []).find(x => x.id === "stock-" + scriptId);
+  return !!(r && r.watched);
+}
+function resolveStockScript(offer, partnerId) {
   const firstId = offer.imposed;
-  const matches = Object.entries(MJ.scripts).filter(([, sc]) => sc && Array.isArray(sc.pair) && samePair(sc.pair[0], sc.pair[1], firstId, partnerId));
+  const matches = Object.entries(MJ.scripts)
+    .filter(([, sc]) => sc && Array.isArray(sc.pair) && samePair(sc.pair[0], sc.pair[1], firstId, partnerId))
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)); // ordre déterministe par id
   if (!matches.length) return null;
   const own = matches.find(([id]) => id === offer.scriptId);
-  const [scriptId, script] = own || matches[0];
-  return { scriptId, script };
+  if (own) return { scriptId: own[0], script: own[1] };
+  const fresh = matches.find(([id]) => !scriptWatched(id));
+  return fresh ? { scriptId: fresh[0], script: fresh[1] } : null;
 }
 /* État d'un duo (offre + partenaire choisi), du plus « disponible »
    au plus « à écrire » : pret (livré, non vu) > vu (souvenirs) >
@@ -2043,11 +2178,21 @@ function stockScriptFor(offer, partnerId) {
    tout de suite) > demande (le MJ devra écrire la scène). */
 function aparteStateFor(offer, partnerId) {
   const firstId = offer.imposed;
-  const ready = (P.readyApartes || []).find(r => r.firstId && r.secondId && samePair(r.firstId, r.secondId, firstId, partnerId));
-  if (ready && !ready.watched) return { etat: "pret", ready };
-  const stock = stockScriptFor(offer, partnerId);
-  if (stock && P.watched.some(w => w.scriptId === stock.scriptId)) return { etat: "vu", action: () => playAparte(stock.scriptId) };
-  if (ready && ready.watched) return { etat: "vu", action: () => playReadyAparte(ready.id) };
+  // 1) Une scène écrite par le MJ pour une demande précise de CE duo
+  //    (entrée non « stock- ») prime, comme avant.
+  const readyMJ = (P.readyApartes || []).find(r => r.firstId && r.secondId && !String(r.id).startsWith("stock-")
+    && samePair(r.firstId, r.secondId, firstId, partnerId));
+  if (readyMJ && !readyMJ.watched) return { etat: "pret", ready: readyMJ };
+  // 2) La scène résolue par identité : déjà achetée et pas encore
+  //    regardée → prête ; déjà regardée → souvenirs.
+  const stock = resolveStockScript(offer, partnerId);
+  if (stock) {
+    const readyStock = (P.readyApartes || []).find(r => r.id === "stock-" + stock.scriptId);
+    if (readyStock && !readyStock.watched) return { etat: "pret", ready: readyStock, stock };
+    if (scriptWatched(stock.scriptId)) return { etat: "vu", stock };
+  }
+  // 3) Une scène MJ de ce duo déjà regardée → souvenirs aussi.
+  if (readyMJ && readyMJ.watched) return { etat: "vu", ready: readyMJ };
   if ((P.pendingApartes || []).some(p => p.offerId === offer.id && p.secondId === partnerId)) return { etat: "encours" };
   if (stock) return { etat: "stock", stock };
   return { etat: "demande" };
@@ -2064,22 +2209,27 @@ function renderShop() {
     const sel = shopSelection[o.id] && partners.some(r => r.id === shopSelection[o.id]) ? shopSelection[o.id] : partners[0]?.id;
     shopSelection[o.id] = sel;
     const st = aparteStateFor(o, sel);
+    // Le titre affiché est celui de la scène RÉELLEMENT livrée pour
+    // le duo sélectionné quand un script stock se résout (ou celui
+    // de la livraison MJ en attente) — jamais un titre qui joue une
+    // autre scène au clic.
+    const titreCarte = st.stock ? st.stock.script.title : (st.ready ? st.ready.title : o.title);
     const badge = {
       pret: `<span class="scene-badge ready">${icon("curtains")} Prêt à regarder — il t'attend ci-dessus</span>`,
-      vu: `<span class="scene-badge ready">${icon("heart-scale")} Déjà dans tes souvenirs — relecture gratuite</span>`,
+      vu: `<span class="scene-badge ready">${icon("heart-scale")} Déjà dans tes souvenirs — à revoir dans l'onglet Souvenirs</span>`,
       encours: `<span class="scene-badge pending">${icon("hourglass")} Demande déjà envoyée — le MJ écrit la scène</span>`,
       stock: `<span class="scene-badge ready">${icon("curtains")} Scène déjà écrite — livraison immédiate</span>`,
       demande: `<span class="scene-badge pending">${icon("book")} Sur demande — le MJ écrira ce duo de son côté</span>`
     }[st.etat];
     const bouton = {
       pret: `<button class="buy-btn" data-request="${o.id}">${icon("curtains")} Regarder cet aparté</button>`,
-      vu: `<button class="buy-btn replay" data-request="${o.id}">↻ Rejouer cet aparté (déjà dans tes souvenirs)</button>`,
+      vu: `<button class="buy-btn replay" data-goto-souvenirs="1">Voir dans mes Souvenirs</button>`,
       encours: `<button class="buy-btn" data-request="${o.id}">${icon("hourglass")} Demande en cours…</button>`,
       stock: `<button class="buy-btn" data-request="${o.id}">Demander cet aparté — ${o.price} Potins ${icon("curtains")}</button>`,
       demande: `<button class="buy-btn" data-request="${o.id}">Demander cet aparté — ${o.price} Potins</button>`
     }[st.etat];
     return `<div class="aparte-card">
-      <h4>« ${o.title} »</h4>
+      <h4>« ${titreCarte} »</h4>
       <div class="aparte-imposed">
         <img src="${officialArt(imp.dex)}" alt="${imp.name}">
         <span><strong>${imp.name}</strong><br><small>proposé par le MJ — choisis LIBREMENT son partenaire de scène :</small></span>
@@ -2093,18 +2243,23 @@ function renderShop() {
     </div>`;
   }).join("");
   $$("#shop-list .partner-chip").forEach(ch => ch.addEventListener("click", () => { shopSelection[ch.dataset.offer] = ch.dataset.partner; renderShop(); }));
-  $$("#shop-list .buy-btn").forEach(b => b.addEventListener("click", () => requestAparte(b.dataset.request)));
+  $$("#shop-list [data-request]").forEach(b => b.addEventListener("click", () => requestAparte(b.dataset.request)));
+  $$("#shop-list [data-goto-souvenirs]").forEach(b => b.addEventListener("click", () => switchVTab("souvenirs")));
 }
 /* Sections « prêts » et « en cours » de la boutique. */
 function renderShopReady() {
   const box = $("#shop-ready"); if (!box) return;
-  const prets = P.readyApartes || [];
+  // Désencombrement (demande du joueur, 2026-12-01) : seuls les
+  // apartés PAS ENCORE regardés restent à la boutique — les
+  // regardés vivent dans l'onglet Souvenirs, et il n'y a plus
+  // aucun bouton « Rejouer » ici.
+  const prets = (P.readyApartes || []).filter(r => !r.watched);
   box.innerHTML = prets.length ? `
     <h4 class="shop-section-title">${icon("curtains")} Apartés prêts à regarder</h4>
     ${prets.map(r => `<div class="aparte-card ready-card">
       <h4>« ${r.title} »</h4>
-      <p class="res-meta">${duoNames(r.firstId, r.secondId)} · ${r.watched ? "déjà regardé — il reste relisible ici et dans tes souvenirs" : "livré par le MJ, il t'attendait !"}</p>
-      <button class="buy-btn ${r.watched ? "replay" : ""}" data-ready-play="${r.id}">${r.watched ? "↻ Rejouer" : `${icon("curtains")} Regarder`}</button>
+      <p class="res-meta">${duoNames(r.firstId, r.secondId)} · livré par le MJ, il t'attendait !</p>
+      <button class="buy-btn" data-ready-play="${r.id}">${icon("curtains")} Regarder</button>
     </div>`).join("")}` : "";
   box.querySelectorAll("[data-ready-play]").forEach(b => b.addEventListener("click", () => playReadyAparte(b.dataset.readyPlay)));
 }
@@ -2130,7 +2285,7 @@ function requestAparte(offerId) {
   if (!o) { toast("⚠️ Cette offre n'est plus à la boutique — Okuba la remettra peut-être plus tard."); return; }
   if (!partner) { toast("👆 Choisis d'abord le partenaire de scène : touche un Pokémon dans la rangée de cet aparté."); return; }
   const st = aparteStateFor(o, partner);
-  if (st.etat === "vu") { st.action(); return; }
+  if (st.etat === "vu") { toast("📖 Cette scène est déjà dans tes souvenirs — tu peux la revoir dans l'onglet Souvenirs du village."); return; }
   if (st.etat === "pret") { playReadyAparte(st.ready.id); return; }
   if (st.etat === "encours") { toast("⏳ Cette demande est déjà chez le MJ — encore un peu de patience."); return; }
   if (P.potins < o.price) { toast(`🪙 Il te manque ${o.price - P.potins} Potins. Les missions et la salle sont tes amies…`); return; }
@@ -2178,9 +2333,22 @@ function renderSouvenirs() {
       <p class="res-meta">Scène de conclusion d'événement${s.at ? ` · écrite le ${new Date(s.at).toLocaleDateString("fr-FR")}` : ""}${s.watched ? " · déjà lue" : " · pas encore lue"}</p>
       <button class="buy-btn event-read-btn" data-event-scene="${s.id}">${icon("curtains")} ${s.watched ? "Relire la scène" : "Lire la scène"}</button>
     </div>`).join("")}` : ""}
-    ${P.watched.length ? P.watched.map(w => `<div class="aparte-card"><h4>« ${w.title} »</h4><p class="res-meta">Vu le ${new Date(w.date).toLocaleDateString("fr-FR")}</p><button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button></div>`).join("") : (evScenes.length ? "" : `<p class="empty-note">Aucun souvenir pour l'instant. La Boutique à Apartés est ouverte, juste à côté.</p>`)}`;
+    ${P.watched.length ? P.watched.map(w => { const duo = souvenirDuo(w); return `<div class="aparte-card"><h4>« ${w.title} »</h4><p class="res-meta">${duo ? `<span class="souv-duo">${duo.map(id => { const r = residentById(id); return r ? `<img class="souv-duo-img" src="${villageSprite(r.dex)}" alt="${r.name}">` : ""; }).join("")}<span class="souv-duo-names">${duoNames(duo[0], duo[1])}</span></span> · ` : ""}Vu le ${new Date(w.date).toLocaleDateString("fr-FR")}</p><button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button></div>`; }).join("") : (evScenes.length ? "" : `<p class="empty-note">Aucun souvenir pour l'instant. La Boutique à Apartés est ouverte, juste à côté.</p>`)}`;
   $$("#vpanel-souvenirs [data-replay]").forEach(b => b.addEventListener("click", () => replayAparte(b.dataset.replay)));
   $$("#vpanel-souvenirs [data-event-scene]").forEach(b => b.addEventListener("click", () => playEventScene(b.dataset.eventScene)));
+}
+/* Duo d'un souvenir (demande du joueur, 2026-12-01 : les petites
+   icônes des deux Pokémon à côté du titre) : le scriptId (préfixe
+   « stock- » retiré) donne la paire du script publié ; sinon,
+   l'entrée readyApartes correspondante donne firstId/secondId. */
+function souvenirDuo(w) {
+  const sid = String(w.scriptId || "");
+  const base = sid.startsWith("stock-") ? sid.slice("stock-".length) : sid;
+  const sc = MJ.scripts[base];
+  if (sc && Array.isArray(sc.pair)) return sc.pair;
+  const r = (P.readyApartes || []).find(x => x.id === sid);
+  if (r && r.firstId && r.secondId) return [r.firstId, r.secondId];
+  return null;
 }
 /* Relecture depuis l'album : les souvenirs pointent soit un script
    publié par le MJ (MJ.scripts), soit un aparté livré (readyApartes,
@@ -2412,14 +2580,26 @@ async function pickLoadingPose() {
   const img = $("#splash img");
   if (!img) return;
   let src = null;
+  let force = null;
   try {
-    const force = new URLSearchParams(location.search).get("pose");
+    force = new URLSearchParams(location.search).get("pose");
     if (force === "normale") src = LOADING_NORMAL;
     else if (/^rare-[1-5]$/.test(force || "")) src = LOADING_DIR + "okuba-" + force + ".png";
     else if (/^tres-rare-[1-2]$/.test(force || "")) src = LOADING_DIR + "okuba-" + force + ".png";
   } catch (e) {}
   if (!src) { await getLoadingAvail(); src = okubaLoadingRoll(); }
-  if (src === LOADING_NORMAL) return; // déjà affichée
+  if (src === LOADING_NORMAL) {
+    /* Jour de costume rare : la pose « normale » du chargement devient
+       le grand format du costume du jour (les poses rares et très
+       rares du tirage, elles, restent inchangées). Traité comme la
+       normale : aucun faux temps de chargement ajouté. Un forçage
+       ?pose= explicite garde toujours la main. */
+    const c = !force ? okubaCostumeToday() : null;
+    if (!c) return; // déjà affichée
+    img.onerror = () => { img.onerror = null; img.src = LOADING_NORMAL; }; // repli si le fichier est illisible
+    img.src = COSTUME_LOADING[c];
+    return;
+  }
   splashMinMs = 2000; // pose rare ou très rare : faux temps de chargement (voir ci-dessus)
   img.onerror = () => { img.onerror = null; img.src = LOADING_NORMAL; }; // repli si le fichier est illisible
   img.src = src;
@@ -2446,6 +2626,11 @@ async function boot() {
   }
   loadPlayer();
   await syncPlayerFromMJ(); // correction MJ éventuelle (mjRevision) : avant tout rendu, et avant la pousse initiale qui sinon l'écraserait
+  /* Traçabilité du costume du jour dans l'état partagé (le MJ suit
+     les jours rares dans player_state) : simple constat, recalculé
+     à chaque ouverture — la décision, elle, reste déterministe. */
+  const ocToday = { date: todayStr(), costume: okubaCostumeToday() };
+  if (!P.okubaCostume || P.okubaCostume.date !== ocToday.date || P.okubaCostume.costume !== ocToday.costume) { P.okubaCostume = ocToday; save(); }
   renderBandeau(); renderHome(); renderDayLog(); renderSyncNote(); renderSaisiesDay();
   ensureOkubaDay(); // pré-chauffe les phrases d'Okuba (tirage du jour) sans bloquer l'ouverture
   showScreen("home");
@@ -2469,6 +2654,7 @@ document.addEventListener("visibilitychange", async () => {
   if (Date.now() - lastVisibilitySync < 30000) return;
   lastVisibilitySync = Date.now();
   await syncPlayerFromMJ();
+  refreshOkubaCostume(); // la journée a pu basculer (et son costume avec) pendant l'arrière-plan
   renderBandeau(); renderDayLog(); renderSaisieLocks(); renderSyncNote();
   if (!$("#screen-home").classList.contains("hidden")) renderHome();
   if (!$("#screen-village").classList.contains("hidden")) renderVillagePanels();
