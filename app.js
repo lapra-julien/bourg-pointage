@@ -2779,22 +2779,27 @@ function lieuAction(b) {
    Les panneaux riches (boutique, liste des missions) sont DÉPLACÉS
    dans l'écran de lieu le temps de la visite, puis remis à leur
    place d'origine dès qu'on le quitte (restoreLieuPanels, appelée
-   par showScreen pour tout écran autre que le lieu). */
+   par showScreen pour tout écran autre que le lieu). Depuis le
+   2026-12-02, les CARTES DE POINTAGE des lieux d'axe suivent le
+   même chemin (LIEU_META.cards, déplacées depuis l'écran des
+   saisies) : le joueur pointe sur place, sans redirection vers la
+   Pointeuse — composant unique, donc mêmes verrous et mêmes effets
+   des deux côtés. */
 const LIEU_META = {
   pointeuse:     { accent: "#2E3A52", deco: "okuba-02.png", tagline: "Le poste d'Okuba. C'est ici que tes journées réelles deviennent des points pour le village." },
   maisonCommune: { accent: "#C9A227", deco: "okuba-20.png", tagline: "Le tableau des missions du village : qui part, pour quoi, combien de temps — et les Potins à la clé." },
   boutique:      { accent: "#C96F4A", tagline: "La Boutique à Apartés. Les Potins s'y échangent contre des scènes entre habitants, écrites par le MJ." },
-  dojo:          { accent: "#DD3A5F", deco: "okuba-19.png", tagline: "Le repaire de l'axe Combat. L'effort pointé ici fait grandir les plus costauds du village.", axis: "combat", card: "#card-combat" },
-  jardins:       { accent: "#4CAE50", deco: "okuba-06.png", tagline: "L'axe Plante veille sur tes repas : l'équilibre de la journée y devient sève.", axis: "plante", card: "#card-plante" },
-  source:        { accent: "#3585E0", deco: "okuba-10.png", tagline: "L'axe Eau. Une boisson non sucrée pointée, et la Source chante un peu plus fort.", axis: "eau", card: "#card-eau" },
-  bibliotheque:  { accent: "#F0567A", deco: "okuba-13.png", tagline: "L'axe Psy. Tes études de japonais y remplissent les rayonnages, une page à la fois.", axis: "psy", card: "#card-psy" },
+  dojo:          { accent: "#DD3A5F", deco: "okuba-19.png", tagline: "Le repaire de l'axe Combat. L'effort pointé ici fait grandir les plus costauds du village.", axis: "combat", card: "#card-combat", cards: ["#card-combat"] },
+  jardins:       { accent: "#4CAE50", deco: "okuba-06.png", tagline: "L'axe Plante veille sur tes repas : l'équilibre de la journée y devient sève.", axis: "plante", card: "#card-plante", cards: ["#card-plante", "#card-meal-journal", "#provisional-card"] },
+  source:        { accent: "#3585E0", deco: "okuba-10.png", tagline: "L'axe Eau. Une boisson non sucrée pointée, et la Source chante un peu plus fort.", axis: "eau", card: "#card-eau", cards: ["#card-eau"] },
+  bibliotheque:  { accent: "#F0567A", deco: "okuba-13.png", tagline: "L'axe Psy. Tes études de japonais y remplissent les rayonnages, une page à la fois.", axis: "psy", card: "#card-psy", cards: ["#card-psy"] },
   moulin:        { accent: "#DC7F36", deco: "okuba-01.png", tagline: "Un chantier, pour l'instant : le moulin se construira par le Grand Chantier du tableau des missions." },
   maisonJoueur:  { accent: "#8FA98F", deco: "okuba-01.png", tagline: "Ton futur chez-toi. Le terrain est prêt, les planches attendent leur heure." }
 };
 /* Bouton « Pokédex » des écrans de lieu (amendement du joueur,
    2026-12-01) : chaque lieu À AXE ouvre directement le Pokédex de
    son axe (pas le sélecteur). Table propre, indépendante de
-   LIEU_META.axis (qui pilote la carte « pointer cet axe ») : La
+   LIEU_META.axis (qui pilote la carte de pointage embarquée) : La
    place → Sol et Le moulin → Électrik y figurent — il n'existe pas
    d'écran de lieu « place » aujourd'hui (la place est la zone de la
    Pointeuse, exclue), l'entrée est prête le jour où il existera.
@@ -2860,8 +2865,9 @@ function openLieu(id) {
     const pts = (P.gauges && P.gauges[meta.axis]) || 0;
     action = `<div class="lieu-action-card">
       <p>Jauge de l'axe : <strong>${pts} / ${g.seuil} points</strong> avant la prochaine arrivée.</p>
-      <button class="action-btn" id="lieu-go-axis">Aller pointer cet axe à la Pointeuse</button>
-    </div>`;
+      <p>Pointe directement ici, sans passer par la Pointeuse : c'est la même carte, avec les mêmes effets.</p>
+    </div>
+    <div class="lieu-slot" id="lieu-axis-slot"></div>`;
   } else {
     action = `<div class="lieu-action-card"><p>🔨 Ce lieu est <strong>en chantier</strong>. Il s'ouvrira quand le village aura grandi — les travaux passent par le tableau des missions de la Maison Commune.</p>
     ${id === "moulin" ? `<button class="action-btn" id="lieu-go-missions">Voir le tableau des missions</button>` : ""}</div>`;
@@ -2895,8 +2901,22 @@ function openLieu(id) {
   }
   if (id === "maisonCommune") { movePanelInto($("#missions-list"), $("#lieu-missions-slot")); renderMissions(); }
   if (id === "boutique") { const p = $("#vpanel-boutique"); movePanelInto(p, $("#lieu-boutique-slot")); p.classList.remove("hidden"); renderShop(); setShopView(shopViewWanted); shopViewWanted = "hub"; }
+  if (meta.axis && meta.cards) {
+    /* Pointage SUR PLACE (demande du joueur, 2026-12-02) : la carte
+       de pointage de l'axe est DÉPLACÉE depuis l'écran des saisies
+       dans l'écran du lieu — composant UNIQUE partagé (mêmes nœuds,
+       mêmes écouteurs, mêmes logInput, mêmes stamps/verrous dans
+       l'état) : pointer ici ou à la Pointeuse produit exactement le
+       même état, et le verrou posé d'un côté se voit de l'autre.
+       Restaurée à sa place exacte par restoreLieuPanels en quittant
+       le lieu. Les rendus sont relancés pour refléter l'état du jour
+       (plaques de verrou, journal des repas, score provisoire, prix
+       de la salle — tous ciblés par id, donc valables ici). */
+    const slot = $("#lieu-axis-slot");
+    meta.cards.forEach(sel => movePanelInto($(sel), slot));
+    renderSaisieLocks(); renderMealJournal(); renderProvisional();
+  }
   const gs = $("#lieu-go-saisies"); if (gs) gs.addEventListener("click", () => showScreen("saisies"));
-  const ga = $("#lieu-go-axis"); if (ga) ga.addEventListener("click", () => { showScreen("saisies"); setTimeout(() => { const c = $(meta.card); if (c) c.scrollIntoView({ behavior: "smooth", block: "center" }); }, 60); });
   const gm = $("#lieu-go-missions"); if (gm) gm.addEventListener("click", () => openLieu("maisonCommune"));
   /* Gros bouton Pokédex en bas de l'écran du lieu (amendement du
      joueur, 2026-12-01) : visuel d'appareil Pokédex rouge, pleine
