@@ -124,6 +124,12 @@
       </button>
     </div>
 
+    <!-- Troisième encart de l'accueil (demande du joueur, 2026-12-01) :
+         les missions en cours — compteur + sprites sautillants des
+         absents ; au clic, une modale regroupée par mission s'ouvre
+         par-dessus l'accueil (voir renderHomeMissionsCard dans app.js). -->
+    <button id="home-missions-card" class="home-missions-card" aria-label="Missions en cours — voir le détail"></button>
+
     <div class="home-etat" id="home-etat"></div>
 
     <!-- Bilan, pas une action : tout en bas de l'accueil, sous l'état
@@ -182,6 +188,7 @@
         <button class="drink-btn sweet" data-drink="Écart — boisson sucrée" data-sweet="1"><img class="pix-icon" src="assets/icons/soda-pop.png" alt="" aria-hidden="true"> Écart — boisson sucrée<small>0 point, sans commentaire — déclarer compte</small></button>
       </div>
       <p class="card-note">Une seule boisson pointée par jour, au choix. Non sucrée = +1 point Eau ; écart sucré = 0 point, mais le pointage et son Potin comptent pareil.</p>
+      <p class="card-note"><img class="pix-icon" src="assets/icons/camera.png" alt="" aria-hidden="true"> Une boisson sucrée vue sur une photo de repas fait échouer le défi du jour — sauf une boisson protéinée : là, ce sont les protéines qui comptent.</p>
     </div>
 
     <!-- COMBAT : échelle d'effort + ressenti + salle -->
@@ -324,6 +331,17 @@
         <button class="close-btn" id="btn-close-missions">✕</button>
       </div>
       <div id="missions-list"></div>
+    </div>
+  </div>
+
+  <!-- ══════════ MISSIONS EN COURS (modale de l'accueil, regroupée par mission) ══════════ -->
+  <div id="missions-home-overlay" class="overlay center hidden">
+    <div class="overlay-box fiche-box">
+      <div class="overlay-head">
+        <h3><img class="pix-icon" src="assets/icons/hammer.png" alt="" aria-hidden="true"> Missions en cours</h3>
+        <button class="close-btn" id="btn-close-missions-home">✕</button>
+      </div>
+      <div id="missions-home-content"></div>
     </div>
   </div>
 

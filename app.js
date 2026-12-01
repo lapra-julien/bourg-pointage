@@ -65,6 +65,8 @@ function defaultPlayer() {
     readyApartes: [],      // apartés livrés (stock immédiat ou écrits par le MJ) : {id, requestId?, title, firstId, secondId, tier, script, readyAt, watched}
     okubaCostume: null,    // costume d'Okuba du jour, constaté par l'appli : {date, costume} (traçabilité en base — voir « Costumes d'Okuba »)
     costumeLines: null,    // phrases des costumes rares, écrites par le MJ dans l'état partagé : {costumeId: [10 textes]} — lues par l'appli, jamais modifiées par elle
+    exam: null,            // examen JLPT du jour, écrit par le MJ dans l'état partagé : {gameDate, title?, questions:[{q, choices:[4], answer, notion}]} — lu par l'appli, jamais généré par elle
+    examResults: [],       // résultats des examens terminés par le joueur : {gameDate, score, total, missed:[notions], answers:[idx], at} — une entrée par journée
     stamps: {},            // anti-abus : axe -> {date, label} du dernier pointage (Boisson/Effort/Japonais : 1/jour)
     lastGymDate: null,
     createdAt: new Date().toISOString()
@@ -72,7 +74,7 @@ function defaultPlayer() {
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -143,16 +145,25 @@ function logInput(kind, data) {
   sbPersistQueue();
   flushSbQueue();
 }
+let sbFlushing = false;
 async function flushSbQueue() {
-  if (!SB_ON) return;
-  while (sbQueue.length) {
-    const item = sbQueue[0];
-    try {
-      await sbFetch("player_inputs", { method: "POST", headers: { Prefer: "return=minimal" },
-        body: JSON.stringify({ kind: item.kind, data: item.data }) });
-      sbQueue.shift(); sbPersistQueue();
-    } catch (e) { return; } // réseau ou base injoignable : on retentera plus tard
-  }
+  // Garde anti-réentrance (2026-12-01) : sans elle, le flush immédiat de
+  // logInput et le flush débouncé de scheduleSbSync peuvent tourner en
+  // parallèle et POSTer DEUX fois le même item (constaté sur
+  // l'examen_bibliotheque : 2 lignes pour un seul passage). La boucle
+  // en cours ramasse les items ajoutés pendant son exécution.
+  if (!SB_ON || sbFlushing) return;
+  sbFlushing = true;
+  try {
+    while (sbQueue.length) {
+      const item = sbQueue[0];
+      try {
+        await sbFetch("player_inputs", { method: "POST", headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({ kind: item.kind, data: item.data }) });
+        sbQueue.shift(); sbPersistQueue();
+      } catch (e) { return; } // réseau ou base injoignable : on retentera plus tard
+    }
+  } finally { sbFlushing = false; }
 }
 async function pushPlayerState() {
   if (!SB_ON || !P) return;
@@ -205,6 +216,7 @@ async function syncPlayerFromMJ() {
     if (!(remoteRev > localRev || (P._fresh && remoteRev >= localRev))) return;
     const prevPending = Array.isArray(P.pendingApartes) ? P.pendingApartes : [];
     const prevReady = Array.isArray(P.readyApartes) ? P.readyApartes : [];
+    const prevExamResults = Array.isArray(P.examResults) ? P.examResults : [];
     const prevStamps = (P && P.stamps) || {};
     P = remote;
     if (!P.stamps) P.stamps = {};
@@ -215,6 +227,8 @@ async function syncPlayerFromMJ() {
     if (!Array.isArray(P.eventScenes)) P.eventScenes = [];
     if (!("costumeLines" in P)) P.costumeLines = null;
     if (!("okubaCostume" in P)) P.okubaCostume = null;
+    if (!("exam" in P)) P.exam = null;
+    if (!Array.isArray(P.examResults)) P.examResults = [];
     preserveTodayStamps(prevStamps, P); // un pointage du jour ne se déverrouille jamais par adoption
     /* Filet « demandes d'aparté » : l'adoption reste intégrale, sauf que
        les demandes locales créées après le dernier état lu par le MJ
@@ -231,6 +245,13 @@ async function syncPlayerFromMJ() {
     }
     for (const lr of prevReady) {
       if (!P.readyApartes.some(r => r.id === lr.id)) P.readyApartes.push(lr);
+    }
+    /* Filet « résultats d'examen » : un résultat local absent de
+       l'état adopté (instantané MJ plus ancien que la complétion de
+       l'examen) est conservé — l'examen d'une journée ne se refait
+       jamais, et le MJ doit recevoir le résultat. */
+    for (const lr of prevExamResults) {
+      if (lr && lr.gameDate && !P.examResults.some(e => e && e.gameDate === lr.gameDate)) P.examResults.push(lr);
     }
     delete P._fresh; // l'état adopté devient l'état de référence, synchronisé
     save(); // persiste l'adoption en local ; la pousse débouncée repart avec la nouvelle révision
@@ -450,6 +471,7 @@ function renderHome() {
   renderEventBanner();
   renderDayResults();
   renderAbsenceCard();
+  renderHomeMissionsCard();
   const enCours = Object.values(P.missions).filter(m => m.status === "encours").length;
   const today = P.dayLog.filter(l => l.date === todayStr()).length;
   const closest = AXES.map(a => ({ a, reste: MJ.gauges[a].seuil - P.gauges[a] })).sort((x, y) => x.reste - y.reste)[0];
@@ -536,6 +558,89 @@ function renderAbsenceCard() {
     toast(`🎁 +${total2} Potins récupérés — les héros de ces missions sont rentrés au village.`, 4200);
   });
 }
+
+/* ═══════════════ ENCART « MISSIONS EN COURS » DE L'ACCUEIL ═══════════════
+   (demande du joueur, 2026-12-01) Troisième encart de l'accueil, sous
+   les deux bannières : le nombre de missions en cours et les SPRITES
+   des absents (résolveur villageSprite, comme la carte du village),
+   animés d'un petit sautillement décalé — ils « sont en action ».
+   Au clic : une MODALE par-dessus l'accueil (aucune navigation),
+   regroupée PAR MISSION : titre, heure de fin (« se termine à
+   16 h 42 », restant « dans 2 h 14 ») et l'équipe absente (sprite +
+   nom). En bas, section séparée pour les missions terminées dont la
+   récompense attend (même source que la carte « Pendant ton
+   absence » : absencePending()). Tout est calculé depuis l'état
+   déjà chargé (P.missions + MJ.missions), au moment du rendu /
+   de l'ouverture — aucun refetch. */
+function missionsEnCours() {
+  if (!P || !MJ) return [];
+  return Object.entries(P.missions)
+    .filter(([, st]) => st.status === "encours")
+    .map(([mid, st]) => ({ mid, st, m: MJ.missions.find(x => x.id === mid) }))
+    .filter(x => x.m)
+    .sort((a, b) => (a.st.endsAt || 0) - (b.st.endsAt || 0));
+}
+function renderHomeMissionsCard() {
+  const card = $("#home-missions-card");
+  if (!card || !P || !MJ) return;
+  const list = missionsEnCours();
+  const teamIds = [...new Set(list.flatMap(x => missionTeam(x.st)))];
+  const shown = teamIds.slice(0, 6);
+  const sprites = shown.map((id, i) => {
+    const r = residentById(id);
+    return r ? `<img class="hmc-sprite" style="animation-delay:${(i * 0.18).toFixed(2)}s" src="${villageSprite(r.dex)}" alt="${r.name}">` : "";
+  }).join("");
+  const more = teamIds.length > shown.length ? `<span class="hmc-more">+${teamIds.length - shown.length}</span>` : "";
+  card.innerHTML = `
+    <span class="aa-emoji">${iconXL("hammer")}</span>
+    <span class="aa-text"><strong>Missions en cours</strong><small>${list.length ? `${list.length} mission${list.length > 1 ? "s" : ""} en cours — toucher pour le détail` : "Tout le monde est au village"}</small></span>
+    ${teamIds.length ? `<span class="hmc-sprites">${sprites}${more}</span>` : ""}
+    <span class="hmc-chevron">›</span>`;
+}
+function fmtHeureFin(ts) {
+  const d = new Date(ts);
+  return `${d.getHours()} h ${String(d.getMinutes()).padStart(2, "0")}`;
+}
+function fmtDans(leftMs) {
+  if (leftMs <= 0) return "à l'instant";
+  const mins = Math.max(1, Math.ceil(leftMs / 60000));
+  if (mins >= 60) return `${Math.floor(mins / 60)} h ${String(mins % 60).padStart(2, "0")}`;
+  return `${mins} min`;
+}
+function mhTeamHTML(st) {
+  return missionTeam(st).map(id => residentById(id)).filter(Boolean)
+    .map(r => `<span class="lieu-pres-chip"><img src="${villageSprite(r.dex)}" alt=""> ${r.name}</span>`).join("");
+}
+function openMissionsHome() {
+  const body = $("#missions-home-content");
+  if (!body) return;
+  const list = missionsEnCours();
+  const pend = absencePending();
+  let html = "";
+  if (!list.length && !pend.length) html = `<p class="empty-note">Aucune mission en cours : tout le monde est au village.</p>`;
+  html += list.map(({ m, st }) => `
+    <div class="mh-mission">
+      <h4>${m.emoji ? m.emoji + " " : ""}${m.title}</h4>
+      <p class="mh-end">${icon("hourglass")} Se termine à <strong>${fmtHeureFin(st.endsAt)}</strong> · dans ${fmtDans(st.endsAt - Date.now())}</p>
+      <div class="mh-team">${mhTeamHTML(st)}</div>
+    </div>`).join("");
+  if (pend.length) {
+    // absencePending() ne porte pas l'état d'assignation : l'équipe se
+    // relit dans P.missions[mid].
+    html += `<h4 class="mh-section">${icon("lucky-egg")} Terminée${pend.length > 1 ? "s" : ""} — récompense à récupérer</h4>` + pend.map(({ mid, m }) => `
+    <div class="mh-mission done">
+      <h4>${m.emoji ? m.emoji + " " : ""}${m.title}</h4>
+      <p class="mh-end">+${m.rewardPotins || 0} Potins — récupère-les depuis la carte « Pendant ton absence » de l'accueil.</p>
+      <div class="mh-team">${mhTeamHTML(P.missions[mid])}</div>
+    </div>`).join("");
+  }
+  body.innerHTML = html;
+  $("#missions-home-overlay").classList.remove("hidden");
+}
+function closeMissionsHome() { $("#missions-home-overlay").classList.add("hidden"); }
+$("#home-missions-card").addEventListener("click", openMissionsHome);
+$("#btn-close-missions-home").addEventListener("click", closeMissionsHome);
+$("#missions-home-overlay").addEventListener("click", e => { if (e.target.id === "missions-home-overlay") closeMissionsHome(); });
 
 /* ═══════════════ ÉVÉNEMENTS À PALIERS ═══════════════
    (design validé par le joueur le 2026-12-01 — voir INFRA.md)
@@ -693,6 +798,137 @@ function playEventScene(id) {
   const pair = scenePair(scene.script);
   const sides = {}; if (pair) { sides[pair[0]] = "left"; sides[pair[1]] = "right"; }
   apPlayer.play([{ speaker: "narrateur", text: `Événement — « ${scene.title} »` }, ...sceneLines(scene.script)], sides);
+}
+
+/* ═══════════════ EXAMEN JLPT DE LA BIBLIOTHÈQUE (2026-12-01) ═══════════════
+   Spécification validée par le joueur : à la Bibliothèque, un examen
+   type JLPT N2 en QCM (une vingtaine de questions sur les notions
+   déjà révisées), UNE fois par journée de jeu, renouvelé chaque jour.
+   Le MJ rédige l'examen et l'écrit dans l'état partagé
+   (`P.exam = { gameDate, title?, questions: [{ q, choices: [4],
+   answer, notion }] }`, gameDate = journée de jeu, frontière 04:00) —
+   l'appli ne génère AUCUNE question. Déroulé : une question à la
+   fois, 4 choix cliquables, progression affichée, AUCUNE correction
+   pendant l'épreuve. À la fin : correction LOCALE instantanée (note
+   globale + corrigé question par question), puis remontée du
+   résultat au MJ — (1) un input `examen_bibliotheque` (kind) via
+   logInput, (2) une entrée dans `P.examResults` (une par journée).
+   C'est le guetteur MJ qui, en lisant le résultat, valide le
+   pointage Psy du jour : côté appli, rien de plus. Si l'examen du
+   jour est absent ou d'une autre journée : état d'attente propre.
+   Un résultat existe déjà pour aujourd'hui → l'écran montre le
+   résultat (relisible en détail tant que l'examen du jour est là),
+   jamais de second passage. */
+let examRun = null; // brouillon de session { idx, answers: [], done, score } — rien n'est écrit avant la fin
+const examToday = () => (P && P.exam && P.exam.gameDate === todayStr() && Array.isArray(P.exam.questions) && P.exam.questions.length) ? P.exam : null;
+const examResultFor = d => ((P && P.examResults) || []).find(e => e && e.gameDate === d) || null;
+function fmtGameDateFr(dstr) {
+  const p = String(dstr || "").split("-").map(Number);
+  if (p.length !== 3 || !p[0] || !MOIS_FR[p[1] - 1]) return dstr || "";
+  return `${p[2]} ${MOIS_FR[p[1] - 1]} ${p[0]}`;
+}
+function examCorrectionRows(ex, answers) {
+  return ex.questions.map((q, i) => {
+    const mine = answers ? answers[i] : undefined;
+    const ok = mine === q.answer;
+    return `<div class="exam-review ${ok ? "ok" : "ko"}">
+      <p class="exam-review-q"><span class="exam-review-mark">${ok ? "✓" : "✗"}</span> ${q.q} <span class="exam-notion">${q.notion || ""}</span></p>
+      ${ok
+        ? `<p class="exam-review-a">Bonne réponse : <strong>${q.choices[q.answer]}</strong></p>`
+        : `<p class="exam-review-a mine">Ta réponse : <strong>${typeof mine === "number" && q.choices[mine] !== undefined ? q.choices[mine] : "—"}</strong></p>
+           <p class="exam-review-a good">Bonne réponse : <strong>${q.choices[q.answer]}</strong></p>`}
+    </div>`;
+  }).join("");
+}
+function examScoreHTML(score, total) {
+  const pct = total ? Math.round(score / total * 100) : 0;
+  return `<p class="exam-score">${icon("book")} Note : <strong>${score}/${total}</strong> (${pct} %)</p>
+    <p class="exam-note">Résultat transmis — ton étude du jour est comptée.</p>`;
+}
+function examHistoryHTML(excludeDate) {
+  const list = ((P && P.examResults) || []).filter(e => e && e.gameDate && e.gameDate !== excludeDate)
+    .slice().sort((a, b) => (a.gameDate < b.gameDate ? 1 : -1));
+  if (!list.length) return "";
+  return `<div class="exam-history"><h4 class="exam-h4">${icon("clipboard")} Résultats passés</h4>
+    ${list.map(e => `<div class="exam-hist-row"><span class="exam-hist-date">${fmtGameDateFr(e.gameDate)}</span><strong>${e.score}/${e.total}</strong>${e.missed && e.missed.length ? `<span class="exam-hist-missed">À retravailler : ${e.missed.join(" · ")}</span>` : ""}</div>`).join("")}
+  </div>`;
+}
+function renderExam() {
+  const slot = $("#exam-slot");
+  if (!slot || !P) return;
+  const today = todayStr();
+  const result = examResultFor(today);
+  const ex = examToday();
+  let html = "";
+  if (examRun && examRun.done && ex) {
+    // Juste après la dernière réponse : le corrigé complet, calculé en local.
+    html = `<div class="lieu-action-card exam-card">
+      ${examScoreHTML(examRun.score, ex.questions.length)}
+      <div class="exam-reviews">${examCorrectionRows(ex, examRun.answers)}</div>
+    </div>`;
+  } else if (result) {
+    // Déjà passé aujourd'hui : résultat relisible, pas de second passage.
+    html = `<div class="lieu-action-card exam-card">
+      <p class="exam-score">${icon("check")} Examen du jour terminé : <strong>${result.score}/${result.total}</strong>${result.total ? ` (${Math.round(result.score / result.total * 100)} %)` : ""}</p>
+      <p class="exam-note">Résultat transmis — ton étude du jour est comptée. Un seul examen par journée : le prochain arrive demain.</p>
+      ${ex && Array.isArray(result.answers)
+        ? `<div class="exam-reviews">${examCorrectionRows(ex, result.answers)}</div>`
+        : (result.missed && result.missed.length ? `<p class="exam-note">Notions à retravailler : ${result.missed.join(" · ")}</p>` : "")}
+    </div>`;
+  } else if (!ex) {
+    html = `<div class="lieu-action-card exam-card">
+      <p>${icon("hourglass")} <strong>L'examen du jour n'est pas encore arrivé</strong> — reviens un peu plus tard.</p>
+      <p class="exam-note">Le MJ prépare un nouvel examen chaque journée, sur les notions déjà révisées ensemble.</p>
+    </div>`;
+  } else if (examRun) {
+    const q = ex.questions[examRun.idx];
+    const n = ex.questions.length;
+    html = `<div class="lieu-action-card exam-card">
+      <div class="exam-progress-line"><span>Question ${examRun.idx + 1}/${n}</span>${q.notion ? `<span class="exam-notion">${q.notion}</span>` : ""}</div>
+      <div class="exam-progress"><div class="exam-progress-bar" style="width:${Math.round(examRun.idx / n * 100)}%"></div></div>
+      <p class="exam-q">${q.q}</p>
+      <div class="exam-choices">
+        ${q.choices.map((c, i) => `<button class="exam-choice" data-idx="${i}">${c}</button>`).join("")}
+      </div>
+      <p class="exam-note">Pas de correction en cours de route : le corrigé complet arrive à la fin.</p>
+    </div>`;
+  } else {
+    html = `<div class="lieu-action-card exam-card">
+      <p>${icon("book")} <strong>${ex.title || "Examen du jour — JLPT N2"}</strong></p>
+      <p class="exam-note">${ex.questions.length} questions, une par une, sur les notions déjà révisées. Le terminer compte ton étude du jour.</p>
+      <button class="action-btn" id="exam-start-btn">Passer l'examen</button>
+    </div>`;
+  }
+  html += examHistoryHTML(today);
+  slot.innerHTML = html;
+  const start = slot.querySelector("#exam-start-btn");
+  if (start) start.addEventListener("click", () => { examRun = { idx: 0, answers: [], done: false, score: 0 }; renderExam(); });
+  slot.querySelectorAll(".exam-choice").forEach(b => b.addEventListener("click", () => examAnswer(+b.dataset.idx)));
+}
+function examAnswer(idx) {
+  const ex = examToday();
+  if (!ex || !examRun || examRun.done) return;
+  examRun.answers[examRun.idx] = idx;
+  examRun.idx++;
+  if (examRun.idx >= ex.questions.length) finishExam(ex);
+  else renderExam();
+}
+function finishExam(ex) {
+  if (!examRun || examRun.done) return; // une seule complétion, un seul envoi
+  examRun.done = true;
+  const answers = examRun.answers.slice();
+  let score = 0;
+  const missed = [];
+  ex.questions.forEach((q, i) => { if (answers[i] === q.answer) score++; else missed.push(q.notion || ""); });
+  examRun.score = score;
+  const entry = { gameDate: todayStr(), score, total: ex.questions.length, missed, answers, at: new Date().toISOString() };
+  if (!Array.isArray(P.examResults)) P.examResults = [];
+  const ix = P.examResults.findIndex(e => e && e.gameDate === entry.gameDate);
+  if (ix >= 0) P.examResults[ix] = entry; else P.examResults.push(entry);
+  logInput("examen_bibliotheque", { gameDate: entry.gameDate, score, total: entry.total, missed, answers });
+  save(); // pousse player_state via la file et le débounce habituels (gardes mjRevision inchangées)
+  renderExam();
+  toast(`📚 Examen terminé : ${score}/${entry.total} — résultat transmis, ton étude du jour est comptée.`);
 }
 
 /* ═══════════════ SAISIES ═══════════════ */
@@ -1220,12 +1456,12 @@ function refreshOkubaCostume() {
 
 /* ── Les phrases d'Okuba (demande du joueur, 2026-12-01) ──
    Toucher Okuba dans le village ouvre une petite bulle (pas le
-   lecteur VN) affichant UNE de ses phrases. Les textes vivent dans
-   la table Supabase `okuba_lines` (id, text, kind : 'jour' |
-   'cloture' — 200 textes écrits côté MJ) ; lecture via le client
-   existant, avec REPLI propre : table absente/vide ou base
-   injoignable → phrases de secours codées en dur, aucune erreur
-   visible.
+   lecteur VN) affichant UNE de ses phrases. Les textes (200 'jour'
+   + 3 'cloture', écrits côté MJ) sont lus, par priorité : (a) la
+   table Supabase `okuba_lines` (id, text, kind) ; (b) à défaut,
+   player_state.data.classicLines (état partagé) ; (c) à défaut,
+   les phrases de secours codées en dur — voir ensureOkubaLines.
+   Aucune erreur visible dans tous les cas.
    TIRAGE DU JOUR : à chaque journée de jeu (frontière 04:00,
    todayStr()), 13 textes 'jour' DISTINCTS sont tirés au sort —
    vrai aléatoire (Fisher-Yates), jamais déterministe par date.
@@ -1242,16 +1478,34 @@ const OKUBA_FALLBACK_LINES = [
   { id: "secours-cloture", kind: "cloture", text: "C'est tout pour aujourd'hui. La pointeuse se repose, elle aussi." }
 ];
 let okubaLines = null; // null = pas encore chargées ; sinon [{id, text, kind}]
+let okubaLinesSource = null; // 'table' | 'classic' | 'secours'
+/* Priorité des sources pour les phrases CLASSIQUES (2026-12-01) :
+   (a) la table Supabase `okuba_lines` si elle renvoie des lignes ;
+   (b) sinon player_state.data.classicLines (état partagé adopté au
+   boot, écrit par le MJ : {jour:[{id,text}], cloture:[{id,text}]}) —
+   c'est la source effective tant que la table n'existe pas ;
+   (c) sinon les phrases de secours codées en dur.
+   Tant que la source reste 'secours', chaque appel retente la montée
+   vers (a)/(b) : un appel trop tôt (état partagé pas encore adopté)
+   ne fige donc pas les phrases de secours pour la session. */
 async function ensureOkubaLines() {
-  if (okubaLines) return;
-  okubaLines = OKUBA_FALLBACK_LINES; // repli par défaut, remplacé si la base répond
+  if (okubaLinesSource === "table" || okubaLinesSource === "classic") return;
+  if (!okubaLines) { okubaLines = OKUBA_FALLBACK_LINES; okubaLinesSource = "secours"; }
   if (!SB_ON) return;
   try {
     const res = await sbFetch("okuba_lines?select=id,text,kind");
     const rows = await res.json();
     const clean = (Array.isArray(rows) ? rows : []).filter(r => r && r.text && (r.kind === "jour" || r.kind === "cloture"));
-    if (clean.length) okubaLines = clean;
-  } catch (e) { /* table absente ou base injoignable : les phrases de secours font foi, en silence */ }
+    if (clean.length) { okubaLines = clean; okubaLinesSource = "table"; return; }
+  } catch (e) { /* table absente ou base injoignable : on tente la source (b), en silence */ }
+  const cl = (typeof P !== "undefined" && P) ? P.classicLines : null;
+  if (cl && Array.isArray(cl.jour) && cl.jour.length) {
+    const fromClassic = [
+      ...cl.jour.filter(l => l && l.text).map(l => ({ id: String(l.id), text: l.text, kind: "jour" })),
+      ...(Array.isArray(cl.cloture) ? cl.cloture : []).filter(l => l && l.text).map(l => ({ id: String(l.id), text: l.text, kind: "cloture" }))
+    ];
+    if (fromClassic.length) { okubaLines = fromClassic; okubaLinesSource = "classic"; }
+  }
 }
 const OKUBA_DAY_KEY = "bourgPointage.okubaDay.v1";
 let okubaDay = null; // { date, costume (id ou null), drawn:[ids], said:[ids], clotureIdx }
@@ -1644,6 +1898,7 @@ function openFiche(id) {
       <p class="fiche-row"><span class="fiche-label">Espèce</span><span>${r.species}</span></p>
       <p class="fiche-row"><span class="fiche-label">Type</span><span>${axisIcon(r.axis, "ti-sm")} ${(MJ.gauges[r.axis] || {}).label || r.axis} · ${(MJ.gauges[r.axis] || {}).lieu || ""}</span></p>
       <p class="fiche-row"><span class="fiche-label">Compétence</span><span><strong>${r.skill}</strong> <span class="skill-dots">${"●".repeat(r.skillLevel)}${"○".repeat(3 - r.skillLevel)}</span> niv. ${r.skillLevel}/3</span></p>
+      ${jalonChecklistHTML(r)}
     </div>`;
   $("#fiche-overlay").classList.remove("hidden");
 }
@@ -1767,6 +2022,14 @@ function openLieu(id) {
     ${lieuPresenceHTML(id)}
     <h3 class="lieu-h3" style="--lieu-accent:${meta.accent}">${actionTitle}</h3>
     ${action}`;
+  if (id === "bibliotheque") {
+    // L'examen JLPT du jour vit à la Bibliothèque, sous la carte de l'axe :
+    // examen en cours ou du jour + historique des résultats passés.
+    const wrap = document.createElement("div");
+    wrap.innerHTML = `<h3 class="lieu-h3" style="--lieu-accent:${meta.accent}">${icon("book")} Examen du jour</h3><div id="exam-slot"></div>`;
+    $("#lieu-body").appendChild(wrap);
+    renderExam();
+  }
   if (id === "maisonCommune") { movePanelInto($("#missions-list"), $("#lieu-missions-slot")); renderMissions(); }
   if (id === "boutique") { const p = $("#vpanel-boutique"); movePanelInto(p, $("#lieu-boutique-slot")); p.classList.remove("hidden"); renderShop(); }
   const gs = $("#lieu-go-saisies"); if (gs) gs.addEventListener("click", () => showScreen("saisies"));
@@ -1815,6 +2078,105 @@ $$(".vtab").forEach(t => t.addEventListener("click", () => {
   if (t.dataset.vtab === "boutique") openLieu("boutique");
   else switchVTab(t.dataset.vtab);
 }));
+/* ═══════════════ JALONS DE VIE : CHECKLIST DES FICHES (2026-12-01) ═══════════════
+   Règles adoptées par le joueur : chaque habitant avance vers deux
+   jalons (Jalon 1 — Maîtrise, Jalon 2 — Apogée), affichés EN CHIFFRES
+   sur sa fiche, jamais en formule vague.
+   STRUCTURE RÉELLE DES FICHES (constatée en base le 2026-12-01) :
+   les résidents (tables `residents` / state.json) ne portent QUE
+   { id, dex, name, species, axis, skill, skillLevel, status,
+   arrivedNote } — AUCUN champ de parcours, AUCUNE date d'arrivée.
+   L'affichage est donc DÉFENSIF et le MJ doit écrire, dans la fiche :
+   - `parcours: { missions: n, apartes: n }` (compteurs tenus par le
+     guetteur : missions accomplies avec le Pokémon dans l'équipe,
+     apartés vécus) — absent = 0 ;
+   - `arrivedAt: 'YYYY-MM-DD'` (date de jeu de l'arrivée) — absent =
+     repli sur la date de création de l'état joueur (les 4 ambassadeurs
+     sont arrivés à l'ouverture du village, comme l'état joueur) ;
+   - `jalon1: true` / `jalon2: true` quand le jalon est franchi
+     (lus aussi : jalon1At/jalon1Done, `jalon: n`, `jalons: [...]`).
+   Le niveau de compétence AFFICHÉ dans la checklist est DÉRIVÉ des
+   missions du parcours (niv. 1 < 2, niv. 2 à 2, niv. 3 à 5) — la
+   ligne « Compétence » historique de la fiche (skillLevel publié)
+   reste inchangée au-dessus.
+   Jalon 1 : Missions /5 + Résidence /7 jours + condition d'espèce.
+   Jalon 2 : Missions /13 (5+8) + Résidence /21 jours (7+14) + idem. */
+const JALON_CONDITIONS = {
+  machoc:    { j1: null,                                           j2: { type: "echange",       label: "Cérémonie du Partenaire" } },
+  mystherbe: { j1: null,                                           j2: { type: "pierre",        label: "Pierre Plante ou Pierre Soleil" } },
+  stari:     { j1: { type: "pierre", label: "Pierre Eau" },         j2: null },
+  tarsal:    { j1: null,                                           j2: { type: "embranchement", label: "Choix à l'évolution finale" } },
+  leveinard: { j1: { type: "bonheur", label: "Bonheur" },          j2: null }
+};
+function parcoursOf(r) {
+  const p = (r && r.parcours) || {};
+  return { missions: Math.max(0, +p.missions || 0), apartes: Math.max(0, +p.apartes || 0) };
+}
+const skillLevelFromMissions = n => (n >= 5 ? 3 : n >= 2 ? 2 : 1);
+function residentArrivalGameDate(r) {
+  const raw = r && (r.arrivedAt || r.arrivee || r.arrivalDate || r.dateArrivee);
+  if (raw) {
+    const s = String(raw);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const t = Date.parse(s);
+    if (!Number.isNaN(t)) return gameDateOf(t);
+  }
+  if (P && P.createdAt) { const t = Date.parse(P.createdAt); if (!Number.isNaN(t)) return gameDateOf(t); }
+  return null;
+}
+function residenceDays(r) {
+  const a = residentArrivalGameDate(r);
+  if (!a) return null;
+  const d = Math.round((Date.parse(todayStr()) - Date.parse(a)) / 86400000);
+  return Number.isFinite(d) && d >= 0 ? d : null;
+}
+const jalonDone = (r, n) => !!(r && (r["jalon" + n] === true || !!r["jalon" + n + "At"] || r["jalon" + n + "Done"] === true ||
+  (typeof r.jalon === "number" && r.jalon >= n) || (Array.isArray(r.jalons) && r.jalons.length >= n)));
+const questForResident = rid => (MJ.missions || []).find(m => m.evolutionQuest && m.questFor === rid) || null;
+function jalonChecklistHTML(r) {
+  if (jalonDone(r, 2)) return `<div class="jalon-box">
+    <p class="jalon-title">${icon("sun-stone")} Apogée atteinte</p>
+    <p class="jalon-line ok">✓ Expertise acquise — ses deux jalons de vie sont accomplis.</p>
+  </div>`;
+  const parc = parcoursOf(r);
+  const step2 = jalonDone(r, 1);
+  const mTarget = step2 ? 13 : 5, rTarget = step2 ? 21 : 7;
+  const lvl = skillLevelFromMissions(parc.missions);
+  const res = residenceDays(r);
+  const mOk = parc.missions >= mTarget;
+  const rOk = res !== null && res >= rTarget;
+  const table = JALON_CONDITIONS[r.id];
+  const cond = table ? table["j" + (step2 ? 2 : 1)] : undefined;
+  let condLine = "", condOk = true;
+  if (cond === undefined) {
+    condOk = false;
+    condLine = `<p class="jalon-line">… Condition : selon l'espèce</p>`;
+  } else if (cond === null) {
+    condLine = `<p class="jalon-line ok">✓ Aucune condition</p>`;
+  } else if (cond.type === "bonheur") {
+    condOk = parc.apartes >= 3;
+    condLine = `<p class="jalon-line ${condOk ? "ok" : ""}">${condOk ? "✓" : "…"} Apartés : ${parc.apartes}/3</p>`;
+  } else if (cond.type === "embranchement") {
+    condLine = `<p class="jalon-line ok">✓ ${cond.label}</p>`; // le choix se fait au moment de l'évolution : il ne bloque pas le « prêt »
+  } else { // pierre ou échange : la condition passe par la Quête d'évolution
+    const q = questForResident(r.id);
+    const qst = q ? missionState(q).status : null;
+    if (qst === "terminee") condLine = `<p class="jalon-line ok">✓ ${cond.label} — quête accomplie</p>`;
+    else if (qst === "encours") { condOk = false; condLine = `<p class="jalon-line">… ${cond.label} — quête en cours</p>`; }
+    else if (qst === "dispo") { condOk = false; condLine = `<p class="jalon-line">… Manque : ${cond.label} → quête au tableau des missions</p>`; }
+    else { condOk = false; condLine = `<p class="jalon-line">… Manque : ${cond.label}</p>`; }
+  }
+  const ready = mOk && rOk && condOk;
+  return `<div class="jalon-box">
+    <p class="jalon-title">${icon("clipboard")} ${step2 ? "Jalon 2 — Apogée" : "Jalon 1 — Maîtrise"}</p>
+    <p class="jalon-line ${lvl >= 3 ? "ok" : ""}">${lvl >= 3 ? "✓" : "…"} Compétence : niv. ${lvl}</p>
+    <p class="jalon-line ${mOk ? "ok" : ""}">${mOk ? "✓" : "…"} Missions : ${parc.missions}/${mTarget}</p>
+    <p class="jalon-line ${rOk ? "ok" : ""}">${rOk ? "✓" : "…"} Résidence : ${res === null ? "—" : res}/${rTarget} jours</p>
+    ${condLine}
+    ${ready ? `<p class="jalon-ready">✨ Prêt ! Le jalon se déclenchera en surprise à la Maison Commune.</p>` : ""}
+  </div>`;
+}
+
 function renderVillagePanels() { renderRegistre(); renderAbsents(); }
 function renderRegistre() {
   $("#vpanel-registre").innerHTML = `
@@ -1829,6 +2191,7 @@ function renderRegistre() {
           <p class="fiche-row"><span class="fiche-label">Espèce</span><span>${r.species}</span></p>
           <p class="fiche-row"><span class="fiche-label">Type</span><span>${axisIcon(r.axis, "ti-sm")} ${(MJ.gauges[r.axis] || {}).label || r.axis} · ${(MJ.gauges[r.axis] || {}).lieu || ""}</span></p>
           <p class="fiche-row"><span class="fiche-label">Compétence</span><span><strong>${r.skill}</strong> <span class="skill-dots">${"●".repeat(r.skillLevel)}${"○".repeat(3 - r.skillLevel)}</span> niv. ${r.skillLevel}/3</span></p>
+          ${jalonChecklistHTML(r)}
           <p class="res-note">${r.arrivedNote}</p>
         </div></div>`;
     }).join("")}`;
@@ -1943,16 +2306,25 @@ $("#missions-overlay").addEventListener("click", e => { if (e.target.id === "mis
 function missionState(m) { return P.missions[m.id] || { status: "dispo" }; }
 function renderMissions() {
   const cats = { dispo: [], encours: [], terminee: [] };
+  const quests = [];
   // Disponibles : le filet de faisabilité des compétences requises
   // s'applique ICI (une mission en cours ou terminée reste affichée).
+  // Les QUÊTES D'ÉVOLUTION (evolutionQuest) sont ÉPINGLÉES en haut du
+  // tableau, hors de l'assortiment ordinaire : elles ne comptent pas
+  // dans les 4 emplacements, ne sont pas filtrées par le filet de
+  // faisabilité et n'expirent jamais. En cours/terminées, elles
+  // rejoignent leurs catégories avec leur badge.
   for (const m of MJ.missions) {
     const st = missionState(m).status;
+    if (m.evolutionQuest && st === "dispo") { quests.push(m); continue; }
     if (st === "dispo" && !missionReqFeasible(m)) continue;
     cats[st === "dispo" ? "dispo" : st].push(m);
   }
-  const dispoActives = cats.dispo.length;
+  const dispoActives = cats.dispo.length + quests.length;
   $("#missions-badge").textContent = dispoActives || "";
   $("#missions-list").innerHTML = `
+    ${quests.length ? `<h4 class="mission-cat quest-cat">${icon("moon-stone")} Quêtes d'évolution <span class="count">(${quests.length})</span></h4>
+    ${quests.map(missionCardHTML).join("")}` : ""}
     <h4 class="mission-cat">${icon("poke-ball")} Disponibles <span class="count">(${cats.dispo.length})</span></h4>
     ${cats.dispo.map(missionCardHTML).join("") || `<p class="empty-note">Rien de disponible — le MJ renouvellera le tableau.</p>`}
     <h4 class="mission-cat">${icon("hammer")} En cours <span class="count">(${cats.encours.length})</span></h4>
@@ -1960,10 +2332,19 @@ function renderMissions() {
     <h4 class="mission-cat">${icon("check")} Terminées <span class="count">(${cats.terminee.length})</span></h4>
     ${cats.terminee.map(missionCardHTML).join("") || `<p class="empty-note">Aucune mission terminée pour l'instant.</p>`}`;
   bindMissionCards($("#missions-list"));
-  for (const m of cats.dispo) refreshAssignUI(m.id);
+  for (const m of [...quests, ...cats.dispo]) refreshAssignUI(m.id);
 }
 /* Badge doré des missions spéciales d'événement. */
 const missionEventBadge = m => m.eventMission ? ` <span class="event-badge">${icon("sun-stone")} Événement</span>` : "";
+/* Badge et liseré dorés des QUÊTES D'ÉVOLUTION (evolutionQuest) :
+   missions épinglées publiées par le MJ quand un habitant est prêt
+   sauf sa condition d'espèce. `mustInclude` = id du Pokémon concerné :
+   il est pré-coché dans l'équipe et NON décochable (voir
+   bindMissionCards et refreshAssignUI). Aucune expiration : même si
+   la donnée portait un endsAt, la carte n'affiche aucun compte à
+   rebours d'échéance. */
+const missionQuestBadge = m => m.evolutionQuest ? ` <span class="quest-badge">${icon("moon-stone")} Quête d'évolution</span>` : "";
+const missionCardCls = m => `mission-card${m.eventMission ? " event-mission" : ""}${m.evolutionQuest ? " quest-mission" : ""}`;
 /* Carte d'une mission, PARTAGÉE entre le tableau de la Maison
    Commune et l'écran Événement (mission spéciale) : même mécanique
    d'équipe des deux côtés. Une mission d'événement (eventMission)
@@ -1975,16 +2356,16 @@ function missionCardHTML(m) {
     const libres = MJ.residents.filter(r => residentStatus(r.id) === "resident");
     if (st.status === "encours") {
       const team = missionTeam(st);
-      return `<div class="mission-card${m.eventMission ? " event-mission" : ""}">
+      return `<div class="${missionCardCls(m)}">
       <div class="mission-vignette">${m.emoji}</div>
-      <div class="mission-body"><h4>${m.title}${missionEventBadge(m)}</h4>
+      <div class="mission-body"><h4>${m.title}${missionEventBadge(m)}${missionQuestBadge(m)}</h4>
       <p class="mission-obj">${m.desc}</p>
       <p class="mission-meta"><span>${icon("town-map")} ${m.lieu}</span><span>${icon("clock")} ${dureeMission(m)}</span><span class="reward">+${m.rewardPotins} ${icon("potins")}</span></p>
-      <p class="mission-status">${icon("hammer")} En cours : ${teamNames(team)} ${team.length > 1 ? "sont" : "est"} sur le coup. <span class="mission-countdown" data-ends-at="${st.endsAt}">${icon("hourglass")} ${fmtRemaining(st.endsAt - Date.now())}</span></p></div></div>`;
+      <p class="mission-status">${icon("hammer")} En cours : ${teamNames(team)} ${team.length > 1 ? "sont" : "est"} sur le coup.${m.evolutionQuest ? "" : ` <span class="mission-countdown" data-ends-at="${st.endsAt}">${icon("hourglass")} ${fmtRemaining(st.endsAt - Date.now())}</span>`}</p></div></div>`;
     }
-    if (st.status === "terminee") return `<div class="mission-card${m.eventMission ? " event-mission" : ""}">
+    if (st.status === "terminee") return `<div class="${missionCardCls(m)}">
       <div class="mission-vignette">${m.emoji}</div>
-      <div class="mission-body"><h4>${icon("check")} ${m.title}${missionEventBadge(m)}</h4>
+      <div class="mission-body"><h4>${icon("check")} ${m.title}${missionEventBadge(m)}${missionQuestBadge(m)}</h4>
       <p class="mission-obj">${m.desc}</p>
       <p class="mission-done-note">Terminée le ${st.doneAt ? new Date(st.doneAt).toLocaleDateString("fr-FR") : ""} par ${teamNames(missionTeam(st))} · +${m.rewardPotins} ${icon("potins")} versés</p></div></div>`;
     if (eventMissionClosed(m)) {
@@ -1996,15 +2377,18 @@ function missionCardHTML(m) {
       <p class="event-closed-note">${icon("hourglass")} Mission spéciale d'événement : la fenêtre de l'événement est close, elle ne peut plus être lancée.</p></div></div>`;
     }
     const size = missionTeamSize(m);
-    const sel = (assignSel[m.id] || []).filter(id => libres.some(r => r.id === id));
+    const selLibres = (assignSel[m.id] || []).filter(id => libres.some(r => r.id === id));
+    // Quête d'évolution : le Pokémon concerné (mustInclude) est pré-coché.
+    const sel = (m.mustInclude && libres.some(r => r.id === m.mustInclude) && !selLibres.includes(m.mustInclude))
+      ? [m.mustInclude, ...selLibres] : selLibres;
     const manqueHabitants = size - MJ.residents.length;
-    return `<div class="mission-card${m.eventMission ? " event-mission" : ""}">
+    return `<div class="${missionCardCls(m)}">
       <div class="mission-vignette">${m.emoji}</div>
-      <div class="mission-body"><h4>${m.title}${missionEventBadge(m)}</h4>
+      <div class="mission-body"><h4>${m.title}${missionEventBadge(m)}${missionQuestBadge(m)}</h4>
       <p class="mission-obj"><strong>Objectif :</strong> ${m.desc}</p>
       <p class="mission-meta"><span>${icon("town-map")} ${m.lieu}</span><span>${icon("clock")} Durée estimée : ${dureeMission(m)}</span><span class="reward">Récompense : +${m.rewardPotins} ${icon("potins")}</span></p>
       <div class="assign-row" data-assign-for="${m.id}">
-        ${libres.map(r => `<button class="assign-chip${sel.includes(r.id) ? " selected" : ""}" data-mission="${m.id}" data-resident="${r.id}"><img src="${villageSprite(r.dex)}" alt="">${r.name}</button>`).join("") || `<span class="empty-note">Aucun habitant disponible.</span>`}
+        ${libres.map(r => `<button class="assign-chip${sel.includes(r.id) ? " selected" : ""}${m.mustInclude === r.id ? " must-locked" : ""}" data-mission="${m.id}" data-resident="${r.id}"><img src="${villageSprite(r.dex)}" alt="">${r.name}${m.mustInclude === r.id ? `<span class="must-tag">Obligatoire</span>` : ""}</button>`).join("") || `<span class="empty-note">Aucun habitant disponible.</span>`}
       </div>
       <div class="team-row">
         <span class="team-count" data-team-count="${m.id}">${icon("team")} Équipe : ${sel.length}/${size}</span>
@@ -2026,6 +2410,11 @@ function bindMissionCards(root) {
   root.querySelectorAll(".assign-chip").forEach(ch => ch.addEventListener("click", () => {
     const mid = ch.dataset.mission, rid = ch.dataset.resident;
     const m = MJ.missions.find(x => x.id === mid);
+    // Quête d'évolution : le Pokémon concerné est verrouillé dans l'équipe.
+    if (m && m.mustInclude === rid) {
+      toast(`🔒 ${residentById(rid)?.name || "Ce Pokémon"} est le Pokémon concerné par cette quête : il part obligatoirement, impossible de le retirer de l'équipe.`);
+      return;
+    }
     const size = missionTeamSize(m);
     const sel = assignSel[mid] = assignSel[mid] || [];
     if (sel.includes(rid)) assignSel[mid] = sel.filter(id => id !== rid);
@@ -2057,6 +2446,17 @@ function refreshAssignUI(mid) {
   const size = missionTeamSize(m);
   const libresIds = MJ.residents.filter(r => residentStatus(r.id) === "resident").map(r => r.id);
   const sel = assignSel[mid] = (assignSel[mid] || []).filter(id => libresIds.includes(id));
+  // Quête d'évolution : le Pokémon concerné (mustInclude), s'il est
+  // disponible, est TOUJOURS dans l'équipe — pré-coché et non
+  // décochable ; si l'équipe débordait, on retire un autre membre.
+  if (m.mustInclude && libresIds.includes(m.mustInclude) && !sel.includes(m.mustInclude)) {
+    sel.unshift(m.mustInclude);
+    while (sel.length > size) {
+      const ix = sel.findIndex((id, i) => i > 0 && id !== m.mustInclude);
+      if (ix < 0) break;
+      sel.splice(ix, 1);
+    }
+  }
   $$(`.assign-chip[data-mission="${mid}"]`).forEach(ch => {
     const on = sel.includes(ch.dataset.resident);
     ch.classList.toggle("selected", on);

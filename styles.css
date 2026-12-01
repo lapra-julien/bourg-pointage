@@ -699,6 +699,37 @@ img{image-rendering:auto}
 .home-aparte-card .aa-text small{opacity:.88;font-size:.86rem;font-style:italic}
 .home-aparte-card .aa-btn{flex:none;background:linear-gradient(180deg,var(--dore-clair),var(--dore));color:var(--nuit-fonce)}
 
+/* ── Encart « Missions en cours » de l'accueil (2026-12-01) ──
+   Même famille que les cartes d'accueil (aa-emoji / aa-text),
+   teinte bleu nuit. Les sprites des absents sautillent en boucle,
+   délais décalés d'un sprite à l'autre ; au repos (aucune
+   mission), pas de sprites et mention sobre. */
+.home-missions-card{
+  display:flex;align-items:center;gap:12px;margin-top:14px;width:100%;
+  text-align:left;cursor:pointer;font:inherit;
+  background:linear-gradient(150deg,#2E4A6B,#22354D 55%,#182638);color:#FFF3E2;
+  border:var(--ds-frame);border-radius:var(--radius);
+  box-shadow:var(--ds-lisere), 0 4px 14px rgba(30,42,68,.25);padding:13px 14px;
+}
+.home-missions-card .aa-emoji{font-size:1.7rem}
+.home-missions-card .aa-text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.home-missions-card .aa-text strong{font-family:var(--font-jeu);font-weight:400;font-size:1.15rem;letter-spacing:.4px}
+.home-missions-card .aa-text small{opacity:.88;font-size:.86rem;font-style:italic}
+.hmc-sprites{display:flex;align-items:flex-end;gap:2px;flex:none}
+.hmc-sprite{width:34px;height:34px;object-fit:contain;image-rendering:pixelated;animation:hmc-bounce 1.6s ease-in-out infinite}
+.hmc-more{font-family:var(--font-jeu);font-size:.95rem;align-self:center;margin-left:2px}
+.hmc-chevron{font-size:1.5rem;font-weight:700;opacity:.75;flex:none}
+@keyframes hmc-bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@media (prefers-reduced-motion: reduce){.hmc-sprite{animation:none}}
+
+/* ── Modale « Missions en cours » (regroupée par mission) ── */
+.mh-mission{border:1px solid var(--border,#d8c9a3);border-radius:12px;padding:10px 12px;margin:10px 0;background:rgba(255,251,240,.6)}
+.mh-mission h4{margin:0 0 4px;font-size:1rem}
+.mh-mission.done{border-style:dashed;opacity:.92}
+.mh-end{margin:0 0 8px;font-size:.9rem}
+.mh-team{display:flex;flex-wrap:wrap;gap:6px}
+.mh-section{margin:16px 0 4px;font-size:1rem}
+
 /* ── Boîtes de dialogue façon jeux DS ─────────────
    Fond clair, double bordure sombre caractéristique,
    plaque de nom façon fenêtre, flèche rouge clignotante. */
@@ -910,6 +941,70 @@ img{image-rendering:auto}
   border-color:var(--dore-fonce);
   box-shadow:0 0 0 3px rgba(201,162,39,.45), var(--ds-lisere), 0 4px 14px rgba(30,42,68,.13);
 }
+/* Quêtes d'évolution : même liseré doré que les missions d'événement,
+   badge propre, section épinglée en haut du tableau. */
+.mission-card.quest-mission{
+  border-color:var(--dore-fonce);
+  box-shadow:0 0 0 3px rgba(201,162,39,.45), var(--ds-lisere), 0 4px 14px rgba(30,42,68,.13);
+}
+.quest-badge{
+  display:inline-flex;align-items:center;gap:4px;vertical-align:2px;margin-left:6px;
+  background:linear-gradient(180deg,var(--dore-clair),var(--dore));color:var(--nuit-fonce);
+  font-size:.7rem;font-weight:800;border-radius:999px;padding:2px 9px;border:2px solid var(--ink);
+  box-shadow:inset 0 -2px 0 rgba(0,0,0,.18);
+}
+.mission-cat.quest-cat{color:var(--dore-fonce)}
+/* Pokémon concerné par une quête : chip verrouillée, toujours cochée. */
+.assign-chip.must-locked{border-color:var(--dore-fonce);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.85), inset 0 -3px 0 rgba(32,36,46,.06), 0 0 0 2px rgba(201,162,39,.5)}
+.must-tag{
+  font-size:.62rem;font-weight:800;letter-spacing:.2px;text-transform:uppercase;
+  background:linear-gradient(180deg,var(--dore-clair),var(--dore));color:var(--nuit-fonce);
+  border:1.5px solid var(--ink);border-radius:999px;padding:1px 6px;
+}
+/* Checklist des jalons de vie sur les fiches d'habitants. */
+.jalon-box{
+  margin-top:9px;background:linear-gradient(180deg,#FFFDF4,#FBF3D9);
+  border:2px solid var(--dore);border-radius:12px;padding:9px 11px;
+}
+.jalon-title{font-weight:800;color:var(--nuit);font-size:.9rem;display:flex;align-items:center;gap:5px}
+.jalon-line{font-size:.85rem;color:var(--texte-doux);margin:3px 0;line-height:1.4}
+.jalon-line.ok{color:var(--sauge-fonce);font-weight:700}
+.jalon-ready{font-weight:800;color:var(--dore-fonce);font-size:.9rem;margin-top:5px;line-height:1.4}
+/* Examen JLPT de la Bibliothèque. */
+.exam-card .exam-note{font-size:.85rem;color:var(--texte-doux);line-height:1.45;margin-top:6px}
+.exam-progress-line{display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:.85rem;color:var(--nuit)}
+.exam-notion{
+  display:inline-block;font-size:.7rem;font-weight:800;background:#FCE4EC;color:#B03060;
+  border-radius:999px;padding:1px 8px;margin-left:5px;vertical-align:2px;
+}
+.exam-progress{height:8px;background:#EFE9D8;border-radius:999px;overflow:hidden;margin:8px 0 4px;border:1.5px solid rgba(32,36,46,.25)}
+.exam-progress-bar{height:100%;background:linear-gradient(90deg,#F0567A,#F58AA5);transition:width .25s ease}
+.exam-q{font-size:1.05rem;font-weight:700;line-height:1.5;margin:10px 0}
+.exam-choices{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.exam-choice{
+  text-align:left;background:var(--carte);border:2.5px solid var(--ink);border-radius:12px;
+  padding:11px 13px;font-weight:700;font-size:.95rem;color:var(--ink);cursor:pointer;
+  box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.85), inset 0 -3px 0 rgba(32,36,46,.06);
+}
+.exam-choice:active{transform:translateY(1px)}
+.exam-score{font-size:1.05rem}
+.exam-reviews{margin-top:10px}
+.exam-review{border-top:1.5px dashed rgba(32,36,46,.25);padding:8px 0 4px}
+.exam-review-q{font-weight:700;line-height:1.45}
+.exam-review-mark{font-weight:900}
+.exam-review.ok .exam-review-mark{color:var(--sauge-fonce)}
+.exam-review.ko .exam-review-mark{color:#C0392B}
+.exam-review-a{font-size:.9rem;margin:2px 0 2px 18px;line-height:1.45}
+.exam-review-a.mine{color:#C0392B}
+.exam-review-a.good{color:var(--sauge-fonce)}
+.exam-history{margin-top:12px}
+.exam-h4{font-family:var(--font-jeu);font-weight:400;letter-spacing:.3px;color:var(--nuit);font-size:.98rem;margin-bottom:6px}
+.exam-hist-row{
+  display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;background:#FFFDF4;
+  border:2px solid rgba(201,162,39,.55);border-radius:10px;padding:7px 10px;margin-bottom:6px;font-size:.88rem;
+}
+.exam-hist-date{color:var(--texte-doux);font-weight:700}
+.exam-hist-missed{color:#B03060;font-size:.82rem}
 .event-closed-note{font-size:.85rem;color:var(--texte-doux);font-weight:700;margin-top:6px;line-height:1.45}
 .card.event-scene-card{border-left:6px solid var(--dore);background:linear-gradient(180deg,#FFF8E2,#FBEFC6)}
 .aparte-card.event-scene-card{border-left:6px solid var(--dore);background:linear-gradient(180deg,#FFF8E2,#FBEFC6)}
