@@ -1327,10 +1327,11 @@ button.prog-dot{font:inherit;cursor:pointer;padding:0}
 }
 button.colis-card:active{transform:translateY(2px);box-shadow:none}
 .colis-card.legendaire{border-color:var(--dore-fonce);background:linear-gradient(165deg,#FDF3CF,var(--dore-clair) 140%);box-shadow:0 3px 0 var(--dore-fonce),0 0 14px rgba(233,206,122,.65)}
-.colis-card.boosted{border-color:var(--sauge-fonce);box-shadow:0 3px 0 var(--sauge-fonce),0 0 12px rgba(122,160,110,.5)}
+.colis-card.rare{border-color:#6A5ACD;box-shadow:0 3px 0 #6A5ACD,0 0 12px rgba(106,90,205,.45)}
 .colis-emoji{font-size:2.2rem;line-height:1.1}
 .colis-label{font-weight:700;font-size:1rem;line-height:1.25}
 .colis-tag{font-family:var(--font-jeu);font-size:.72rem;letter-spacing:1px;color:var(--dore-fonce);background:rgba(255,255,255,.65);border:1.5px solid var(--dore-fonce);border-radius:999px;padding:1px 8px}
+.colis-tag.rare{color:#4B3FA0;border-color:#6A5ACD}
 .colis-desc{font-size:.85rem;opacity:.85;line-height:1.35}
 .quiz-teams{display:flex;flex-direction:column;gap:8px;margin-bottom:6px}
 .quiz-team{
