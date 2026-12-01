@@ -2031,7 +2031,7 @@ $("#btn-gym").addEventListener("click", () => {
   logInput("salle", { combat: 3, potins: prix }); // le montant RÉELLEMENT crédité, pour la comptabilité des paliers du MJ
   stampAxis("combat", "Séance à la salle");
   save(); renderDayLog(); renderSaisieLocks();
-  toast(`🏋️ +${prix} Potins ! Le compte à rebours de la salle repart à ${GYM_PRIX_MAX}. La Boutique à Apartés t'attend…`, 5000);
+  toast(`🏋️ +${prix} Potins ! Le compte à rebours de la salle repart à ${GYM_PRIX_MAX}. Le Bazar t'attend…`, 5000);
 });
 /* ── Point UNIQUE d'enregistrement d'un pointage Psy ──
    Les deux boutons de la carte Japonais (« J'ai étudié » et
@@ -2090,14 +2090,14 @@ function renderDayLog() {
 // sur le décor et sont tous cliquables (voir CLICK_ZONES plus bas).
 const TILE = 30, COLS = 24, ROWS = 96;
 const BUILDINGS = [
-  { id: "maisonCommune", nom: "Maison Commune", x: 16.3, y: 20.6, w: 7.7, h: 7.3, action: "missions" },
+  { id: "maisonCommune", nom: "Maison Commune", x: 15.7, y: 19.9, w: 8.3, h: 8.0, action: "missions" },
   { id: "dojo",          nom: "Dojo",           x: 16.5, y: 36.2, w: 6.3, h: 5.8, action: "saisie-combat" },
   { id: "bibliotheque",  nom: "Bibliothèque",   x: 3.0, y: 49.6, w: 5.1, h: 3.7, action: "saisie-psy" },
   { id: "moulin",        nom: "Chantier du moulin", x: 2.4, y: 36.8, w: 4.6, h: 6.4, action: "chantier" },
-  { id: "boutique",      nom: "Boutique à Apartés", x: 13.4, y: 59.6, w: 8.9, h: 7.6, action: "boutique" },
+  { id: "boutique",      nom: "Le Bazar", x: 13.4, y: 59.6, w: 8.9, h: 7.6, action: "boutique" },
   { id: "jardins",       nom: "Jardins",        x: 0.3, y: 53.8, w: 10.6, h: 29.8, action: "saisie-plante" },
   { id: "maisonJoueur",  nom: "Maison du joueur (chantier)", x: 4.0, y: 22.3, w: 3.4, h: 3.0, action: "chantier" },
-  { id: "source",        nom: "La Source",      x: 13.6, y: 76.9, w: 8.8, h: 16.0, action: "saisie-eau" }
+  { id: "source",        nom: "La Source",      x: 13.6, y: 71.2, w: 8.8, h: 21.7, action: "saisie-eau" }
 ];
 const POINTEUSE = { x: 9.7, y: 3.6, w: 2.5, h: 8.4 }; // le monument-machine, au centre-nord de la place
 
@@ -2966,7 +2966,7 @@ function lieuAction(b) {
    du village aux coordonnées du bâtiment, assets/lieux/<id>.png —
    work/gen-lieux.py), couleur d'accent propre au lieu, habitants
    présents, et le contenu du lieu (pointages à la Pointeuse,
-   missions à la Maison Commune, boutique à la Boutique, jauge et
+   missions à la Maison Commune, boutique au Bazar, jauge et
    pointage d'axe dans les lieux d'axe, notice pour les chantiers).
    Boutons « Retour au village » en HAUT et en BAS de l'écran.
    Les panneaux riches (boutique, liste des missions) sont DÉPLACÉS
@@ -2981,7 +2981,7 @@ function lieuAction(b) {
 const LIEU_META = {
   pointeuse:     { accent: "#2E3A52", deco: "okuba-02.png", tagline: "Le poste d'Okuba. C'est ici que tes journées réelles deviennent des points pour le village." },
   maisonCommune: { accent: "#C9A227", deco: "okuba-20.png", tagline: "Le tableau des missions du village : qui part, pour quoi, combien de temps — et les Potins à la clé." },
-  boutique:      { accent: "#C96F4A", tagline: "La Boutique à Apartés. Les Potins s'y échangent contre des scènes entre habitants, écrites par le MJ." },
+  boutique:      { accent: "#C96F4A", tagline: "Le Bazar. Les Potins s'y échangent contre des scènes entre habitants, écrites par le MJ." },
   dojo:          { accent: "#DD3A5F", deco: "okuba-19.png", tagline: "Le repaire de l'axe Combat. L'effort pointé ici fait grandir les plus costauds du village.", axis: "combat", card: "#card-combat", cards: ["#card-combat"] },
   jardins:       { accent: "#4CAE50", deco: "okuba-06.png", tagline: "L'axe Plante veille sur tes repas : l'équilibre de la journée y devient sève.", axis: "plante", card: "#card-plante", cards: ["#card-plante", "#card-meal-journal", "#provisional-card"] },
   source:        { accent: "#3585E0", deco: "okuba-10.png", tagline: "L'axe Eau. Une boisson non sucrée pointée, et la Source chante un peu plus fort.", axis: "eau", card: "#card-eau", cards: ["#card-eau"] },
@@ -4944,7 +4944,7 @@ function renderCollection() {
   const catalogue = cardCatalogue();
   if (!catalogue) {
     countEl.textContent = "Le classeur est encore vide";
-    noteEl.textContent = "Le catalogue du Set 1 arrive bientôt — le MJ le prépare. Les boosters s'achèteront à la Boutique du village.";
+    noteEl.textContent = "Le catalogue du Set 1 arrive bientôt — le MJ le prépare. Les boosters s'achèteront au Bazar du village.";
     tabsEl.innerHTML = ""; gridEl.innerHTML = "";
     return;
   }
@@ -4953,7 +4953,7 @@ function renderCollection() {
   const owned = cardsOwnedSet();
   const ownedCount = cards.filter(c => owned.has(c.id)).length;
   countEl.textContent = `${ownedCount} / ${cards.length} cartes — Set ${set}${bcSetName(set) ? ` « ${bcSetName(set)} »` : ""}`;
-  noteEl.textContent = P.cards && P.cards.totalDrawn ? `${P.cards.totalDrawn} carte(s) tirée(s) depuis le début — aucun doublon, jamais.` : "Ouvre ton premier booster à la Boutique du village !";
+  noteEl.textContent = P.cards && P.cards.totalDrawn ? `${P.cards.totalDrawn} carte(s) tirée(s) depuis le début — aucun doublon, jamais.` : "Ouvre ton premier booster au Bazar du village !";
   const tabs = [{ id: "toutes", label: "Toutes" }, { id: "vocabulaire", label: "Vocabulaire" }, { id: "kanji", label: "Kanji" }, { id: "grammaire", label: "Grammaire" }];
   tabsEl.innerHTML = tabs.map(t => {
     const sub = t.id === "toutes" ? cards : cards.filter(c => c.cat === t.id);
@@ -5128,7 +5128,7 @@ function renderSouvenirs() {
       <p class="res-meta">Scène de conclusion d'événement${s.at ? ` · écrite le ${new Date(s.at).toLocaleDateString("fr-FR")}` : ""}${s.watched ? " · déjà lue" : " · pas encore lue"}</p>
       <button class="buy-btn event-read-btn" data-event-scene="${s.id}">${icon("curtains")} ${s.watched ? "Relire la scène" : "Lire la scène"}</button>
     </div>`).join("")}` : ""}
-    ${P.watched.length ? P.watched.map(w => { const duo = souvenirDuo(w); return `<div class="aparte-card"><h4>« ${w.title} »</h4><p class="res-meta">${duo ? `<span class="souv-duo">${duo.map(id => { const r = residentById(id); return r ? `<img class="souv-duo-img" src="${villageSprite(r.dex)}" alt="${r.name}">` : ""; }).join("")}<span class="souv-duo-names">${duoNames(duo[0], duo[1])}</span></span> · ` : ""}Vu le ${new Date(w.date).toLocaleDateString("fr-FR")}</p><button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button></div>`; }).join("") : (evScenes.length ? "" : `<p class="empty-note">Aucun souvenir pour l'instant. La Boutique à Apartés est ouverte, juste à côté.</p>`)}`;
+    ${P.watched.length ? P.watched.map(w => { const duo = souvenirDuo(w); return `<div class="aparte-card"><h4>« ${w.title} »</h4><p class="res-meta">${duo ? `<span class="souv-duo">${duo.map(id => { const r = residentById(id); return r ? `<img class="souv-duo-img" src="${villageSprite(r.dex)}" alt="${r.name}">` : ""; }).join("")}<span class="souv-duo-names">${duoNames(duo[0], duo[1])}</span></span> · ` : ""}Vu le ${new Date(w.date).toLocaleDateString("fr-FR")}</p><button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button></div>`; }).join("") : (evScenes.length ? "" : `<p class="empty-note">Aucun souvenir pour l'instant. Le Bazar est ouvert, juste à côté.</p>`)}`;
   const bgs = $("#btn-go-galerie-souv"); if (bgs) bgs.addEventListener("click", () => showScreen("galerie"));
   $$("#vpanel-souvenirs [data-replay]").forEach(b => b.addEventListener("click", () => replayAparte(b.dataset.replay)));
   $$("#vpanel-souvenirs [data-event-scene]").forEach(b => b.addEventListener("click", () => playEventScene(b.dataset.eventScene)));
