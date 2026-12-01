@@ -2589,13 +2589,115 @@ function updateBanner() {
 }
 document.addEventListener("DOMContentLoaded", () => { if (!bgShown) { bgShown = currentAmbiance(); updateBanner(); } });
 
+/* ── Marche façon HGSS (demande du joueur, démo validée puis
+   « Go » explicite le 2026-12-02) ─────────────────────────────
+   Les Pokémon du village ne glissent plus avec le sprite statique
+   Émeraude : quand une planche « follower » HGSS existe pour leur
+   espèce, ils MARCHENT — frames directionnelles (bas / haut /
+   profil gauche / profil droit) et cycle de marche calé sur la
+   distance parcourue (4 phases par tuile : debout → pas → debout
+   → pas miroir pour le haut/bas, l'autre jambe ; debout ↔ pas
+   pour les profils). Les trajectoires ne changent pas d'un pixel :
+   direction et phase sont DÉDUITES du déplacement réel dans
+   stepWalkers, le dessin lit w.dir / w.moving / w.phase.
+   Planches : site/assets/hgss/<dex>.png (64×128 = 2 colonnes × 4
+   rangées de frames 32×32 ; provenance et extraction :
+   work/hgss-followers/README.md). Disponibilité par INDEX
+   (assets/hgss/index.json, même patron que les poses de
+   chargement : jamais de requête vers un fichier absent, donc
+   jamais de 404) ; l'index donne aussi, par espèce, la hauteur
+   d'affichage « drawH » calculée pour que le Pokémon garde la
+   taille qu'il a aujourd'hui avec le sprite Émeraude (script :
+   work/prep-hgss-assets.py). REPLIS : index illisible, espèce
+   sans planche ou planche pas encore chargée → sprite statique
+   Émeraude, exactement le comportement historique. Chromatiques :
+   pas de planche shiny (dans HGSS, le shiny = même image, autre
+   palette — indisponible ici) → la planche NORMALE est utilisée,
+   sans aucun autre changement d'affichage. Okuba n'est PAS
+   concerné : personnage humain, son sprite de balade sur mesure
+   (bloc Okuba plus bas) reste tel quel. */
+const HGSS_DIR = "assets/hgss/";
+let hgssSheets = null;        // { "<dex>": { drawH } } une fois l'index lu ; null = pas encore lu
+let hgssSheetsPromise = null;
+function getHgssSheets() {
+  if (!hgssSheetsPromise) {
+    hgssSheetsPromise = fetch(HGSS_DIR + "index.json").then(async res => {
+      if (!res.ok) throw new Error("index hgss " + res.status);
+      const j = await res.json();
+      hgssSheets = (j && j.sheets) || {};
+      walkers.forEach(attachHgssSheet); // les marcheurs déjà créés adoptent leur planche
+      return hgssSheets;
+    }).catch(() => { hgssSheets = {}; return hgssSheets; });
+  }
+  return hgssSheetsPromise;
+}
+function attachHgssSheet(w) {
+  if (!hgssSheets || !hgssSheets[w.dex]) { w.sheet = null; return; }
+  if (w.sheet && w.sheet.dex === w.dex) return;
+  const im = new Image();
+  im.src = HGSS_DIR + w.dex + ".png";
+  w.sheet = { dex: w.dex, img: im, drawH: hgssSheets[w.dex].drawH || VILLAGE_SPRITE };
+}
+/* Frames [colonne, rangée] dans la planche 64×128 (frames 32×32) :
+   colonne 0 = haut (rangées 0-1) puis bas (rangées 2-3) ; colonne 1
+   = profil GAUCHE (rangées 0-1, le regard stocké) puis son miroir
+   horizontal exact = profil DROIT (rangées 2-3) — voir le README
+   des extractions. */
+const HGSS_FRAMES = {
+  bas:    { debout: [0, 2], pas: [0, 3] },
+  haut:   { debout: [0, 0], pas: [0, 1] },
+  gauche: { debout: [1, 0], pas: [1, 1] },
+  droite: { debout: [1, 2], pas: [1, 3] }
+};
+/* Frame à dessiner pour un marcheur : { col, row, flip } — flip =
+   miroir horizontal au dessin (le « pas miroir » du haut/bas :
+   l'autre jambe ; jamais sur les profils, le miroir y changerait
+   le sens du regard — la planche contient déjà les deux profils).
+   À l'arrêt : la frame « debout » de la dernière direction. */
+function hgssFrameFor(w) {
+  const F = HGSS_FRAMES[w.dir] || HGSS_FRAMES.bas;
+  if (!w.moving) return { col: F.debout[0], row: F.debout[1], flip: false };
+  const ph = Math.floor((w.phase || 0) * 4) % 4; // 4 phases par tuile parcourue
+  if (ph === 1) return { col: F.pas[0], row: F.pas[1], flip: false };
+  if (ph === 3) {
+    if (w.dir === "bas" || w.dir === "haut") return { col: F.pas[0], row: F.pas[1], flip: true };
+    return { col: F.pas[0], row: F.pas[1], flip: false };
+  }
+  return { col: F.debout[0], row: F.debout[1], flip: false };
+}
+/* Dessine le marcheur depuis sa planche HGSS, pieds sur la même
+   ligne que le sprite statique (g.cy + 12 + bob − lift). Renvoie
+   false si la planche n'est pas utilisable (absente ou pas encore
+   chargée) : l'appelant retombe sur le sprite statique. */
+function drawWalkerSheet(ctx, w, g, bob, lift) {
+  const sh = w.sheet;
+  if (!sh || !sh.img.complete || !sh.img.naturalWidth) return false;
+  const f = hgssFrameFor(w);
+  const H = sh.drawH || VILLAGE_SPRITE;
+  const feetY = g.cy + 12 + bob - lift;
+  const dx = g.cx - H / 2, dy = feetY - H;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false; // pixel art net, comme la démo
+  if (f.flip) {
+    ctx.translate(dx + H, dy); ctx.scale(-1, 1);
+    ctx.drawImage(sh.img, f.col * 32, f.row * 32, 32, 32, 0, 0, H, H);
+  } else {
+    ctx.drawImage(sh.img, f.col * 32, f.row * 32, 32, 32, dx, dy, H, H);
+  }
+  ctx.restore();
+  return true;
+}
+
 function initWalkers() {
   walkers = MJ.residents.filter(r => residentStatus(r.id) === "resident").map((r, i) => {
     const key = WAYPOINT_KEYS[i % WAYPOINT_KEYS.length];
     const idx = NI[key], pt = RN[key];
-    return { id: r.id, dex: r.dex, name: r.name, flying: residentIsFlying(r), x: pt[0], y: pt[1], tx: pt[0], ty: pt[1], node: idx, destNode: idx, path: [], wait: Math.random() * 200, img: null };
+    return { id: r.id, dex: r.dex, name: r.name, flying: residentIsFlying(r), x: pt[0], y: pt[1], tx: pt[0], ty: pt[1], node: idx, destNode: idx, path: [], wait: Math.random() * 200, img: null,
+             dir: "bas", moving: false, phase: 0, px: pt[0], py: pt[1], sheet: null };
   });
   walkers.forEach(w => { const im = new Image(); im.crossOrigin = "anonymous"; im.src = villageSprite(w.dex); w.img = im; });
+  walkers.forEach(attachHgssSheet); // planches déjà connues (index lu) ; sinon getHgssSheets les rattachera
+  getHgssSheets();
 }
 function residentStatus(id) {
   const m = Object.entries(P.missions).find(([, v]) => v.status === "encours" && missionTeam(v).includes(id));
@@ -2705,7 +2807,11 @@ function drawVillage() {
       ctx.fillStyle = "rgba(20,26,40,.28)";
       ctx.beginPath(); ctx.ellipse(g.cx, g.cy + 10, 34, 10, 0, 0, Math.PI * 2); ctx.fill();
     }
-    if (w.img && w.img.complete && w.img.naturalWidth) ctx.drawImage(w.img, g.cx - VILLAGE_SPRITE / 2, g.cy - VILLAGE_SPRITE + 12 + bob - lift, VILLAGE_SPRITE, VILLAGE_SPRITE);
+    // Marche HGSS si une planche existe pour l'espèce, sinon le
+    // sprite statique Émeraude historique (même dessin qu'avant).
+    if (!drawWalkerSheet(ctx, w, g, bob, lift)) {
+      if (w.img && w.img.complete && w.img.naturalWidth) ctx.drawImage(w.img, g.cx - VILLAGE_SPRITE / 2, g.cy - VILLAGE_SPRITE + 12 + bob - lift, VILLAGE_SPRITE, VILLAGE_SPRITE);
+    }
     ctx.font = "bold 21px 'Segoe UI', sans-serif";
     const label = w.name, lw = ctx.measureText(label).width + 22;
     ctx.fillStyle = "rgba(24,32,52,.78)";
@@ -2753,6 +2859,20 @@ function chooseWalkerDest(w) {
 }
 function stepWalkers() {
   for (const w of walkers) {
+    // Animation de marche HGSS : direction et phase déduites du
+    // déplacement réel depuis le pas précédent — on ne fait que
+    // LIRE le mouvement, les trajectoires sont inchangées. L'axe
+    // dominant donne la direction ; la phase cumule la distance
+    // (en tuiles) pour caler le cycle sur le sol.
+    const mdx = w.x - (w.px ?? w.x), mdy = w.y - (w.py ?? w.y);
+    const md = Math.hypot(mdx, mdy);
+    if (md > 0.0005) {
+      w.moving = true;
+      w.phase = (w.phase || 0) + md;
+      if (Math.abs(mdx) > Math.abs(mdy)) w.dir = mdx > 0 ? "droite" : "gauche";
+      else if (mdy !== 0) w.dir = mdy > 0 ? "bas" : "haut";
+    } else w.moving = false;
+    w.px = w.x; w.py = w.y;
     if (w.wait > 0) { w.wait--; continue; }
     if (w.flying) {
       // VOL LIBRE : ligne droite vers la destination, au-dessus
