@@ -1511,6 +1511,145 @@ function finishExam(ex) {
   toast(`📚 Examen terminé : ${score}/${entry.total} — résultat transmis, ton étude du jour est comptée.`);
 }
 
+/* ── Révision libre (Bibliothèque, demande du joueur, 2026-12-02) ──
+   Entraînement façon Anki, À CÔTÉ de l'examen du jour : le joueur
+   révise ses flashcards QUAND IL VEUT, sans enjeu — AUCUNE
+   récompense (ni Potins, ni Baies, ni pointage Psy : les verrous
+   quotidiens restent les seules sources) et aucun compteur
+   d'affinité touché. Pioche : cartes au hasard parmi la collection
+   POSSÉDÉE uniquement (P.cards.owned ∩ MJ.cardCatalogue).
+   Déroulé : recto (gabarit V4) → toucher pour retourner (verso :
+   sens + exemple intégralement en furigana) → « Je savais ✓ » /
+   « À revoir ✗ ». Une carte « À revoir » est REMISE EN QUEUE de
+   file : elle repasse jusqu'à être sue, ou jusqu'à l'arrêt choisi
+   par le joueur (bouton « Arrêter » ou croix, à tout moment).
+   Boucle de progression : à la fin de la session (ou à l'arrêt),
+   UN input `revision_libre` { failedCardIds, seen, known } part au
+   MJ via logInput — il rendra ces cartes prioritaires dans les
+   examens et quiz futurs. Aucune autre écriture côté MJ : la
+   session ne mute ni l'état joueur, ni les soldes, ni les jauges. */
+let revisionRun = null; // { queue:[ids], pos, flipped, seen, known, failedIds:[], failedSet:Set, over, logged }
+function revisionPool() {
+  const cat = cardCatalogue(); if (!cat) return [];
+  const owned = cardsOwnedSet();
+  return cat.filter(c => owned.has(c.id));
+}
+function renderRevisionEntry() {
+  const slot = $("#revision-slot");
+  if (!slot) return;
+  const pool = revisionPool();
+  if (!pool.length) {
+    slot.innerHTML = `<div class="lieu-action-card revision-entry">
+      <p>🔁 <strong>Révision libre</strong> — entraîne-toi sur tes cartes quand tu veux, façon Anki, sans enjeu.</p>
+      <p class="exam-note">Ta collection est encore vide : ouvre des boosters au ${SHOP_NAME} pour récolter des cartes, puis reviens t'entraîner ici librement.</p>
+    </div>`;
+    return;
+  }
+  slot.innerHTML = `<div class="lieu-action-card revision-entry">
+    <p>🔁 <strong>Révision libre</strong> — entraînement sans enjeu, illimité : aucune récompense, juste pour le plaisir de réviser.</p>
+    <p class="exam-note">Des cartes de <strong>ta collection (${pool.length})</strong> sortent au hasard. Retourne chaque carte, dis si tu savais : les « À revoir » reviennent jusqu'à ce que tu les saches — et elles deviendront prioritaires dans tes prochains tests.</p>
+    <button class="action-btn" id="revision-start-btn">Commencer la révision</button>
+  </div>`;
+  slot.querySelector("#revision-start-btn").addEventListener("click", startRevision);
+}
+function shuffleIds(ids) {
+  const a = ids.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; }
+  return a;
+}
+function startRevision() {
+  const pool = revisionPool();
+  if (!pool.length) { toast("🔁 Ta collection est encore vide — ouvre des boosters au " + SHOP_NAME + " !"); return; }
+  revisionRun = { queue: shuffleIds(pool.map(c => c.id)), pos: 0, flipped: false, seen: 0, known: 0, failedIds: [], failedSet: new Set(), over: false, logged: false };
+  $("#revision-overlay").classList.remove("hidden");
+  renderRevision();
+}
+function revisionCurrentCard() {
+  if (!revisionRun || revisionRun.pos >= revisionRun.queue.length) return null;
+  return bcCardById(revisionRun.queue[revisionRun.pos]);
+}
+function renderRevision() {
+  const box = $("#revision-content");
+  if (!box || !revisionRun) return;
+  const run = revisionRun;
+  if (run.over) { renderRevisionRecap(); return; }
+  const card = revisionCurrentCard();
+  if (!card) { finishRevision(); return; }
+  const restantes = run.queue.length - run.pos;
+  box.innerHTML = `
+    <p class="rev-progress">Vues : <strong>${run.seen}</strong> · Sues : <strong>${run.known}</strong> · À revoir : <strong>${run.failedIds.length}</strong><br>
+    <span class="rev-restantes">Encore ${restantes} carte(s) dans la file</span></p>
+    <div class="revision-card">${cardFlipHTML(card)}</div>
+    ${run.flipped ? `
+      <div class="rev-actions">
+        <button class="rev-btn rev-known" id="rev-btn-known">Je savais ✓</button>
+        <button class="rev-btn rev-review" id="rev-btn-review">À revoir ✗</button>
+      </div>` : `<p class="bst-hint">Touche la carte pour voir le verso (sens + exemple).</p>`}
+    <button class="rev-stop" id="rev-btn-stop">Arrêter la session</button>`;
+  const flip = box.querySelector(".bc-flip");
+  if (run.flipped) flip.classList.add("flipped");
+  flip.addEventListener("click", () => {
+    if (!revisionRun || revisionRun.over) return;
+    revisionRun.flipped = !revisionRun.flipped;
+    renderRevision();
+  });
+  const bk = $("#rev-btn-known"); if (bk) bk.addEventListener("click", () => revisionAnswer(true));
+  const br = $("#rev-btn-review"); if (br) br.addEventListener("click", () => revisionAnswer(false));
+  $("#rev-btn-stop").addEventListener("click", finishRevision);
+}
+function revisionAnswer(knew) {
+  const run = revisionRun;
+  if (!run || run.over || !run.flipped) return; // on ne juge qu'après révélation du verso
+  const card = revisionCurrentCard();
+  if (!card) { finishRevision(); return; }
+  run.seen++;
+  if (knew) run.known++;
+  else {
+    if (!run.failedSet.has(card.id)) { run.failedSet.add(card.id); run.failedIds.push(card.id); }
+    run.queue.push(card.id); // « À revoir » : la carte REVIENT dans la file de la session
+  }
+  run.pos++;
+  run.flipped = false;
+  if (run.pos >= run.queue.length) finishRevision();
+  else renderRevision();
+}
+function logRevisionOnce() {
+  const run = revisionRun;
+  if (!run || run.logged) return;
+  run.logged = true;
+  if (run.seen < 1) return; // session ouverte puis refermée sans rien voir : rien à transmettre
+  logInput("revision_libre", { failedCardIds: run.failedIds.slice(), seen: run.seen, known: run.known });
+}
+function finishRevision() {
+  if (!revisionRun) return;
+  revisionRun.over = true;
+  logRevisionOnce();
+  renderRevisionRecap();
+}
+function renderRevisionRecap() {
+  const box = $("#revision-content");
+  if (!box || !revisionRun) return;
+  const run = revisionRun;
+  box.innerHTML = `
+    <p class="rev-recap-title">📚 Session terminée</p>
+    <p class="rev-recap-line">Tu as revu <strong>${run.seen}</strong> carte(s) : <strong>${run.known}</strong> sue(s)${run.failedIds.length ? `, et <strong>${run.failedIds.length}</strong> à retravailler` : " — sans aucun « à revoir », bravo !"}.</p>
+    ${run.failedIds.length ? `<p class="exam-note">Tes cartes « à revoir » seront prioritaires dans tes prochains examens et quiz.</p>` : ""}
+    <p class="exam-note">Entraînement libre : aucune récompense — c'était juste pour toi.</p>
+    <div class="rev-recap-btns">
+      <button class="buy-btn" id="rev-btn-again">Recommencer</button>
+      <button class="buy-btn replay" id="rev-btn-done">Terminer</button>
+    </div>`;
+  $("#rev-btn-again").addEventListener("click", startRevision);
+  $("#rev-btn-done").addEventListener("click", closeRevision);
+}
+function closeRevision() {
+  if (revisionRun && !revisionRun.over) logRevisionOnce(); // arrêt par la croix : la session se transmet quand même
+  revisionRun = null;
+  $("#revision-overlay").classList.add("hidden");
+  renderRevisionEntry(); // le compteur de collection a pu changer entre-temps
+}
+$("#btn-close-revision").addEventListener("click", closeRevision);
+
 /* ═══════════════ SAISIES ═══════════════ */
 const PORTIONS = ["", "Frugal", "Léger", "Repas normal", "Copieux", "Festin"];
 let selSatiety = null, selEffort = null, selFeeling = null, selConfidence = null;
@@ -2747,6 +2886,12 @@ function openLieu(id) {
     wrap.innerHTML = `<h3 class="lieu-h3" style="--lieu-accent:${meta.accent}">${icon("book")} Examen du jour</h3><div id="exam-slot"></div>`;
     $("#lieu-body").appendChild(wrap);
     renderExam();
+    // La révision libre vit juste en dessous : entraînement façon Anki,
+    // sans enjeu, sur la collection possédée (voir la section dédiée).
+    const rwrap = document.createElement("div");
+    rwrap.innerHTML = `<h3 class="lieu-h3" style="--lieu-accent:${meta.accent}">🔁 Révision libre</h3><div id="revision-slot"></div>`;
+    $("#lieu-body").appendChild(rwrap);
+    renderRevisionEntry();
   }
   if (id === "maisonCommune") { movePanelInto($("#missions-list"), $("#lieu-missions-slot")); renderMissions(); }
   if (id === "boutique") { const p = $("#vpanel-boutique"); movePanelInto(p, $("#lieu-boutique-slot")); p.classList.remove("hidden"); renderShop(); setShopView(shopViewWanted); shopViewWanted = "hub"; }
