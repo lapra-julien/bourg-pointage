@@ -619,6 +619,7 @@ function showScreen(name) {
   if (name === "galerie") renderGalerie();
   if (name === "pokedex") renderPokedex();
   if (name === "collection") renderCollection();
+  if (name === "trophees") renderTropheesScreen();
   if (name === "home") renderHome();
 }
 $$("[data-back]").forEach(b => b.addEventListener("click", () => showScreen(b.dataset.back)));
@@ -1036,7 +1037,7 @@ let missionStoryShownMid = null; // mid réellement affichée dans la modale (po
    diffère la pop-up : elle partira dès leur fermeture (le ticker
    des missions rappelle checkMissionStoryPopups toutes les 2 s). */
 function missionStoryBlockedByOverlay() {
-  return ["#vn-overlay", "#aparte-overlay", "#quiz-overlay", "#booster-overlay"].some(s => { const el = $(s); return el && !el.classList.contains("hidden"); });
+  return ["#vn-overlay", "#aparte-overlay", "#quiz-overlay", "#booster-overlay", "#exam-overlay", "#revmodes-overlay"].some(s => { const el = $(s); return el && !el.classList.contains("hidden"); });
 }
 function checkMissionStoryPopups() {
   if (!P || !MJ) return;
@@ -1196,7 +1197,7 @@ function openMissionsHome() {
     <div class="mh-mission">
       <h4>${m.emoji ? m.emoji + " " : ""}${m.title}</h4>
       <p class="mh-end">${icon("hourglass")} Se termine à <strong>${fmtHeureFin(st.endsAt)}</strong> · dans ${fmtDans(st.endsAt - Date.now())}</p>
-      ${catalogue ? missionFiguresHTML(m, "Durée") : ""}
+      ${catalogue ? missionFiguresHTML(m, "Durée", "Récompense", { endsAt: st.endsAt }) : ""}
       ${st.colis ? `<p class="mission-colis">📦 Colis : ${st.colis.emoji} ${st.colis.label}</p>` : ""}
       <div class="mh-team">${mhTeamHTML(st)}</div>
     </div>`).join("");
@@ -2764,13 +2765,13 @@ function renderDayLog() {
 // sur le décor et sont tous cliquables (voir CLICK_ZONES plus bas).
 const TILE = 30, COLS = 24, ROWS = 96;
 const BUILDINGS = [
-  { id: "maisonCommune", nom: "Maison Commune", x: 15.7, y: 19.9, w: 8.3, h: 8.0, action: "missions" },
-  { id: "dojo",          nom: "Dojo",           x: 16.5, y: 36.2, w: 6.3, h: 5.8, action: "saisie-combat" },
-  { id: "bibliotheque",  nom: "Bibliothèque",   x: 3.0, y: 49.6, w: 5.1, h: 3.7, action: "saisie-psy" },
+  { id: "maisonCommune", nom: "Maison Commune", x: 3.6, y: 19.9, w: 7.3, h: 6.0, action: "missions" },
+  { id: "dojo",          nom: "Dojo",           x: 13.9, y: 61.7, w: 8.6, h: 3.7, action: "saisie-combat" },
+  { id: "bibliotheque",  nom: "Bibliothèque",   x: 17.3, y: 22.8, w: 6.4, h: 5.1, action: "saisie-psy" },
   { id: "moulin",        nom: "Chantier du moulin", x: 2.4, y: 36.8, w: 4.6, h: 6.4, action: "chantier" },
-  { id: "boutique",      nom: "Le Bazar", x: 13.4, y: 59.6, w: 8.9, h: 7.6, action: "boutique" },
+  { id: "boutique",      nom: "Le Bazar", x: 15.2, y: 37.3, w: 8.8, h: 4.9, action: "boutique" },
   { id: "jardins",       nom: "Jardins",        x: 0.3, y: 53.8, w: 10.6, h: 29.8, action: "saisie-plante" },
-  { id: "maisonJoueur",  nom: "Maison du joueur (chantier)", x: 4.0, y: 22.3, w: 3.4, h: 3.0, action: "chantier" },
+  { id: "maisonJoueur",  nom: "Maison du joueur (chantier)", x: 4.6, y: 49.9, w: 3.1, h: 3.8, action: "chantier" },
   { id: "source",        nom: "La Source",      x: 13.6, y: 71.2, w: 8.8, h: 21.7, action: "saisie-eau" }
 ];
 const POINTEUSE = { x: 9.7, y: 3.6, w: 2.5, h: 8.4 }; // le monument-machine, au centre-nord de la place
@@ -2782,11 +2783,17 @@ const POINTEUSE = { x: 9.7, y: 3.6, w: 2.5, h: 8.4 }; // le monument-machine, au
    25,9 / 43,1 / 62,3 + les deux allées de jardins 78,1 / 83,6 —
    rangées REMESURÉES par balayage de l'image finale), rue
    ouest (colonne 2,95), sentier ouest (colonne 4,35, de la place au
-   moulin — le moulin le coupe : la suite passe par la rue principale
-   — puis de la bibliothèque aux jardins), chemins de porte (Maison
-   Commune, moulin par le nord + contournement est, bibliothèque,
-   boutique par son passage ouest puis l'intérieur de l'enclos),
-   boucle pavée autour de l'étang, et
+   moulin — coupé par le pâté de la Maison Commune : détour par la
+   rue ouest rangée 25,9 ; le moulin le coupe aussi plus bas : la
+   suite passe par la rue principale — puis de la maison du joueur
+   aux jardins), chemins de porte
+   (Maison Commune au nord-ouest par la rue 25,9 — le panneau
+   d'affichage est dans sa zone —, moulin par le nord + contournement
+   est, Bibliothèque au nord-est par son chemin pavé sud prolongé
+   d'un sentier de prairie rangée 29,4, Bazar par son comptoir sur la
+   rue 43,1, maison du joueur à l'ouest, Dojo par l'entrée ouest de
+   l'enclos puis la traversée de sa cour sud), boucle pavée autour
+   de l'étang, et
    les allées de la PLACE (pavée et praticable, hors le monument de
    la Pointeuse, la fontaine et les parterres fleuris, contournés).
    Graphe de nœuds [colonne, rangée] + arêtes ; trajet par Dijkstra
@@ -2799,11 +2806,11 @@ const RN = {
   entreeN: [12, 0.5], plazaN: [12, 3.45], coinNO: [2.95, 3.0], coinNE: [21.1, 3.0],
   rueO9: [2.95, 9.5], rueE9: [21.1, 9.5], placeO9: [3.6, 9.5], placeE9: [20.4, 9.5],
   rueO16: [2.95, 16.9], rueC16: [12, 16.9], rueE16: [21.1, 16.9],
-  rueO25: [2.95, 25.9], sentier25: [4.35, 25.9], porteJoueur: [5.8, 25.9], rueC25: [12, 25.9], rueE25: [16.2, 25.9],
-  rueC29: [12, 29.4], sentierMC: [20.9, 29.4], porteMC: [20.9, 28.9],
-  sentier16: [4.35, 16.9], sentierMill: [4.35, 39.6], porteMoulin: [4.45, 40.4], millE: [6.4, 41.6], millS: [4.35, 43.1], millC: [6.4, 43.1], rueO41: [1.0, 43.1], rueC41: [12, 43.1], porteDojo: [19.7, 43.1], rueE41: [23.5, 43.1],
-  porteBiblio: [6.2, 52.5], biblioE: [8.6, 52.5], rueC52: [12, 52.5], biblioS: [5.5, 53.9], sentier53: [4.35, 53.6],
-  sentier62: [4.35, 62.3], rueO62: [0.5, 62.3], rueC62: [12, 62.3], porteBoutique: [13.4, 62.3], boutiqueN: [21.8, 62.3], boutiqueE: [21.8, 66.3], boutiqueIn: [17.5, 66.3], boutiqueS: [17.5, 68.6],
+  rueO25: [2.95, 25.9], sentier25: [4.35, 25.9], rueMairie: [7.3, 25.9], porteMairie: [7.3, 25.1], rueC25: [12, 25.9], rueE25: [16.2, 25.9],
+  rueC29: [12, 29.4], sentierBiblio: [20.5, 29.4], porteBiblio: [20.5, 27.9],
+  sentier16: [4.35, 16.9], sentierMill: [4.35, 39.6], porteMoulin: [4.45, 40.4], millE: [6.4, 41.6], millS: [4.35, 43.1], millC: [6.4, 43.1], rueO41: [1.0, 43.1], rueC41: [12, 43.1], rueBoutique: [19.6, 43.1], porteBoutique: [19.6, 42.2], rueE41: [23.5, 43.1],
+  porteMaison: [6.2, 53.7], maisonE: [8.6, 53.5], rueC52: [12, 52.5], maisonS: [5.5, 53.9], sentier53: [4.35, 53.6],
+  sentier62: [4.35, 62.3], rueO62: [0.5, 62.3], rueC62: [12, 62.3], rueEnclos: [12, 63.9], enclosO: [13.2, 63.9], enclosS: [14.4, 66.3], porteDojo: [18.2, 65.4],
   sentier70: [4.35, 70], jardinsO78: [1.0, 78.1], sentier78: [4.35, 78.1], rueC78: [12, 78.1], jardinsO83: [1.0, 83.6], sentier83: [4.35, 83.6], rueC83: [12, 83.6],
   rueC85: [12, 85], portail: [12, 92],
   etangO: [14.0, 85], etangNO: [14.9, 79.5], etangN: [18.1, 77.2], etangNE: [21.3, 79.5], etangE: [22.05, 85], etangSE: [21.3, 90.5], etangS: [18.1, 92.4], etangSO: [14.9, 90.5],
@@ -2820,12 +2827,12 @@ const ROAD_EDGES = [
   ["rueO9","rueO16"],["rueE9","rueE16"],["rueO16","rueC16"],["rueC16","rueE16"],["rueC16","plS2"],["plS1","rueO16"],["plS3","rueE16"],
   ["plNO","plPO"],["plNE","plPE"],["plPO","plMO"],["plPE","plME"],["plMO","plFE"],["plME","plSE"],["plSE","plPorte"],["plFE","plFS"],["plFS","plPorte"],
   ["plFO","plSO"],["plSO","plS1"],["plS1","plS2"],["plS2","plS3"],["plS3","plEM"],["plEM","plPE"],["plPorte","plS2"],
-  ["rueO16","rueO25"],["rueO16","sentier16"],["sentier16","sentier25"],["rueO25","sentier25"],["sentier25","porteJoueur"],["porteJoueur","rueC25"],["rueC25","rueE25"],
-  ["rueC16","rueC25"],["rueC25","rueC29"],["rueC29","sentierMC"],["sentierMC","porteMC"],["rueC29","rueC41"],
-  ["sentier25","sentierMill"],["sentierMill","porteMoulin"],["porteMoulin","millE"],["millE","millC"],["rueO41","millS"],["millS","millC"],["millC","rueC41"],["rueC41","porteDojo"],["porteDojo","rueE41"],
-  ["rueC41","rueC52"],["biblioS","sentier53"],["biblioS","porteBiblio"],["porteBiblio","biblioE"],["biblioE","rueC52"],
-  ["rueC52","rueC62"],["sentier53","sentier62"],["sentier62","rueO62"],["sentier62","rueC62"],["rueC62","porteBoutique"],["porteBoutique","boutiqueN"],["boutiqueN","boutiqueE"],["boutiqueE","boutiqueIn"],["boutiqueIn","boutiqueS"],
-  ["rueC62","rueC78"],["sentier62","sentier70"],["sentier70","sentier78"],["jardinsO78","sentier78"],["sentier78","rueC78"],["jardinsO83","sentier83"],["sentier83","rueC83"],["sentier78","sentier83"],["rueC78","rueC83"],
+  ["rueO16","rueO25"],["rueO16","sentier16"],["rueO25","sentier25"],["sentier25","rueMairie"],["rueMairie","rueC25"],["rueMairie","porteMairie"],["rueC25","rueE25"],
+  ["rueC16","rueC25"],["rueC25","rueC29"],["rueC29","sentierBiblio"],["sentierBiblio","porteBiblio"],["rueC29","rueC41"],
+  ["sentier25","sentierMill"],["sentierMill","porteMoulin"],["porteMoulin","millE"],["millE","millC"],["rueO41","millS"],["millS","millC"],["millC","rueC41"],["rueC41","rueBoutique"],["rueBoutique","rueE41"],["rueBoutique","porteBoutique"],
+  ["rueC41","rueC52"],["maisonS","sentier53"],["maisonS","porteMaison"],["porteMaison","maisonE"],["maisonE","rueC52"],
+  ["rueC52","rueC62"],["sentier53","sentier62"],["sentier62","rueO62"],["sentier62","rueC62"],["rueC62","rueEnclos"],["rueEnclos","enclosO"],["enclosO","enclosS"],["enclosS","porteDojo"],
+  ["rueEnclos","rueC78"],["sentier62","sentier70"],["sentier70","sentier78"],["jardinsO78","sentier78"],["sentier78","rueC78"],["jardinsO83","sentier83"],["sentier83","rueC83"],["sentier78","sentier83"],["rueC78","rueC83"],
   ["rueC83","rueC85"],["rueC85","portail"],["rueC85","etangO"],
   ["etangO","etangNO"],["etangNO","etangN"],["etangN","etangNE"],["etangNE","etangE"],["etangE","etangSE"],["etangSE","etangS"],["etangS","etangSO"],["etangSO","etangO"]
 ].map(([a, b]) => [NI[a], NI[b]]);
@@ -2872,7 +2879,7 @@ function nearestRoadNode(x, y, set) {
 }
 /* Destinations des balades : portes des lieux, place, étang,
    portail, carrefours — toujours DES NŒUDS du réseau. */
-const WAYPOINT_KEYS = ["plPorte", "plS2", "plPO", "plPE", "plFO", "plEM", "plFS", "porteJoueur", "porteMC", "porteMoulin", "porteDojo", "porteBiblio", "porteBoutique", "boutiqueIn", "boutiqueS", "sentier70", "sentier78", "etangO", "etangN", "etangE", "etangS", "portail", "rueC25", "rueC41", "rueC62"];
+const WAYPOINT_KEYS = ["plPorte", "plS2", "plPO", "plPE", "plFO", "plEM", "plFS", "porteMairie", "porteBiblio", "porteMoulin", "porteBoutique", "porteMaison", "porteDojo", "sentier70", "sentier78", "etangO", "etangN", "etangE", "etangS", "portail", "rueC25", "rueC41", "rueC62"];
 /* Type Vol : les données d'espèce de l'appli ne portent pas les
    types des Pokémon — la détection lit donc (1) un champ `types`
    éventuellement publié par le MJ dans la fiche du résident, et
@@ -3236,9 +3243,9 @@ let walkers = [], villageRAF = null;
    permanence l'illustration aquarelle fixe
    assets/banniere-village.png (voir updateBanner). */
 const AMBIANCES = {
-  jour:       { bg: "assets/village-bg-tall.png" },
-  crepuscule: { bg: "assets/village-bg-crepuscule.png" },
-  nuit:       { bg: "assets/village-bg-nuit.png" }
+  jour:       { bg: "assets/village-bg-tall.webp" },
+  crepuscule: { bg: "assets/village-bg-crepuscule.webp" },
+  nuit:       { bg: "assets/village-bg-nuit.webp" }
 };
 const bgImgs = {};
 for (const k in AMBIANCES) { const im = new Image(); im.src = AMBIANCES[k].bg; bgImgs[k] = im; }
@@ -3730,6 +3737,76 @@ function lieuPresenceHTML(id) {
   if (!items.length) return `<p class="lieu-empty">Personne en ce moment — les habitants se baladent dans le village.</p>`;
   return `<div class="lieu-presence">${items.map(i => `<span class="lieu-pres-chip"><img src="${i.img}" alt=""> ${i.name}${i.sub ? ` <small>${i.sub}</small>` : ""}</span>`).join("")}</div>`;
 }
+/* ═══ CARTE JAUGE D'ARRIVÉE « CHEMIN » (2026-12-02, Variante 3
+   validée par le joueur) ═══
+   En haut de chaque lieu À AXE (Moulin compris quand l'axe
+   Électrik est débloqué), à la place de l'ancienne ligne texte :
+   piste à points façon chemin remplie de la couleur de l'axe,
+   marqueur Poké Ball sur la frontière du remplissage, % au bout
+   (repli à gauche quand le marqueur arrive au bout), message
+   d'état dans une fenêtre de dialogue DS selon l'avancement, et
+   zone « destination » à droite : anneau discret, empreintes de
+   pas (25–49 %), ou silhouette possible (≥ 80 % : tirage 1/2
+   DÉTERMINISTE par date de jeu + axe — hash FNV-1a, stable dans
+   la journée ; espèce = teaser MJ `arrivalTeaser` de
+   game_state.data s'il existe, sinon ombre générique neutre,
+   jamais une vraie espèce au hasard). Lecture seule : la jauge
+   vient de P.gauges + seuil MJ.gauges, comme avant. */
+const GAUGE_AXIS_COLORS = {
+  combat: ["#F2A18E", "#D95D43", "#A83A24"], plante: ["#9BD67E", "#58B368", "#35794A"],
+  eau: ["#93C4F2", "#4A90D9", "#2C5F9E"], psy: ["#C9AEE8", "#9378C2", "#7A5FA3"],
+  electrik: ["#F7DC6F", "#E8B93E", "#B8860B"], spectre: ["#A99BD6", "#6C5B9E", "#4A3D73"],
+  sol: ["#DDBB8A", "#C08552", "#8A5A30"], feu: ["#F7B267", "#F07B3F", "#C24E1E"],
+  normal: ["#D8D2C0", "#A8A090", "#7A7462"]
+};
+function gaugeMessage(pct) {
+  if (pct < 25) return "Aucun Pokémon en vue…";
+  if (pct < 50) return "Présence de Pokémon détectée…";
+  return "Pokémon en route…";
+}
+function gaugeDestHTML(axis, pct) {
+  if (pct >= 25 && pct < 50) return `<span class="gauge-paws" aria-hidden="true">
+      <span class="gauge-paw gauge-paw-a"><i class="pad"></i><i class="t1"></i><i class="t2"></i><i class="t3"></i></span>
+      <span class="gauge-paw gauge-paw-b"><i class="pad"></i><i class="t1"></i><i class="t2"></i><i class="t3"></i></span>
+    </span>`;
+  if (pct >= 80 && costumeHash("jauge-silhouette:" + todayStr() + ":" + axis) % 2 === 0) {
+    const teaser = MJ && MJ.arrivalTeaser && MJ.arrivalTeaser[axis];
+    const img = teaser
+      ? `<img class="gauge-silhouette" src="${SPR}/${teaser}.png" alt="" aria-hidden="true">`
+      : `<svg class="gauge-silhouette" viewBox="0 0 52 52" aria-hidden="true"><path d="M26 5c3 0 5 2 6 4 6 1 11 6 11 13 0 3-1 6-3 8 2 2 3 4 3 7 0 6-8 10-17 10S9 43 9 37c0-3 1-5 3-7-2-2-3-5-3-8 0-7 5-12 11-13 1-2 3-4 6-4z" fill="rgba(30,32,44,.88)"/></svg>`;
+    return `${img}<span class="gauge-spark s1" aria-hidden="true">✨</span><span class="gauge-spark s2" aria-hidden="true">✨</span>`;
+  }
+  return `<span class="gauge-dest-ring"></span>`;
+}
+function lieuGaugeCardHTML(axis) {
+  const g = (MJ.gauges && MJ.gauges[axis]) || { seuil: 0, label: axis };
+  const pts = (P.gauges && P.gauges[axis]) || 0;
+  const seuil = g.seuil || 0;
+  const pct = seuil ? Math.min(100, Math.round(pts / seuil * 100)) : 0;
+  const reste = Math.max(0, seuil - pts);
+  const cols = GAUGE_AXIS_COLORS[axis] || GAUGE_AXIS_COLORS.normal;
+  const sub = pts >= seuil && seuil > 0
+    ? `Jauge pleine — <strong>un Pokémon arrive !</strong>`
+    : `Jauge ${g.label} : <strong>${pts} / ${seuil}</strong> — plus que ${reste} point${reste > 1 ? "s" : ""} avant la prochaine arrivée.`;
+  return `<div class="gauge-card" data-axis="${axis}">
+    <div class="gauge-etat-box"><p class="gauge-etat-title">${gaugeMessage(pct)}</p><span class="gauge-etat-arrow" aria-hidden="true"></span></div>
+    <div class="gauge-bar-row">
+      <div class="gauge-bar-path">
+        <div class="gauge-fill" style="width:${pct}%;background:radial-gradient(circle at 8px 50%, rgba(255,255,255,.25) 2.2px, transparent 3.2px) 0 0/26px 100%,linear-gradient(180deg,${cols[0]},${cols[1]} 60%,${cols[2]})"></div>
+        <span class="gauge-path-rest" style="left:calc(${pct}% + 10px)"></span>
+        <span class="gauge-path-ball" style="left:${pct}%"></span>
+        <span class="gauge-pct${pct >= 85 ? " gauge-pct-left" : ""}">${pct}&nbsp;%</span>
+      </div>
+      <div class="gauge-dest">${gaugeDestHTML(axis, pct)}</div>
+    </div>
+    <p class="gauge-sub">${sub}</p>
+  </div>`;
+}
+function lieuGaugeAxis(id, meta) {
+  if (meta && meta.axis) return meta.axis;
+  if (id === "moulin" && MJ && MJ.gauges && MJ.gauges.electrik) return "electrik"; // Moulin : la carte n'apparaît que l'axe débloqué
+  return null;
+}
 function openLieu(id) {
   restoreLieuPanels();
   const meta = LIEU_META[id] || { accent: "#2E3A52", tagline: "" };
@@ -3749,10 +3826,10 @@ function openLieu(id) {
     actionTitle = SHOP_NAME;
     action = `<div class="lieu-slot" id="lieu-boutique-slot"></div>`;
   } else if (meta.axis) {
-    const g = MJ.gauges[meta.axis] || { seuil: "?" };
-    const pts = (P.gauges && P.gauges[meta.axis]) || 0;
+    // La jauge de l'axe vit désormais dans la CARTE « CHEMIN » en
+    // haut de l'écran (lieuGaugeCardHTML, insérée plus bas) — la
+    // carte d'action ne garde que le texte de pointage sur place.
     action = `<div class="lieu-action-card">
-      <p>Jauge de l'axe : <strong>${pts} / ${g.seuil} points</strong> avant la prochaine arrivée.</p>
       <p>Pointe directement ici, sans passer par la Pointeuse : c'est la même carte, avec les mêmes effets.</p>
     </div>
     <div class="lieu-slot" id="lieu-axis-slot"></div>`;
@@ -3773,30 +3850,51 @@ function openLieu(id) {
     ${lieuPresenceHTML(id)}
     <h3 class="lieu-h3" style="--lieu-accent:${meta.accent}">${actionTitle}</h3>
     ${action}`;
+  const gaugeAxis = lieuGaugeAxis(id, meta);
+  if (gaugeAxis) $("#lieu-body").insertAdjacentHTML("afterbegin", lieuGaugeCardHTML(gaugeAxis)); // CARTE JAUGE « CHEMIN » tout en haut du lieu à axe
   if (id === "bibliotheque") {
-    // L'examen JLPT du jour vit à la Bibliothèque, sous la carte de l'axe :
-    // examen en cours ou du jour + historique des résultats passés.
-    const wrap = document.createElement("div");
-    wrap.innerHTML = `<h3 class="lieu-h3" style="--lieu-accent:${meta.accent}">${icon("book")} Examen du jour</h3><div id="exam-slot"></div>`;
-    $("#lieu-body").appendChild(wrap);
-    examFoldOpen = false; examHistOpen = false; // arrivée sur le lieu : les résultats clos repartent REPLIÉS (défaut)
-    renderExam();
-    // La révision libre vit juste en dessous : entraînement façon Anki,
-    // sans enjeu, sur la collection possédée (voir la section dédiée).
-    const rwrap = document.createElement("div");
-    rwrap.innerHTML = `<h3 class="lieu-h3" style="--lieu-accent:${meta.accent}">🔁 Révision libre</h3><div id="revision-slot"></div>`;
-    $("#lieu-body").appendChild(rwrap);
-    renderRevisionEntry();
-    // Le Classeur aussi vit à la Bibliothèque (demande du joueur,
-    // 2026-12-02) : c'est le lieu de l'étude — on y feuillette sa
-    // collection et sa maîtrise sans repasser par le Bazar.
-    const cwrap = document.createElement("div");
-    cwrap.innerHTML = `<div class="lieu-action-card biblio-classeur-card">
-      <p>📚 <strong>Mon classeur</strong> — toutes les cartes du set en cours : celles que tu possèdes, celles qui te manquent, et ta maîtrise carte par carte (étoiles ★).</p>
-      <button class="action-btn" id="lieu-go-classeur">Ouvrir mon classeur</button>
+    /* ══ BIBLIOTHÈQUE ÉPURÉE (2026-12-02, simulation validée par le
+       joueur) ══ Les anciennes sections Examen / Résultats /
+       Révision libre / carte Classeur DISPARAISSENT de l'écran :
+       une GRILLE DE GROS BOUTONS ILLUSTRÉS les remplace — bouton
+       violet DIVISÉ Examen | Révision (chaque moitié = sa zone
+       tactile, arts recadrés de la tuile du lieu), Album bleu (art
+       du classeur), Trophées doré pleine largeur (écran autonome).
+       L'examen vit dans sa modale (#exam-overlay, #exam-slot rendu
+       par renderExam), la révision choisit son mode dans sa modale
+       (#revmodes-overlay) puis lance le flux habituel, les Trophées
+       ont leur écran (#screen-trophees) et le Classeur ne garde que
+       compteurs + cartes. La carte de l'axe (jauge TEXTE) reste
+       telle quelle au-dessus — la jauge visuelle viendra plus tard,
+       pour tous les lieux à la fois. Le pointage reste tout en bas. */
+    examFoldOpen = false; examHistOpen = false; // ouverture de la modale : les résultats clos repartent REPLIÉS (défaut)
+    const gwrap = document.createElement("div");
+    gwrap.innerHTML = `<div class="biblio-grid">
+      <div class="biblio-split" role="group" aria-label="Examen et Révision">
+        <button type="button" class="biblio-half biblio-half-exam" id="biblio-exam-half">
+          <span class="biblio-half-art" style="background-image:url('assets/biblio/examen.png')" aria-hidden="true"></span>
+          <span class="biblio-half-label">Examen</span>
+        </button>
+        <button type="button" class="biblio-half biblio-half-rev" id="biblio-rev-half">
+          <span class="biblio-half-art" style="background-image:url('assets/biblio/revision.png')" aria-hidden="true"></span>
+          <span class="biblio-half-label">Révision</span>
+        </button>
+      </div>
+      <button type="button" class="biblio-big biblio-album" id="biblio-album-btn">
+        <span class="biblio-big-art" style="background-image:url('assets/nav/nav-classeur.png')" aria-hidden="true"></span>
+        <span class="biblio-big-label">Album</span>
+      </button>
+      <button type="button" class="biblio-big biblio-troph" id="biblio-troph-btn">
+        <span class="biblio-troph-art" style="background-image:url('assets/biblio/trophees.png')" aria-hidden="true"></span>
+        <span class="biblio-big-label">Trophées</span>
+        <span class="biblio-chev" aria-hidden="true">›</span>
+      </button>
     </div>`;
-    $("#lieu-body").appendChild(cwrap);
-    cwrap.querySelector("#lieu-go-classeur").addEventListener("click", () => showScreen("collection"));
+    $("#lieu-body").appendChild(gwrap);
+    gwrap.querySelector("#biblio-exam-half").addEventListener("click", openExamModal);
+    gwrap.querySelector("#biblio-rev-half").addEventListener("click", openRevModes);
+    gwrap.querySelector("#biblio-album-btn").addEventListener("click", () => showScreen("collection"));
+    gwrap.querySelector("#biblio-troph-btn").addEventListener("click", () => showScreen("trophees"));
   }
   if (id === "maisonCommune") { movePanelInto($("#missions-list"), $("#lieu-missions-slot")); renderMissions(); }
   if (id === "boutique") { const p = $("#vpanel-boutique"); movePanelInto(p, $("#lieu-boutique-slot")); p.classList.remove("hidden"); renderShop(); setShopView(shopViewWanted); shopViewWanted = "hub"; }
@@ -3835,6 +3933,7 @@ function openLieu(id) {
         <span class="pdx-chevron" aria-hidden="true">›</span>
       </button>`;
       $("#lieu-body").appendChild(wrap);
+      if (id === "bibliotheque") wrap.querySelector("#lieu-pokedex-btn").classList.add("biblio-dex-green"); // BIBLIOTHÈQUE ÉPURÉE : Pokédex VERT façon maquette validée (Bibliothèque seulement)
       wrap.querySelector("#lieu-pokedex-btn").addEventListener("click", () => { showScreen("pokedex"); openPokedexAxis(dexAxis); });
     }
   }
@@ -4230,13 +4329,20 @@ const missionCardCls = m => `mission-card${m.eventMission ? " event-mission" : "
    Utilisée PARTOUT où durée/récompense s'affichent : cartes
    disponibles, en cours, terminées, fermées (événement) et modale
    « Missions en cours » de l'accueil. */
-function missionFiguresHTML(m, labelDuree = "Durée estimée", labelReward = "Récompense") {
+function missionFiguresHTML(m, labelDuree = "Durée estimée", labelReward = "Récompense", opts = null) {
   // Si la mission porte un libellé de durée (« Quelques heures »), il
   // devient le petit caps de la pastille et la durée EXACTE passe en
   // très gros (« 3 h ») : même information que dureeMission(), sans
   // risque de débordement sur mobile.
   const exact = fmtDurationExact(m.durationMinutes || 180);
   const dl = m.durationLabel && m.durationLabel !== exact ? m.durationLabel : labelDuree;
+  // Mission EN COURS (opts.endsAt fourni, demande du joueur du
+  // 2026-12-02) : les temps s'INVERSENT — la durée de base passe en
+  // petit dans le caps du haut (« Durée · 12 h ») et le TEMPS RESTANT
+  // passe en très gros sur le fond bleu, au format de la ligne
+  // « dans 1 h 11 » (fmtDans), rafraîchi chaque seconde par le
+  // ticker des comptes à rebours (sélecteur .mf-num-remaining).
+  // Missions disponibles et terminées : inchangées (durée en gros).
   // Récompense en SEGMENTS par monnaie (auto-adaptation, demande du
   // joueur du 2026-12-02 : « Automatise pour que le format soit
   // adapté à la taille des cadres ») : chaque segment « +N <icône> »
@@ -4251,9 +4357,16 @@ function missionFiguresHTML(m, labelDuree = "Durée estimée", labelReward = "R�
   // (tableau des missions, modale de l'accueil, écran Événement).
   const segs = [`<span class="mf-seg">+${m.rewardPotins || 0} ${icon("potins")}</span>`];
   if (missionBaies(m) > 0) segs.push(`<span class="mf-seg">+${missionBaies(m)} ${baiesIconHTML()}</span>`);
+  const rewardPill = `<div class="mf mf-reward"><span class="mf-txt"><small class="mf-label">${labelReward}</small><strong class="mf-num mf-num-reward">${segs.join(`<span class="mf-sep">·</span>`)}</strong></span></div>`;
+  if (opts && opts.endsAt) {
+    return `<div class="mission-figures">
+    <div class="mf mf-duree"><span class="mf-ico">${icon("clock")}</span><span class="mf-txt"><small class="mf-label">${dl} · ${exact}</small><strong class="mf-num mf-num-remaining" data-ends-at="${opts.endsAt}">${fmtDans(opts.endsAt - Date.now())}</strong></span></div>
+    ${rewardPill}
+  </div>`;
+  }
   return `<div class="mission-figures">
     <div class="mf mf-duree"><span class="mf-ico">${icon("clock")}</span><span class="mf-txt"><small class="mf-label">${dl}</small><strong class="mf-num">${exact}</strong></span></div>
-    <div class="mf mf-reward"><span class="mf-txt"><small class="mf-label">${labelReward}</small><strong class="mf-num mf-num-reward">${segs.join(`<span class="mf-sep">·</span>`)}</strong></span></div>
+    ${rewardPill}
   </div>`;
 }
 /* Auto-ajustement APRÈS rendu des pastilles « chiffres XXL » :
@@ -4294,7 +4407,7 @@ function missionCardHTML(m) {
       <div class="mission-body"><h4>${m.title}${missionEventBadge(m)}${missionQuestBadge(m)}</h4>
       <p class="mission-obj">${m.desc}</p>
       <p class="mission-meta"><span>${icon("town-map")} ${m.lieu}</span></p>
-      ${missionFiguresHTML(m, "Durée")}
+      ${missionFiguresHTML(m, "Durée", "Récompense", { endsAt: st.endsAt })}
       <p class="mission-status">${icon("hammer")} En cours : ${teamNames(team)} ${team.length > 1 ? "sont" : "est"} sur le coup.${m.evolutionQuest ? "" : ` <span class="mission-countdown" data-ends-at="${st.endsAt}">${icon("hourglass")} ${fmtRemaining(st.endsAt - Date.now())}</span>`}</p>
       ${st.colis ? `<p class="mission-colis">📦 Colis : ${st.colis.emoji} ${st.colis.label}</p>` : ""}</div></div>`;
     }
@@ -4421,6 +4534,11 @@ setInterval(() => {
   $$(".mission-countdown").forEach(el => {
     const left = +el.dataset.endsAt - Date.now();
     el.innerHTML = left > 0 ? `${icon("hourglass")} ${fmtRemaining(left)}` : `${icon("hourglass")} retour imminent…`;
+  });
+  // Gros chiffre « temps restant » des pastilles de missions en cours
+  // (inversion du 2026-12-02) : même ticker, format fmtDans.
+  $$(".mf-num-remaining").forEach(el => {
+    el.textContent = fmtDans(+el.dataset.endsAt - Date.now());
   });
   $$(".event-countdown").forEach(el => {
     const left = +el.dataset.endsAt - Date.now();
@@ -6048,8 +6166,8 @@ function collectionMiniHTML(card) {
    la progression réelle « x/seuil » recalculée à chaque rendu
    depuis la collection et cardStats (les définitions portent la
    valeur courante, voir trophyDefs). */
-function renderTrophiesSection(set) {
-  const el = $("#collection-trophies");
+function renderTrophiesSection(set, targetEl) {
+  const el = targetEl || $("#collection-trophies");
   if (!el) return;
   if (!cardCatalogue()) { el.innerHTML = ""; return; }
   const defs = trophyDefs(set);
@@ -6069,6 +6187,48 @@ function renderTrophiesSection(set) {
     }).join("");
   }).join("")}</div>`;
 }
+/* ═══ BIBLIOTHÈQUE ÉPURÉE (2026-12-02) ═══
+   Modale Examen, modale de choix du mode de révision, écran
+   Trophées autonome — ouverts depuis la grille de la Bibliothèque
+   (voir openLieu). L'examen se rend dans #exam-slot (dans la
+   modale) via le renderExam habituel, repli par défaut à
+   l'ouverture ; la révision liste les 5 modes et toucher un mode
+   lance startRevision avec ce mode. */
+function openExamModal() {
+  examFoldOpen = false; examHistOpen = false; // résultats clos REPLIÉS à l'ouverture (défaut)
+  renderExam();
+  $("#exam-overlay").classList.remove("hidden");
+}
+function openRevModes() {
+  const pool = revisionPool();
+  const box = $("#revmodes-content");
+  if (!pool.length) {
+    box.innerHTML = `<p>🔁 <strong>Révision libre</strong> — entraîne-toi sur tes cartes quand tu veux, façon Anki, sans enjeu.</p>
+      <p class="exam-note">Ta collection est encore vide : ouvre des boosters au ${SHOP_NAME} pour récolter des cartes, puis reviens t'entraîner ici librement.</p>`;
+  } else {
+    box.innerHTML = `<p class="exam-note">Entraînement sans enjeu, illimité : aucune récompense, juste le plaisir de réviser. Des cartes de <strong>ta collection (${pool.length})</strong> sortent au hasard — les « À revoir » reviennent jusqu'à ce que tu les saches. <strong>Choisis ton mode :</strong></p>
+      <div class="biblio-mode-list">
+      ${REV_MODES.map(m => `<button type="button" class="biblio-mode-btn" data-bibliomode="${m.id}">
+        <span class="biblio-mode-label">${m.label}</span>
+        <span class="biblio-mode-desc">${m.desc}</span>
+      </button>`).join("")}
+      </div>`;
+    box.querySelectorAll("[data-bibliomode]").forEach(b => b.addEventListener("click", () => {
+      revisionMode = b.dataset.bibliomode;
+      $("#revmodes-overlay").classList.add("hidden");
+      startRevision();
+    }));
+  }
+  $("#revmodes-overlay").classList.remove("hidden");
+}
+function renderTropheesScreen() {
+  renderTrophiesSection(bcDisplaySet(), $("#trophees-full"));
+}
+$("#btn-close-exam").addEventListener("click", () => $("#exam-overlay").classList.add("hidden"));
+$("#btn-close-revmodes").addEventListener("click", () => $("#revmodes-overlay").classList.add("hidden"));
+$("#trophees-back-top").addEventListener("click", () => openLieu("bibliotheque"));
+$("#trophees-back-bottom").addEventListener("click", () => openLieu("bibliotheque"));
+
 function renderCollection() {
   const countEl = $("#collection-count"), noteEl = $("#collection-note"), tabsEl = $("#collection-tabs"), gridEl = $("#collection-grid");
   if (!countEl || !gridEl) return;

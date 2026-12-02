@@ -373,10 +373,22 @@
          débloqués en couleur avec leur date, verrouillés en gris
          avec la progression réelle « x/seuil ». Le titre « Maître
          de <set> » y apparaît quand le set est entièrement maîtrisé. -->
-    <div id="collection-trophies"></div>
+    <!-- BIBLIOTHÈQUE ÉPURÉE (2026-12-02) : les Trophées ont quitté
+         le Classeur — ils ont leur écran autonome (#screen-trophees),
+         ouvert depuis la grille de la Bibliothèque. Le Classeur ne
+         garde que les compteurs Collection/Maîtrise et les cartes. -->
     <div id="collection-tabs" class="collection-tabs"></div>
     <div id="collection-grid" class="collection-grid"></div>
     <button class="back-btn bottom-back" data-back="village">← Retour au village</button>
+  </section>
+
+  <!-- ══════════ ÉCRAN TROPHÉES (autonome, BIBLIOTHÈQUE ÉPURÉE 2026-12-02) ══════════ -->
+  <section id="screen-trophees" class="screen hidden">
+    <button class="back-btn" id="trophees-back-top">← Bibliothèque</button>
+    <h2>Trophées</h2>
+    <p class="screen-sub">Tes exploits de collectionneur et d'étudiant, set par set : débloqués en couleur avec leur date, verrouillés en gris avec ta progression.</p>
+    <div id="trophees-full"></div>
+    <button class="back-btn bottom-back" id="trophees-back-bottom">← Retour à la Bibliothèque</button>
   </section>
 
   <!-- ══════════ ÉCRAN DE LIEU (dédié, SANS la carte) ══════════ -->
@@ -665,6 +677,33 @@
         <button class="close-btn" id="btn-close-revision">✕</button>
       </div>
       <div id="revision-content"></div>
+    </div>
+  </div>
+
+  <!-- ══════════ EXAMEN DU JOUR (modale, BIBLIOTHÈQUE ÉPURÉE 2026-12-02) ══════════
+       L'examen vit dans cette modale : #exam-slot y est rendu par
+       renderExam (état du jour repliable + résultats passés), ouvert
+       par la moitié Examen du bouton divisé de la Bibliothèque. -->
+  <div id="exam-overlay" class="overlay center hidden">
+    <div class="overlay-box fiche-box biblio-exam-box">
+      <div class="overlay-head">
+        <h3>Examen du jour</h3>
+        <button class="close-btn" id="btn-close-exam">✕</button>
+      </div>
+      <div id="exam-slot"></div>
+    </div>
+  </div>
+
+  <!-- ══════════ RÉVISION LIBRE — CHOIX DU MODE (modale, BIBLIOTHÈQUE ÉPURÉE 2026-12-02) ══════════
+       Les 5 modes s'y choisissent APRÈS le clic sur la moitié
+       Révision ; toucher un mode lance la révision (startRevision). -->
+  <div id="revmodes-overlay" class="overlay center hidden">
+    <div class="overlay-box fiche-box">
+      <div class="overlay-head">
+        <h3>Révision libre</h3>
+        <button class="close-btn" id="btn-close-revmodes">✕</button>
+      </div>
+      <div id="revmodes-content"></div>
     </div>
   </div>
 
