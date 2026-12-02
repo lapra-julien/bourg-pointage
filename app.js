@@ -2963,93 +2963,98 @@ function renderDayLog() {
 }
 
 /* ═══════════════ VILLAGE (canvas vertical défilant, balades) ═══════════════ */
-// Carte : GRAND RECTANGLE VERTICAL 1:4 — grille 24×96 tuiles de 30 px
-// (canvas 720×2880), découvert en scrollant la vue Village.
-// NOUVELLE CARTE (2026-12-01, choix du joueur) : vue de dessus
-// stricte façon overworld Pokémon Gén. 4/5 (HGSS chaud), déclinée
-// en trois ambiances au layout IDENTIQUE (jour / crépuscule / nuit,
-// voir « Ambiance selon l'heure » plus bas). Tout en haut, une
-// grande PLACE pavée ; en son centre-nord, LA POINTEUSE : le
-// monument-machine en laiton de la scène d'ouverture (colonne
-// dorée, grand cadran, engrenages, manivelle), dessiné en vue de
-// dessus à côté de la fontaine. Ce n'est PAS un bâtiment : un petit
-// obstacle ponctuel qu'on contourne — et le lieu emblème du
-// village, au bout nord de la grande rue. Les lieux s'étagent
-// ensuite le long de la rue principale et de ses rues transversales.
+// Carte : GRAND RECTANGLE VERTICAL 1:3 — grille 24×72 tuiles de 30 px
+// (canvas 720×2160), découvert en scrollant la vue Village.
+// CARTE v7 (2026-12-02, choix du joueur) : illustration générée par
+// ChatGPT (préparation dans work/carte-v7/), déclinée en trois
+// ambiances au layout IDENTIQUE (jour / crépuscule / nuit, voir
+// « Ambiance selon l'heure » plus bas) — crépuscule et nuit sont
+// des étalonnages du fond jour, géométrie identique au pixel près.
+// Tout en haut, une grande PLACE pavée circulaire ; en son centre,
+// LA POINTEUSE : le monument-machine en laiton de la scène
+// d'ouverture (grand cadran, engrenages, manivelle), entouré de son
+// anneau de fleurs. Ce n'est PAS un bâtiment : un obstacle qu'on
+// contourne — et le lieu emblème du village, au bout nord de la
+// grande avenue centrale. Les lieux s'étagent ensuite de part et
+// d'autre de l'avenue et de ses quatre rues transversales : Maison
+// Commune au nord-ouest (panneau d'affichage inclus dans sa zone),
+// Bibliothèque au nord-est, Moulin à l'ouest, Bazar à l'est,
+// Maison du joueur à l'ouest, Jardins au sud-ouest, Dojo à l'est,
+// Source au sud-est. La parcelle aux guirlandes (centre-est, sous
+// le Bazar) n'a AUCUNE zone cliquable : espace libre pour les
+// fêtes et événements.
 // Les bâtiments ci-dessous portent les pastilles de nom dessinées
 // sur le décor et sont tous cliquables (voir CLICK_ZONES plus bas).
-const TILE = 30, COLS = 24, ROWS = 96;
+// UNITÉS : les rects BUILDINGS/POINTEUSE sont en TUILES (multipliés
+// par TILE dans zoneRect et drawVillage). Les mesures v7 d'origine
+// sont en % de la carte (work/carte-v7/carte-v7-mesures.json) ;
+// conversion appliquée : x et w × 24/100 ; y et h × 72/100.
+const TILE = 30, COLS = 24, ROWS = 72;
 const BUILDINGS = [
-  { id: "maisonCommune", nom: "Maison Commune", x: 3.6, y: 19.9, w: 7.3, h: 6.0, action: "missions" },
-  { id: "dojo",          nom: "Dojo",           x: 13.9, y: 61.7, w: 8.6, h: 3.7, action: "saisie-combat" },
-  { id: "bibliotheque",  nom: "Bibliothèque",   x: 17.3, y: 22.8, w: 6.4, h: 5.1, action: "saisie-psy" },
-  { id: "moulin",        nom: "Chantier du moulin", x: 2.4, y: 36.8, w: 4.6, h: 6.4, action: "chantier" },
-  { id: "boutique",      nom: "Le Bazar", x: 15.2, y: 37.3, w: 8.8, h: 4.9, action: "boutique" },
-  { id: "jardins",       nom: "Jardins",        x: 0.3, y: 53.8, w: 10.6, h: 29.8, action: "saisie-plante" },
-  { id: "maisonJoueur",  nom: "Maison du joueur (chantier)", x: 4.6, y: 49.9, w: 3.1, h: 3.8, action: "chantier" },
-  { id: "source",        nom: "La Source",      x: 13.6, y: 71.2, w: 8.8, h: 21.7, action: "saisie-eau" }
+  { id: "maisonCommune", nom: "Maison Commune", x: 0.72, y: 9.43, w: 9.19, h: 9.29, action: "missions" },
+  { id: "dojo",          nom: "Dojo",           x: 14.83, y: 43.13, w: 8.28, h: 6.91, action: "saisie-combat" },
+  { id: "bibliotheque",  nom: "Bibliothèque",   x: 14.93, y: 9.50, w: 7.99, h: 9.14, action: "saisie-psy" },
+  { id: "moulin",        nom: "Chantier du moulin", x: 2.35, y: 19.66, w: 7.54, h: 10.30, action: "chantier" },
+  { id: "boutique",      nom: "Le Bazar", x: 14.26, y: 23.40, w: 9.17, h: 6.84, action: "boutique" },
+  { id: "jardins",       nom: "Jardins",        x: 0.48, y: 42.05, w: 10.39, h: 22.90, action: "saisie-plante" },
+  { id: "maisonJoueur",  nom: "Maison du joueur (chantier)", x: 1.32, y: 31.03, w: 7.32, h: 7.56, action: "chantier" },
+  { id: "source",        nom: "La Source",      x: 14.50, y: 52.56, w: 8.74, h: 16.56, action: "saisie-eau" }
 ];
-const POINTEUSE = { x: 9.7, y: 3.6, w: 2.5, h: 8.4 }; // le monument-machine, au centre-nord de la place
+const POINTEUSE = { x: 9.6, y: 2.66, w: 4.56, h: 5.9 }; // la machine en laiton ET son anneau de fleurs, au centre de la place (mesure v7 : 40,0 % / 3,7 % / 19,0 % / 8,2 %)
 
 /* ── Le réseau de routes (demande du joueur, 2026-12-01) ──
    Les habitants AU SOL se déplacent UNIQUEMENT le long des routes
-   et allées dessinées sur la carte : grande rue principale (colonne
-   12, du portail sud à la place), rues transversales (rangées 16,9 /
-   25,9 / 43,1 / 62,3 + les deux allées de jardins 78,1 / 83,6 —
-   rangées REMESURÉES par balayage de l'image finale), rue
-   ouest (colonne 2,95), sentier ouest (colonne 4,35, de la place au
-   moulin — coupé par le pâté de la Maison Commune : détour par la
-   rue ouest rangée 25,9 ; le moulin le coupe aussi plus bas : la
-   suite passe par la rue principale — puis de la maison du joueur
-   aux jardins), chemins de porte
-   (Maison Commune au nord-ouest par la rue 25,9 — le panneau
-   d'affichage est dans sa zone —, moulin par le nord + contournement
-   est, Bibliothèque au nord-est par son chemin pavé sud prolongé
-   d'un sentier de prairie rangée 29,4, Bazar par son comptoir sur la
-   rue 43,1, maison du joueur à l'ouest, Dojo par l'entrée ouest de
-   l'enclos puis la traversée de sa cour sud), boucle pavée autour
-   de l'étang, et
-   les allées de la PLACE (pavée et praticable, hors le monument de
-   la Pointeuse, la fontaine et les parterres fleuris, contournés).
+   et allées dessinées sur la carte. CARTE v7 (2026-12-02) : une
+   seule AVENUE CENTRALE (colonne 11,9) de la place au portail sud,
+   QUATRE RUES TRANSVERSALES pleine largeur (rangées 21,0 / 31,6 /
+   41,4 / 52,3) desservant chaque rangée de bâtiments, les portes
+   presque toutes alignées sur les rues, la PLACE en double anneau
+   pavé autour du parterre fleuri de la Pointeuse (contourné,
+   jamais traversé), les allées des parcelles des Jardins et le
+   petit réseau de la Source (rive ouest + ponton de l'étang, aucun
+   nœud dans l'eau). La parcelle aux guirlandes n'a aucun nœud : on
+   la contourne par les rues 31,6 et 41,4.
    Graphe de nœuds [colonne, rangée] + arêtes ; trajet par Dijkstra
-   (poids = distance). Alignement relevé à l'œil sur l'image finale
-   (voir INFRA.md pour les limites connues : éperon de prairie vers
-   la Maison Commune, tronçon discret du sentier des jardins).
+   (poids = distance). Source mesurée : work/carte-v7/
+   carte-v7-graphe.json (contrôle de préparation : 51 nœuds,
+   57 arêtes, connexité 51/51, portes 8/8).
    EXCEPTION : les Pokémon de type Vol volent en ligne droite,
    au-dessus des toits (voir residentIsFlying et drawVillage). */
 const RN = {
-  entreeN: [12, 0.5], plazaN: [12, 3.45], coinNO: [2.95, 3.0], coinNE: [21.1, 3.0],
-  rueO9: [2.95, 9.5], rueE9: [21.1, 9.5], placeO9: [3.6, 9.5], placeE9: [20.4, 9.5],
-  rueO16: [2.95, 16.9], rueC16: [12, 16.9], rueE16: [21.1, 16.9],
-  rueO25: [2.95, 25.9], sentier25: [4.35, 25.9], rueMairie: [7.3, 25.9], porteMairie: [7.3, 25.1], rueC25: [12, 25.9], rueE25: [16.2, 25.9],
-  rueC29: [12, 29.4], sentierBiblio: [20.5, 29.4], porteBiblio: [20.5, 27.9],
-  sentier16: [4.35, 16.9], sentierMill: [4.35, 39.6], porteMoulin: [4.45, 40.4], millE: [6.4, 41.6], millS: [4.35, 43.1], millC: [6.4, 43.1], rueO41: [1.0, 43.1], rueC41: [12, 43.1], rueBoutique: [19.6, 43.1], porteBoutique: [19.6, 42.2], rueE41: [23.5, 43.1],
-  porteMaison: [6.2, 53.7], maisonE: [8.6, 53.5], rueC52: [12, 52.5], maisonS: [5.5, 53.9], sentier53: [4.35, 53.6],
-  sentier62: [4.35, 62.3], rueO62: [0.5, 62.3], rueC62: [12, 62.3], rueEnclos: [12, 63.9], enclosO: [13.2, 63.9], enclosS: [14.4, 66.3], porteDojo: [18.2, 65.4],
-  sentier70: [4.35, 70], jardinsO78: [1.0, 78.1], sentier78: [4.35, 78.1], rueC78: [12, 78.1], jardinsO83: [1.0, 83.6], sentier83: [4.35, 83.6], rueC83: [12, 83.6],
-  rueC85: [12, 85], portail: [12, 92],
-  etangO: [14.0, 85], etangNO: [14.9, 79.5], etangN: [18.1, 77.2], etangNE: [21.3, 79.5], etangE: [22.05, 85], etangSE: [21.3, 90.5], etangS: [18.1, 92.4], etangSO: [14.9, 90.5],
-  // la place de la Pointeuse (allées pavées, obstacles contournés)
-  plNO: [6.5, 3.45], plNE: [16.5, 3.45], plPO: [6.6, 6.9], plPE: [16.6, 6.9], plMO: [8.9, 7.2], plME: [13.2, 7.2],
-  plFO: [4.0, 9.9], plFE: [8.6, 9.9], plEM: [19.9, 9.9], plFS: [6.6, 11.25], plSE: [13.2, 12.6], plPorte: [12.6, 13.6],
-  plSO: [3.45, 13.0], plS1: [4.0, 15.5], plS2: [10.9, 15.5], plS3: [19.9, 15.5]
+  entreeN: [11.9, 0.5],
+  // la place de la Pointeuse (double anneau pavé autour du parterre fleuri)
+  plN: [11.9, 1.6], plNO: [9.0, 2.9], plNE: [14.9, 2.9], plO: [7.7, 5.8], plE: [16.3, 5.8],
+  plSO: [9.0, 8.7], plSE: [14.9, 8.7], plS: [11.9, 10.0], plPorte: [13.6, 10.2],
+  plO2: [5.6, 5.8], plE2: [18.3, 5.8], plSO2: [8.4, 9.9], plSE2: [15.5, 9.9], plSortie: [11.9, 14.4],
+  // rue transversale 1 (rangée 21,0) : mairie et bibliothèque
+  rueO21: [1.5, 21.0], mair21: [5.8, 21.0], rueC21: [11.9, 21.0], bib21: [19.0, 21.0], rueE21: [22.5, 21.0],
+  porteMairie: [5.8, 19.6], porteBiblio: [19.0, 19.6],
+  // rue transversale 2 (rangée 31,6) : moulin et Bazar
+  rueO31: [1.5, 31.6], mou31: [8.6, 31.6], rueC31: [11.9, 31.6], bou31: [19.0, 31.6], rueE31: [22.5, 31.6],
+  porteMoulin: [8.6, 30.3], porteBoutique: [19.0, 31.0],
+  // rue transversale 3 (rangée 41,4) : maison du joueur
+  rueO41: [1.5, 41.4], mai41: [4.4, 41.4], rueC41: [11.9, 41.4], rueE41: [22.5, 41.4],
+  porteMaison: [4.4, 39.1],
+  // rue transversale 4 (rangée 52,3) : Jardins et Dojo
+  rueO52: [1.5, 52.3], jar52: [6.2, 52.3], rueC52: [11.9, 52.3], src52: [14.2, 52.3], doj52: [19.0, 52.3], rueE52: [22.5, 52.3],
+  porteJardins: [6.2, 51.0], porteDojo: [19.0, 51.0],
+  // allées des Jardins, avenue sud et réseau de la Source
+  jardinsN: [6.0, 59.4], jardinsS: [6.2, 67.5], aveC62: [11.9, 62.0], portail: [11.9, 70.6],
+  srcN: [14.2, 56.5], srcO: [14.2, 61.8], porteSource: [18.5, 61.8], etangN: [19.0, 63.2], etangO: [14.4, 64.8]
 };
 const ROAD_NODES = Object.values(RN);
 const NI = {}; Object.keys(RN).forEach((k, i) => NI[k] = i);
 const ROAD_EDGES = [
-  ["entreeN","plazaN"],["plazaN","plNO"],["plazaN","plNE"],["plNO","coinNO"],["plNE","coinNE"],["coinNO","rueO9"],["coinNE","rueE9"],
-  ["rueO9","placeO9"],["placeO9","plFO"],["rueE9","placeE9"],["placeE9","plEM"],
-  ["rueO9","rueO16"],["rueE9","rueE16"],["rueO16","rueC16"],["rueC16","rueE16"],["rueC16","plS2"],["plS1","rueO16"],["plS3","rueE16"],
-  ["plNO","plPO"],["plNE","plPE"],["plPO","plMO"],["plPE","plME"],["plMO","plFE"],["plME","plSE"],["plSE","plPorte"],["plFE","plFS"],["plFS","plPorte"],
-  ["plFO","plSO"],["plSO","plS1"],["plS1","plS2"],["plS2","plS3"],["plS3","plEM"],["plEM","plPE"],["plPorte","plS2"],
-  ["rueO16","rueO25"],["rueO16","sentier16"],["rueO25","sentier25"],["sentier25","rueMairie"],["rueMairie","rueC25"],["rueMairie","porteMairie"],["rueC25","rueE25"],
-  ["rueC16","rueC25"],["rueC25","rueC29"],["rueC29","sentierBiblio"],["sentierBiblio","porteBiblio"],["rueC29","rueC41"],
-  ["sentier25","sentierMill"],["sentierMill","porteMoulin"],["porteMoulin","millE"],["millE","millC"],["rueO41","millS"],["millS","millC"],["millC","rueC41"],["rueC41","rueBoutique"],["rueBoutique","rueE41"],["rueBoutique","porteBoutique"],
-  ["rueC41","rueC52"],["maisonS","sentier53"],["maisonS","porteMaison"],["porteMaison","maisonE"],["maisonE","rueC52"],
-  ["rueC52","rueC62"],["sentier53","sentier62"],["sentier62","rueO62"],["sentier62","rueC62"],["rueC62","rueEnclos"],["rueEnclos","enclosO"],["enclosO","enclosS"],["enclosS","porteDojo"],
-  ["rueEnclos","rueC78"],["sentier62","sentier70"],["sentier70","sentier78"],["jardinsO78","sentier78"],["sentier78","rueC78"],["jardinsO83","sentier83"],["sentier83","rueC83"],["sentier78","sentier83"],["rueC78","rueC83"],
-  ["rueC83","rueC85"],["rueC85","portail"],["rueC85","etangO"],
-  ["etangO","etangNO"],["etangNO","etangN"],["etangN","etangNE"],["etangNE","etangE"],["etangE","etangSE"],["etangSE","etangS"],["etangS","etangSO"],["etangSO","etangO"]
+  ["entreeN","plN"],["plN","plNO"],["plN","plNE"],["plNO","plO"],["plNE","plE"],["plO","plSO"],["plE","plSE"],
+  ["plSO","plS"],["plSE","plS"],["plS","plPorte"],["plPorte","plSE"],["plO","plO2"],["plE","plE2"],
+  ["plO2","plSO2"],["plE2","plSE2"],["plSO","plSO2"],["plSE","plSE2"],["plSO2","plSortie"],["plSE2","plSortie"],["plS","plSortie"],
+  ["plSortie","rueC21"],["rueC21","rueC31"],["rueC31","rueC41"],["rueC41","rueC52"],["rueC52","aveC62"],["aveC62","portail"],
+  ["rueO21","mair21"],["mair21","rueC21"],["rueC21","bib21"],["bib21","rueE21"],["porteMairie","mair21"],["porteBiblio","bib21"],
+  ["rueO31","mou31"],["mou31","rueC31"],["rueC31","bou31"],["bou31","rueE31"],["porteMoulin","mou31"],["porteBoutique","bou31"],
+  ["rueO41","mai41"],["mai41","rueC41"],["rueC41","rueE41"],["porteMaison","mai41"],
+  ["rueO52","jar52"],["jar52","rueC52"],["rueC52","src52"],["src52","doj52"],["doj52","rueE52"],["porteJardins","jar52"],["porteDojo","doj52"],
+  ["jar52","jardinsN"],["jardinsN","jardinsS"],
+  ["src52","srcN"],["srcN","srcO"],["srcO","porteSource"],["porteSource","etangN"],["srcO","etangO"],["etangO","etangN"]
 ].map(([a, b]) => [NI[a], NI[b]]);
 const ROAD_ADJ = ROAD_NODES.map(() => []);
 ROAD_EDGES.forEach(([a, b]) => {
@@ -3057,7 +3062,7 @@ ROAD_EDGES.forEach(([a, b]) => {
   ROAD_ADJ[a].push([b, d]); ROAD_ADJ[b].push([a, d]);
 });
 /* Sous-graphe de la place : Okuba n'en sort jamais (voir stepOkuba). */
-const PLAZA_KEYS = Object.keys(RN).filter(k => k.startsWith("pl") || k === "placeO9" || k === "placeE9");
+const PLAZA_KEYS = Object.keys(RN).filter(k => k.startsWith("pl"));
 const PLAZA_SET = new Set(PLAZA_KEYS.map(k => NI[k]));
 const PLAZA_ADJ = ROAD_NODES.map((_, i) => PLAZA_SET.has(i) ? ROAD_ADJ[i].filter(([j]) => PLAZA_SET.has(j)) : []);
 /* Trajet le plus court entre deux nœuds (Dijkstra). Renvoie la
@@ -3094,7 +3099,7 @@ function nearestRoadNode(x, y, set) {
 }
 /* Destinations des balades : portes des lieux, place, étang,
    portail, carrefours — toujours DES NŒUDS du réseau. */
-const WAYPOINT_KEYS = ["plPorte", "plS2", "plPO", "plPE", "plFO", "plEM", "plFS", "porteMairie", "porteBiblio", "porteMoulin", "porteBoutique", "porteMaison", "porteDojo", "sentier70", "sentier78", "etangO", "etangN", "etangE", "etangS", "portail", "rueC25", "rueC41", "rueC62"];
+const WAYPOINT_KEYS = ["plPorte", "plS", "plO", "plE", "plNO", "plNE", "plO2", "plE2", "porteMairie", "porteBiblio", "porteMoulin", "porteBoutique", "porteMaison", "porteJardins", "porteDojo", "porteSource", "jardinsN", "jardinsS", "etangO", "etangN", "portail", "rueC21", "rueC31", "rueC41", "rueC52"];
 /* Type Vol : les données d'espèce de l'appli ne portent pas les
    types des Pokémon — la détection lit donc (1) un champ `types`
    éventuellement publié par le MJ dans la fiche du résident, et
@@ -3109,11 +3114,11 @@ function residentIsFlying(r) {
 /* ── Okuba en balade BORNÉE sur la place de la Pointeuse ──
    PNJ décoratif demandé par le joueur (2026-12-01) : le gardien se
    promène, mais UNIQUEMENT sur la PLACE pavée qui entoure le
-   monument de la Pointeuse (nouvelle carte : la place est tout en
-   haut du village). Comme les habitants, il suit les allées du
+   monument de la Pointeuse (carte v7 : la place circulaire est tout
+   en haut du village). Comme les habitants, il suit les allées du
    réseau — trajets calculés sur le SOUS-GRAPHE de la place
-   (PLAZA_ADJ) : il contourne le monument, la fontaine et les
-   parterres, et ne quitte jamais la place. Son sprite (assets/
+   (PLAZA_ADJ) : il contourne le monument et son parterre fleuri,
+   et ne quitte jamais la place. Son sprite (assets/
    okuba-walker.png, produit par work/gen-walkers-256.py depuis le
    grand détouré) est un corps entier en 256×256 px : le village le
    dessine à 132 px, donc en RÉDUCTION — net. (Les anciens fichiers
@@ -3124,10 +3129,10 @@ function residentIsFlying(r) {
    Ce n'est PAS un résident : pas de fiche, pas d'assignation aux
    missions, pas de jauge. */
 const OKUBA_WALKER_SPRITE = "assets/okuba-walker.png";
-const OKUBA_ZONE = { x0: 3.3, y0: 3.3, x1: 20.7, y1: 16.2 }; // tuiles : la place pavée, bornes de sa balade
-const OKUBA_DOOR = { x: 12.6, y: 13.6 }; // au pied SUD-EST du monument de la Pointeuse (nœud plPorte) : son poste, pauses longues — décalé le 2026-12-01 : centré devant le monument, son sprite masquait l'étiquette « Pointeuse » du lieu ; ici, ni lui ni son nom ne la couvrent
+const OKUBA_ZONE = { x0: 4.0, y0: 1.0, x1: 20.0, y1: 15.2 }; // tuiles : la place pavée entière (carte v7), bornes de sa balade
+const OKUBA_DOOR = { x: 13.6, y: 10.2 }; // au pied SUD-EST du monument de la Pointeuse (nœud plPorte) : son poste, pauses longues — même convention qu'en v6 : décalé pour ne pas masquer l'étiquette « Pointeuse » du lieu
 const OKUBA_HOME = NI.plPorte;
-const OKUBA_SPOTS = ["plPorte", "plS2", "plPO", "plPE", "plMO", "plME", "plFO", "plFE", "plEM", "plFS", "plSE", "plSO", "plS1", "plS3", "plNO", "plNE", "plazaN"];
+const OKUBA_SPOTS = ["plN", "plNO", "plNE", "plO", "plE", "plSO", "plSE", "plS", "plPorte", "plO2", "plE2", "plSO2", "plSE2", "plSortie"];
 let okubaWalker = null;
 function initOkuba() {
   if (okubaWalker) return; // créé une fois : il ne se téléporte pas quand le village se re-rend
@@ -3793,7 +3798,7 @@ function startVillageAnim() {
   if (!villageRAF) loop();
 }
 function stopVillageAnim() { if (villageRAF) cancelAnimationFrame(villageRAF); villageRAF = null; }
-/* Conversion coordonnées client → coordonnées canvas (720×2880). */
+/* Conversion coordonnées client → coordonnées canvas (720×2160). */
 function canvasPoint(cx, cy) {
   const cv = $("#village-canvas"), r = cv.getBoundingClientRect();
   return { px: (cx - r.left) / r.width * COLS * TILE, py: (cy - r.top) / r.height * ROWS * TILE };
