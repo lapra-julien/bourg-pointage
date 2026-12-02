@@ -62,6 +62,8 @@ function defaultPlayer() {
     missions: {},          // id -> {status:'encours'|'terminee', team:[ids] (ancien format : assignee seul), startedAt, endsAt, doneAt}
     celebratedMissions: [], // ids des missions terminées déjà célébrées par la carte « Mission terminée » de l'accueil (affichée UNE seule fois par mission) — champ propre au joueur, le MJ ne le touche pas
     claimedMissions: [], // ids des missions dont la récompense a été RÉCUPÉRÉE, tous chemins confondus (carte de célébration, carte « Pendant ton absence », versement immédiat du ticker en pleine session) — champ propre au joueur ; filet d'adoption dans syncPlayerFromMJ : une récompense récupérée ne redevient jamais récupérable
+    missionStories: {},  // POP-UP DE FIN DE MISSION (2026-12-02) — récits écrits par le MJ DÈS LE DÉPART de chaque mission : { [missionId]: { title, text, writtenAt } } où text est une NARRATION EN PROSE (paragraphes séparés par des sauts de ligne — les scènes dialoguées façon visual novel sont réservées aux apartés) — LECTURE SEULE côté appli : le récit ne porte AUCUN montant, le bloc des gains est calculé par l'appli à l'affichage (voir missionStoryGainsHTML)
+    missionStorySeen: [], // ids des missions dont la pop-up d'histoire a déjà été montrée — champ propre au joueur, le MJ ne le touche pas ; filet d'adoption par union dans syncPlayerFromMJ (une pop-up montrée ne réapparaît jamais ; l'histoire reste relisible tant que la récompense n'est pas récupérée)
     quiz: { nextAt: null, reserve: [] }, // QUIZ D'OKUBA (2026-12-01) — champ propre au joueur : nextAt = fin du délai d'1 h entre deux quiz (null = prêt) ; reserve = colis gagnés sans équipe éligible, en attente d'envoi [{id}] (max 2)
     cards: { owned: [], totalDrawn: 0 }, // BOOSTERS DE CARTES JAPONAISES (2026-12-02) — champ propre au joueur : owned = ids des cartes du catalogue MJ possédées (jamais de doublon, par construction du tirage) ; totalDrawn = nombre total de cartes tirées
     cardStats: {},         // MAÎTRISE PAR CARTE (2026-12-02) — champ propre au joueur, le MJ ne l'écrit jamais : id de carte -> { seen, ok, ko, streak, dirs:[directions réussies dans la série], mastered, fragile, everMastered } ; alimenté EN DIRECT par la révision libre, l'examen et le quiz (voir recordCardResult) ; filet d'adoption dans syncPlayerFromMJ (l'entrée la plus avancée gagne, par carte)
@@ -90,7 +92,7 @@ function defaultPlayer() {
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -249,6 +251,7 @@ async function syncPlayerFromMJ() {
     const prevWeightLog = Array.isArray(P.weightLog) ? P.weightLog : [];
     const prevCelebrated = Array.isArray(P.celebratedMissions) ? P.celebratedMissions : [];
     const prevClaimed = Array.isArray(P.claimedMissions) ? P.claimedMissions : [];
+    const prevStorySeen = Array.isArray(P && P.missionStorySeen) ? P.missionStorySeen : [];
     const prevQuiz = (P && P.quiz && typeof P.quiz === "object") ? P.quiz : { nextAt: null, reserve: [] };
     const prevConsumed = Array.isArray(P && P.quizConsumed) ? P.quizConsumed : [];
     const prevReturns = Array.isArray(P && P.returnScenes) ? P.returnScenes : [];
@@ -275,6 +278,8 @@ async function syncPlayerFromMJ() {
     if (!Array.isArray(P.weightLog)) P.weightLog = [];
     if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = [];
     if (!Array.isArray(P.claimedMissions)) P.claimedMissions = [];
+    if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {};
+    if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = [];
     if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] };
     if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = [];
     if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 };
@@ -322,6 +327,14 @@ async function syncPlayerFromMJ() {
        l'écrit jamais) — union des ids, pour qu'une mission déjà
        célébrée ne soit jamais re-célébrée après une adoption. */
     P.celebratedMissions = [...new Set([...P.celebratedMissions, ...prevCelebrated])];
+    /* Filet « pop-ups d'histoire vues » (2026-12-02) : miroir du
+       filet célébrations — P.missionStorySeen est un champ propre
+       au joueur (le MJ ne l'écrit jamais) ; son union fait foi face
+       à un instantané MJ antérieur à l'affichage d'une pop-up, pour
+       qu'une histoire déjà montrée ne réapparaisse jamais en pop-up
+       après une adoption. (P.missionStories, champ MJ, suit lui
+       l'état adopté tel quel : lecture seule côté appli.) */
+    P.missionStorySeen = [...new Set([...P.missionStorySeen, ...prevStorySeen])];
     /* Filet « récompenses récupérées » (audit d'équilibrage,
        2026-12-01) : miroir du filet célébrations — P.claimedMissions
        est un champ propre au joueur (le MJ ne l'écrit jamais) ; son
@@ -865,6 +878,7 @@ function renderCelebrationCards() {
       <p class="celeb-team">${team.map(id => { const r = residentById(id); return r ? `<span class="celeb-mate"><img src="${villageSprite(r.dex)}" alt="">${r.name}</span>` : ""; }).join("")}</p>
       <p class="celeb-reward">+${m.rewardPotins || 0} ${icon("potins")}${rewardBaiesIconSuffix(m)} à récupérer</p>
       ${colisCelebHTML(mid)}
+      ${missionStory(mid) ? `<button class="buy-btn celeb-story" data-story-read="${mid}">📖 Relire l'histoire</button>` : ""}
       <button class="action-btn celeb-claim" data-celeb-claim="${mid}">Récupérer</button>
     </div>`;
   }).join("");
@@ -880,6 +894,7 @@ function renderCelebrationCards() {
     if (!wrap.querySelector(".celeb-card")) { wrap.classList.add("hidden"); wrap.innerHTML = ""; }
   }));
   wrap.querySelectorAll("[data-celeb-claim]").forEach(b => b.addEventListener("click", () => claimCelebration(b.dataset.celebClaim)));
+  wrap.querySelectorAll("[data-story-read]").forEach(b => b.addEventListener("click", () => openMissionStory(b.dataset.storyRead, true)));
   wrap.querySelectorAll("[data-return-play]").forEach(b => b.addEventListener("click", () => playReturnScene(b.dataset.returnPlay)));
   wrap.querySelectorAll("[data-potin-read]").forEach(b => b.addEventListener("click", () => markPotinRead(b.dataset.potinRead)));
 }
@@ -900,6 +915,149 @@ function claimCelebration(mid) {
   save(); renderBandeau(); renderHome();
   toast(`🎁 +${gain} Potins${gainB ? ` · +${gainB} Baies` : ""} récupérés — ${teamNames(missionTeam(st))} rentre${missionTeam(st).length > 1 ? "nt" : ""} au village.${cc && cc.lines.length ? " " + cc.lines.join(" ") : ""}`, 4200);
 }
+
+/* ═══════════════ POP-UP DE FIN DE MISSION (demande du joueur, 2026-12-02) ═══════════════
+   Quand une mission se termine, une pop-up raconte comment elle
+   s'est passée : une NARRATION EN PROSE écrite par le MJ (les scènes
+   dialoguées façon visual novel sont réservées aux apartés). Pour
+   que la pop-up soit INSTANTANÉE à l'échéance, le MJ écrit le récit
+   DÈS LE DÉPART de la mission (à son passage suivant) dans
+   P.missionStories[mid] = { title, text, writtenAt } — text =
+   paragraphes séparés par des sauts de ligne. Le récit ne porte
+   AUCUN montant : le bloc « Ce que vous avez gagné » est rempli par
+   l'appli AU MOMENT DE L'AFFICHAGE, depuis les données réelles de
+   la mission (rewardPotins + rewardBaies du catalogue, effet du
+   colis attaché — y compris un colis envoyé en cours de mission,
+   après l'écriture du récit —, +1 point de parcours par membre).
+   DÉTECTION (checkMissionStoryPopups, appelée au démarrage, à
+   chaque synchronisation d'état et par le ticker des missions) :
+   mission terminée + récompense NON récupérée (recapPending, même
+   source que la carte « Pendant ton absence ») + récit présent +
+   pop-up pas encore montrée (P.missionStorySeen, champ propre au
+   joueur, filet d'adoption par union). Les pop-ups s'enchaînent
+   UNE PAR UNE (file). Boutons : « Récupérer la récompense » (le flux
+   claimCelebration existant) ou « Plus tard » (la récupération
+   reste possible depuis l'écran Missions). Une mission terminée
+   SANS récit n'affiche AUCUNE pop-up générique : le comportement
+   actuel (section Terminées, carte de célébration) reste, et la
+   pop-up arrivera quand le MJ aura écrit le récit. Tant que la
+   récompense n'est pas récupérée, l'histoire reste RELISIBLE via le
+   bouton « Relire l'histoire » (cartes des missions terminées,
+   cartes de célébration et modale « Missions en cours » de
+   l'accueil). */
+function missionStoriesAll() { return (P && P.missionStories && typeof P.missionStories === "object" && !Array.isArray(P.missionStories)) ? P.missionStories : {}; }
+function missionStory(mid) {
+  const s = missionStoriesAll()[mid];
+  return (s && typeof s.text === "string" && s.text.trim()) ? s : null;
+}
+function missionStoryPending() {
+  if (!P || !MJ) return [];
+  if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = [];
+  return Object.entries(P.missions)
+    .filter(([mid, st]) => st.status === "terminee" && st.recapPending && missionStory(mid) && !P.missionStorySeen.includes(mid))
+    .map(([mid, st]) => ({ mid, st, m: MJ.missions.find(x => x.id === mid) }))
+    .filter(x => x.m)
+    .sort((a, b) => String(a.st.doneAt || "").localeCompare(String(b.st.doneAt || "")));
+}
+/* Bloc « Ce que vous avez gagné » : calculé EN DIRECT à l'affichage
+   depuis le catalogue et l'état de la mission — jamais depuis le
+   récit (qui ne connaît pas les montants, et qu'un colis envoyé en
+   cours de mission rendrait faux). */
+function missionStoryGainsHTML(mid) {
+  const st = P.missions[mid];
+  const m = MJ.missions.find(x => x.id === mid);
+  if (!st || !m) return "";
+  const lines = [`<p class="ms-gain-line"><strong>+${m.rewardPotins || 0} ${icon("potins")}</strong>${rewardBaiesSuffix(m)}</p>`];
+  if (st.colis) {
+    const calc = colisCompletionCalc(mid); // calcul PUR (rien n'est appliqué) : les lignes d'annonce du bonus
+    if (calc && calc.lines.length) lines.push(...calc.lines.map(l => `<p class="ms-gain-line">${l}</p>`));
+    else { const def = COLIS[colisKnownOrEnacs(st.colis.id)]; if (def) lines.push(`<p class="ms-gain-line">Colis ${st.colis.emoji} : ${def.desc}</p>`); }
+  }
+  const team = missionTeam(st);
+  if (team.length) lines.push(`<p class="ms-gain-line">⭐ +1 point de parcours pour chaque membre de l'équipe (${teamNames(team)})</p>`);
+  return `<div class="ms-gains"><h4>🎁 Ce que vous avez gagné</h4>${lines.join("")}</div>`;
+}
+let missionStoryQueue = [];      // mids en attente d'affichage (file : une seule pop-up à la fois)
+let missionStoryCurrent = null;  // mid de la pop-up DE FILE actuellement ouverte (null = aucune ; une relecture n'y touche pas)
+let missionStoryShownMid = null; // mid réellement affichée dans la modale (pop-up de file ou relecture)
+/* Un lecteur VN, un quiz ou une ouverture de booster à l'écran
+   diffère la pop-up : elle partira dès leur fermeture (le ticker
+   des missions rappelle checkMissionStoryPopups toutes les 2 s). */
+function missionStoryBlockedByOverlay() {
+  return ["#vn-overlay", "#aparte-overlay", "#quiz-overlay", "#booster-overlay"].some(s => { const el = $(s); return el && !el.classList.contains("hidden"); });
+}
+function checkMissionStoryPopups() {
+  if (!P || !MJ) return;
+  for (const { mid } of missionStoryPending()) {
+    if (mid !== missionStoryCurrent && mid !== missionStoryShownMid && !missionStoryQueue.includes(mid)) missionStoryQueue.push(mid);
+  }
+  if (!missionStoryCurrent && !missionStoryShownMid) showNextMissionStory();
+}
+function showNextMissionStory() {
+  if (missionStoryBlockedByOverlay()) return; // différée : la file est conservée, le ticker réessaiera
+  const mid = missionStoryQueue.shift();
+  if (!mid) { missionStoryCurrent = null; return; }
+  // Revalidation à l'affichage : la mission a pu être récupérée entre-temps.
+  const st = P.missions[mid];
+  if (!st || st.status !== "terminee" || !st.recapPending || !missionStory(mid)) { showNextMissionStory(); return; }
+  missionStoryCurrent = mid;
+  openMissionStory(mid, false);
+}
+/* Ouvre la modale pour une mission : récit en prose (paragraphes),
+   bloc des gains calculé à l'instant, boutons Récupérer / Plus
+   tard. Appelée par la file (pop-up : marquée « montrée » dès
+   l'affichage — même patron que les cartes de célébration) et par
+   les boutons « Relire l'histoire » (relecture : aucun marquage
+   supplémentaire, la file n'est pas touchée). */
+function openMissionStory(mid, reread) {
+  const story = missionStory(mid);
+  const m = MJ.missions.find(x => x.id === mid);
+  const box = $("#mission-story-content");
+  if (!story || !m || !box) return;
+  missionStoryShownMid = mid;
+  box.innerHTML = `
+    <p class="ms-kicker">${icon("check")} Mission terminée</p>
+    <h4 class="ms-title">« ${story.title || m.title} »</h4>
+    ${story.title && story.title !== m.title ? `<p class="ms-mission-name">Mission : « ${m.title} »</p>` : ""}
+    <div class="ms-text"></div>
+    ${missionStoryGainsHTML(mid)}
+    <div class="ms-actions">
+      <button class="action-btn ms-claim" data-ms-claim="${mid}">Récupérer la récompense</button>
+      <button class="buy-btn ms-later" data-ms-later="1">Plus tard</button>
+    </div>`;
+  // Le récit est inséré en TEXTE BRUT, paragraphe par paragraphe
+  // (jamais en HTML : c'est un texte du MJ, comme les répliques du
+  // lecteur VN qui passent par textContent).
+  const textBox = box.querySelector(".ms-text");
+  for (const para of story.text.split(/\n+/).map(s => s.trim()).filter(Boolean)) {
+    const p = document.createElement("p");
+    p.className = "ms-para";
+    p.textContent = para;
+    textBox.appendChild(p);
+  }
+  box.querySelector("[data-ms-claim]").addEventListener("click", () => claimFromMissionStory(mid));
+  box.querySelector("[data-ms-later]").addEventListener("click", () => closeMissionStory());
+  $("#mission-story-overlay").classList.remove("hidden");
+  if (!reread && !P.missionStorySeen.includes(mid)) { P.missionStorySeen.push(mid); save(); } // affichée = montrée, une seule fois
+}
+function closeMissionStory() {
+  $("#mission-story-overlay").classList.add("hidden");
+  const wasQueued = !!missionStoryShownMid && missionStoryShownMid === missionStoryCurrent;
+  missionStoryShownMid = null;
+  if (wasQueued) { missionStoryCurrent = null; showNextMissionStory(); }
+}
+function claimFromMissionStory(mid) {
+  $("#mission-story-overlay").classList.add("hidden");
+  const wasQueued = missionStoryCurrent === mid;
+  if (wasQueued) missionStoryCurrent = null;
+  missionStoryShownMid = null;
+  claimCelebration(mid); // flux existant : recapPending → false, crédits Potins/Baies/colis, toast, renderHome
+  if (!$("#missions-overlay").classList.contains("hidden")) renderMissions();
+  if (!$("#screen-event").classList.contains("hidden")) renderEvent();
+  if (wasQueued) showNextMissionStory();
+}
+$("#btn-close-mission-story").addEventListener("click", () => closeMissionStory()); // le ✕ vaut « Plus tard »
+$("#mission-story-overlay").addEventListener("click", e => { if (e.target.id === "mission-story-overlay") closeMissionStory(); });
 
 /* ═══════════════ ENCART « MISSIONS EN COURS » DE L'ACCUEIL ═══════════════
    (demande du joueur, 2026-12-01) Troisième encart de l'accueil, sous
@@ -976,10 +1134,12 @@ function openMissionsHome() {
       <h4>${m.emoji ? m.emoji + " " : ""}${m.title}</h4>
       ${missionFiguresHTML(m, "Durée", "Récompense à récupérer")}
       <p class="mh-end">Récupère-la depuis la carte « Pendant ton absence » de l'accueil.</p>
+      ${missionStory(mid) ? `<button class="buy-btn mh-story-btn" data-story-read="${mid}">📖 Relire l'histoire</button>` : ""}
       <div class="mh-team">${mhTeamHTML(P.missions[mid])}</div>
     </div>`).join("");
   }
   body.innerHTML = html;
+  body.querySelectorAll("[data-story-read]").forEach(b => b.addEventListener("click", () => openMissionStory(b.dataset.storyRead, true)));
   $("#missions-home-overlay").classList.remove("hidden");
 }
 function closeMissionsHome() { $("#missions-home-overlay").classList.add("hidden"); }
@@ -3808,7 +3968,8 @@ function missionCardHTML(m) {
       <div class="mission-body"><h4>${icon("check")} ${m.title}${missionEventBadge(m)}${missionQuestBadge(m)}</h4>
       <p class="mission-obj">${m.desc}</p>
       <p class="mission-done-note">Terminée le ${st.doneAt ? new Date(st.doneAt).toLocaleDateString("fr-FR") : ""} par ${teamNames(missionTeam(st))}</p>
-      ${missionFiguresHTML(m, "Durée", "Récompense versée")}</div></div>`;
+      ${missionFiguresHTML(m, "Durée", "Récompense versée")}
+      ${st.recapPending && missionStory(m.id) ? `<button class="buy-btn mission-story-btn" data-story-read="${m.id}">📖 Relire l'histoire</button>` : ""}</div></div>`;
     if (eventMissionClosed(m)) {
       return `<div class="mission-card event-mission">
       <div class="mission-vignette">${m.emoji}</div>
@@ -3849,6 +4010,8 @@ function missionCardHTML(m) {
    synchronisés. */
 function bindMissionCards(root) {
   if (!root) return;
+  // Relecture de l'histoire d'une mission terminée non récupérée (pop-up de fin de mission).
+  root.querySelectorAll("[data-story-read]").forEach(b => b.addEventListener("click", () => openMissionStory(b.dataset.storyRead, true)));
   // sélection d'équipe (multi-clic jusqu'à la taille requise)
   root.querySelectorAll(".assign-chip").forEach(ch => ch.addEventListener("click", () => {
     const mid = ch.dataset.mission, rid = ch.dataset.resident;
@@ -3956,6 +4119,7 @@ setInterval(() => {
     }
   }
   if (changed) { save(); renderBandeau(); if (!$("#missions-overlay").classList.contains("hidden")) renderMissions(); if (!$("#screen-home").classList.contains("hidden")) renderHome(); if (!$("#screen-event").classList.contains("hidden")) renderEvent(); renderVillagePanels(); initWalkers(); }
+  checkMissionStoryPopups(); // bascules du boot (recapPending), récits arrivés par adoption, pop-ups différées par un overlay : la file est retentée à chaque tick
 }, 2000);
 
 /* ═══════════════ QUIZ D'OKUBA & COLIS (mécanique validée par le joueur, 2026-12-01) ═══════════════
@@ -5860,6 +6024,7 @@ async function boot() {
   renderBandeau(); renderHome(); renderDayLog(); renderSyncNote(); renderSaisiesDay();
   ensureOkubaDay(); // pré-chauffe les phrases d'Okuba (tirage du jour) sans bloquer l'ouverture
   showScreen("home");
+  checkMissionStoryPopups(); // pop-ups d'histoire des missions déjà terminées (récits écrits par le MJ dès leur départ) ; celles qui basculent au ticker du boot suivront par le même chemin
   if (!P.openingSeen) setTimeout(() => toast("🎬 Bienvenue ! Commence par la scène d'ouverture : Okuba t'attend devant la pointeuse."), 400);
   // Boucle MJ : retenter les écritures en attente et pousser l'état joueur.
   flushSbQueue(); pushPlayerState();
@@ -5884,4 +6049,5 @@ document.addEventListener("visibilitychange", async () => {
   renderBandeau(); renderDayLog(); renderSaisieLocks(); renderSyncNote();
   if (!$("#screen-home").classList.contains("hidden")) renderHome();
   if (!$("#screen-village").classList.contains("hidden")) renderVillagePanels();
+  checkMissionStoryPopups(); // un récit de mission a pu arriver par l'adoption pendant l'arrière-plan
 });

@@ -511,6 +511,22 @@
     </div>
   </div>
 
+  <!-- ══════════ POP-UP DE FIN DE MISSION (2026-12-02) ══════════
+       Affichée quand une mission terminée (récompense non récupérée)
+       a son récit écrit par le MJ : narration en prose, bloc des
+       gains calculé par l'appli à l'affichage, boutons « Récupérer
+       la récompense » / « Plus tard ». Contenu rendu par app.js
+       (openMissionStory) ; le ✕ vaut « Plus tard ». -->
+  <div id="mission-story-overlay" class="overlay center hidden">
+    <div class="overlay-box fiche-box">
+      <div class="overlay-head">
+        <h3><img class="pix-icon" src="assets/icons/check.png" alt="" aria-hidden="true"> Mission terminée</h3>
+        <button class="close-btn" id="btn-close-mission-story">✕</button>
+      </div>
+      <div id="mission-story-content"></div>
+    </div>
+  </div>
+
   <!-- ══════════ QUIZ D'OKUBA & COLIS (modale, 2026-12-01 ; catalogue refondu le 2026-12-02) ══════════
        Une seule modale, plusieurs étapes rendues par app.js :
        question QCM → verdict → choix entre 2 colis → choix de
