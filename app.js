@@ -81,6 +81,7 @@ function defaultPlayer() {
     quizConsumed: [],      // textes des questions déjà consommées (filet anti-résurrection à l'adoption MJ) — champ propre au joueur
     returnScenes: [],      // scènes de retour des colis lettre/potin, écrites par le MJ : [{id, missionId, kind:'lettre'|'potin', title, script?, text?, at, watched?}] — l'appli ne pose que le drapeau watched
     gallery: [],           // photos des colis photo, écrites par le MJ : [{id, missionId, title, team:[noms], lieu, date, img}] — lecture seule côté appli
+    galleryDeleted: [],    // LOT GALERIE (2026-12-02) — TOMBSTONES des photos supprimées par le joueur (ids) : champ propre au joueur, le MJ ne l'écrit jamais ; filet d'adoption par UNION dans syncPlayerFromMJ — toute adoption retire de gallery les ids tombstonés, donc une photo supprimée ne ressuscite JAMAIS (voir deleteGalleryPhoto)
     pokedexSeen: [],       // POKÉDEX (2026-12-01) : dexIds rencontrés HORS catalogue (visiteurs d'événements…), écrits par le MJ dans l'état partagé — lecture seule côté appli, absent = ignoré
     shopOffset: 0,
     watched: [],           // {scriptId, title, date}
@@ -103,7 +104,7 @@ function defaultPlayer() {
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -276,6 +277,7 @@ async function syncPlayerFromMJ() {
     const prevQuiz = (P && P.quiz && typeof P.quiz === "object") ? P.quiz : { nextAt: null, reserve: [] };
     const prevConsumed = Array.isArray(P && P.quizConsumed) ? P.quizConsumed : [];
     const prevReturns = Array.isArray(P && P.returnScenes) ? P.returnScenes : [];
+    const prevGalleryDeleted = Array.isArray(P && P.galleryDeleted) ? P.galleryDeleted : [];
     const prevGymDate = P.lastGymDate || null;
     const prevGymStart = P.gymCountdownStart || null;
     const prevDayResultsSeen = P.dayResultsSeen || null;
@@ -341,6 +343,7 @@ async function syncPlayerFromMJ() {
     if (!Array.isArray(P.quizConsumed)) P.quizConsumed = [];
     if (!Array.isArray(P.returnScenes)) P.returnScenes = [];
     if (!Array.isArray(P.gallery)) P.gallery = [];
+    if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = [];
     if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = [];
     if (!("gymCountdownStart" in P)) P.gymCountdownStart = null;
     if (!("lastGymDate" in P)) P.lastGymDate = null;
@@ -501,6 +504,20 @@ async function syncPlayerFromMJ() {
       if (!lr || !lr.watched) continue;
       const rr = P.returnScenes.find(x => x && x.id === lr.id);
       if (rr) rr.watched = true;
+    }
+    /* Filet « photos supprimées » (lot Galerie, 2026-12-02) :
+       P.galleryDeleted est un champ propre au joueur (le MJ ne
+       l'écrit jamais) — UNION des tombstones des deux côtés, puis
+       toute photo tombstonée est retirée de la galerie adoptée :
+       une suppression faite dans l'appli ne peut jamais être
+       ressuscitée par une adoption basée sur un instantané MJ
+       antérieur à la suppression (la galerie, champ MJ, suit sinon
+       l'état adopté tel quel — le guetteur n'y fait qu'AJOUTER des
+       entrées, jamais réécrire une entrée existante). */
+    P.galleryDeleted = [...new Set([...P.galleryDeleted, ...prevGalleryDeleted])];
+    if (P.galleryDeleted.length) {
+      const delGal = new Set(P.galleryDeleted);
+      P.gallery = P.gallery.filter(ph => !ph || !delGal.has(ph.id));
     }
     preserveTodayStamps(prevStamps, P); // un pointage du jour ne se déverrouille jamais par adoption
     preserveTodayFuture(prevSolEfforts, prevNormalContacts, prevEnergie, P); // PRÉ-CÂBLAGE AXES FUTURS : efforts Sol, contacts et énergie du jour ne se perdent jamais par adoption
@@ -1779,6 +1796,68 @@ function hiddenEventPhotoIds() {
   return hidden;
 }
 
+/* ═══════════════ PHOTO DE FIN DE SCÈNE (lot Galerie, 2026-12-02) ═══════════════
+   Quand une scène a une photo liée, le lecteur l'affiche EN DERNIER
+   PANNEAU, après la dernière réplique, avec la mention « Photo
+   ajoutée à la galerie ». Mécanisme générique : une « ligne photo »
+   ({ photoImg, photoTitle }) ajoutée à la fin des lignes jouées —
+   makePlayer la rend dans le panneau #ap-photo du plateau.
+   LIENS, par ordre de robustesse :
+   (1) lien explicite — champ `photoId` sur l'entrée de scène, ou
+       champ `aparteId` sur l'entrée gallery (livraisons futures du
+       guetteur ; les finales d'événement portent déjà leur lien :
+       eventFinale[eventId].photo = id d'entrée gallery) ;
+   (2) REPLI pour les photos d'apartés déjà livrées (aucun lien
+       écrit des deux côtés) : entrée gallery SANS missionId, non
+       référencée par une finale d'événement, de MÊME TITRE que
+       l'aparté et d'équipe égale aux NOMS des deux résidents de
+       l'aparté ; en cas de candidates multiples, la plus proche de
+       la date de livraison (readyAt). Une scène sans photo liée ne
+       change pas : aucune ligne n'est ajoutée. */
+function galleryDeletedSet() {
+  return new Set((P && Array.isArray(P.galleryDeleted)) ? P.galleryDeleted : []);
+}
+/* Entrée gallery par id — jamais une photo tombstonée. (Le masquage
+   des photos d'événement, lui, ne s'applique PAS ici : le lecteur
+   est précisément le moment de leur révélation.) */
+function galleryPhotoById(id) {
+  if (!id || !P || !Array.isArray(P.gallery)) return null;
+  if (galleryDeletedSet().has(id)) return null;
+  return P.gallery.find(ph => ph && ph.id === id) || null;
+}
+function scenePhotoLine(ph, fallbackTitle) {
+  if (!ph || !ph.img) return null;
+  return { speaker: "narrateur", text: "Photo ajoutée à la galerie", photoImg: ph.img, photoTitle: ph.title || fallbackTitle || "" };
+}
+/* Lien générique porté par un objet de scène : `photoId`, ou
+   `photo` quand c'est une chaîne (id d'entrée gallery). */
+function linkedScenePhotoLine(obj) {
+  if (!obj) return null;
+  const id = obj.photoId || (typeof obj.photo === "string" ? obj.photo : null);
+  return id ? scenePhotoLine(galleryPhotoById(id), obj.title) : null;
+}
+/* Photo liée à un aparté livré (readyApartes) : lien explicite
+   d'abord (entrée.photoId, ou gallery.aparteId), repli
+   titre + équipe + date ensuite. */
+function aparteGalleryPhoto(entry) {
+  if (!entry || !P || !Array.isArray(P.gallery)) return null;
+  if (entry.photoId) { const ph = galleryPhotoById(entry.photoId); if (ph) return ph; }
+  const del = galleryDeletedSet();
+  const byAparte = P.gallery.find(ph => ph && ph.aparteId && ph.aparteId === entry.id && !del.has(ph.id));
+  if (byAparte) return byAparte;
+  const r1 = MJ ? residentById(entry.firstId) : null, r2 = MJ ? residentById(entry.secondId) : null;
+  if (!r1 || !r2 || !entry.title) return null;
+  const evPhotoIds = new Set(Object.values(eventFinaleAll()).map(f => f && f.photo).filter(Boolean));
+  const names = [r1.name, r2.name].sort().join("|");
+  const cands = P.gallery.filter(ph => ph && !ph.missionId && !ph.aparteId && !evPhotoIds.has(ph.id)
+    && ph.title === entry.title && Array.isArray(ph.team)
+    && [...ph.team].sort().join("|") === names && !del.has(ph.id));
+  if (!cands.length) return null;
+  if (cands.length === 1) return cands[0];
+  const t = Date.parse(entry.readyAt || "") || 0;
+  return [...cands].sort((a, b) => Math.abs((Date.parse(a.date || "") || 0) - t) - Math.abs((Date.parse(b.date || "") || 0) - t))[0];
+}
+
 /* Bandeau doré de l'accueil : visible UNIQUEMENT pendant la fenêtre
    active de l'événement, avec son compte à rebours (rafraîchi chaque
    seconde par l'intervalle des .event-countdown). */
@@ -1888,7 +1967,12 @@ function playEventFinale(eid) {
   setAparteEventMode(true);
   const pair = scenePair(fin.scene);
   const sides = {}; if (pair) { sides[pair[0]] = "left"; sides[pair[1]] = "right"; }
-  apPlayer.play([{ speaker: "narrateur", text: `Événement — « ${fin.scene.title || "La résolution"} »` }, ...sceneLines(fin.scene)], sides);
+  const lines = [{ speaker: "narrateur", text: `Événement — « ${fin.scene.title || "La résolution"} »` }, ...sceneLines(fin.scene)];
+  if (fin.photo) { // photo de la finale en dernier panneau (lot Galerie)
+    const phLine = scenePhotoLine(galleryPhotoById(fin.photo), fin.scene.title);
+    if (phLine) lines.push(phLine);
+  }
+  apPlayer.play(lines, sides);
 }
 
 /* ═══════════════ SCÈNES D'ÉVÉNEMENT INMANQUABLES (demande du
@@ -1940,7 +2024,7 @@ function pendingEventScenes() {
     .filter(([eid, f]) => f && f.scene && sceneLines(f.scene).length && !seen.finale[eid] && !eventStillActive(eid))
     .sort((a, b) => String((a[1] && a[1].preparedAt) || "").localeCompare(String((b[1] && b[1].preparedAt) || "")));
   for (const [eid, f] of finales) {
-    out.push({ type: "finale", eventId: eid, title: f.scene.title || "La résolution", lines: sceneLines(f.scene), pair: scenePair(f.scene), outcome: f.outcome || null });
+    out.push({ type: "finale", eventId: eid, title: f.scene.title || "La résolution", lines: sceneLines(f.scene), pair: scenePair(f.scene), outcome: f.outcome || null, photo: f.photo || null });
   }
   return out;
 }
@@ -1980,7 +2064,15 @@ function playEventAuto(item) {
   setAparteEventMode(true);
   $("#aparte-overlay").classList.add("event-priority"); // au-dessus de tout + bouton Fermer masqué (CSS) : la scène se lit jusqu'au bout
   const sides = {}; if (item.pair) { sides[item.pair[0]] = "left"; sides[item.pair[1]] = "right"; }
-  apPlayer.play([{ speaker: "narrateur", text: `Événement — « ${item.title} »` }, ...item.lines], sides);
+  const lines = [{ speaker: "narrateur", text: `Événement — « ${item.title} »` }, ...item.lines];
+  /* Photo de la finale (lot Galerie) : révélée EN DERNIER PANNEAU
+     de la lecture prioritaire — c'est le moment de la révélation,
+     la Galerie la démasque ensuite (drapeau « vu » posé en onEnd). */
+  if (item.type === "finale" && item.photo) {
+    const phLine = scenePhotoLine(galleryPhotoById(item.photo), item.title);
+    if (phLine) lines.push(phLine);
+  }
+  apPlayer.play(lines, sides);
 }
 function checkEventScenes() {
   if (!P || !MJ || eventAutoPlaying) return;
@@ -2000,7 +2092,10 @@ function playEventScene(id) {
   setAparteEventMode(true);
   const pair = scenePair(scene.script);
   const sides = {}; if (pair) { sides[pair[0]] = "left"; sides[pair[1]] = "right"; }
-  apPlayer.play([{ speaker: "narrateur", text: `Événement — « ${scene.title} »` }, ...sceneLines(scene.script)], sides);
+  const lines = [{ speaker: "narrateur", text: `Événement — « ${scene.title} »` }, ...sceneLines(scene.script)];
+  const phLine = linkedScenePhotoLine(scene); // générique : photo liée éventuelle, en dernier panneau
+  if (phLine) lines.push(phLine);
+  apPlayer.play(lines, sides);
 }
 
 /* ═══════════════ EXAMEN JLPT DE LA BIBLIOTHÈQUE (2026-12-01) ═══════════════
@@ -5673,6 +5768,8 @@ function playReturnScene(id) {
   currentPlay = { kind: "return", sceneId: id };
   setAparteEventMode(false);
   const lines = [{ speaker: "narrateur", text: `Retour de mission — « ${sc.title || "Sans titre"} »` }, ...sceneLines(sc.script)];
+  const phLine = linkedScenePhotoLine(sc); // générique : photo liée éventuelle, en dernier panneau
+  if (phLine) lines.push(phLine);
   apPlayer.play(lines, {});
 }
 
@@ -5692,9 +5789,21 @@ function renderReserveCard() {
 
 /* ═══════════════ GALERIE DES MISSIONS (colis photo, demande du joueur, 2026-12-01) ═══════════════
    Les photos sont générées par le MJ pendant les missions (input
-   colis_envoye) et déposées dans P.gallery ; l'appli ne fait que les
-   afficher : grille (vignette, titre, équipe, date) et plein écran
-   au toucher, avec légende. */
+   colis_envoye) et déposées dans P.gallery ; l'appli les affiche :
+   grille (vignette, titre, équipe, date) et plein écran au toucher,
+   avec légende. LOT GALERIE (2026-12-02) : en-tête compteur
+   « X photos », alerte douce à 100 photos (aucune limite dure) et
+   SUPPRESSION UNITAIRE par le joueur (bouton par photo + modale de
+   confirmation + tombstones galleryDeleted anti-résurrection). */
+/* Photos AFFICHABLES de la Galerie : ni tombstonées (supprimées
+   par le joueur — lot Galerie), ni masquées (photo d'une finale
+   d'événement pas encore révélée, hiddenEventPhotoIds). */
+function visibleGalleryPhotos() {
+  if (!P || !Array.isArray(P.gallery)) return [];
+  const hiddenPhotos = hiddenEventPhotoIds();
+  const del = galleryDeletedSet();
+  return P.gallery.filter(ph => ph && !hiddenPhotos.has(ph.id) && !del.has(ph.id));
+}
 function renderGalerie() {
   const box = $("#galerie-body");
   if (!box || !P) return;
@@ -5702,22 +5811,34 @@ function renderGalerie() {
      P.eventFinale) restent MASQUÉES tant que l'événement est actif
      ou que sa finale n'a pas été lue (hiddenEventPhotoIds) : la
      Galerie ne révèle rien de la fin d'un événement en avance. */
-  const hiddenPhotos = hiddenEventPhotoIds();
-  const photos = (Array.isArray(P.gallery) ? P.gallery : []).filter(ph => !hiddenPhotos.has(ph.id));
-  if (!photos.length) {
-    box.innerHTML = `<div class="card"><p class="empty-note">Aucune photo pour l'instant — envoie un appareil photo jetable à une équipe !</p></div>`;
-    return;
+  const photos = visibleGalleryPhotos();
+  /* En-tête : compteur « X photos » + alerte DOUCE à partir de 100
+     photos (décision du joueur : PAS de limite dure, jamais de
+     suppression automatique — un simple mot, et le tri se fait à
+     la main, photo par photo). */
+  let html = `<div class="card galerie-head"><span class="galerie-count">📸 ${photos.length} photo${photos.length > 1 ? "s" : ""}</span></div>`;
+  if (photos.length >= 100) {
+    html += `<div class="galerie-alert">Ta galerie commence à être bien remplie — tu peux supprimer les photos une par une si tu veux faire du tri.</div>`;
   }
-  box.innerHTML = `<div class="galerie-grid">${photos.map(ph => `
-    <button class="galerie-card" data-gallery="${ph.id}">
-      <img src="${ph.img}" alt="${ph.title || "Photo de mission"}" loading="lazy">
-      <span class="galerie-title">${ph.title || "Mission"}</span>
-      <span class="galerie-meta">${(ph.team || []).join(", ")}${ph.date ? ` · ${new Date(ph.date).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}` : ""}</span>
-    </button>`).join("")}</div>`;
+  if (!photos.length) {
+    html += `<div class="card"><p class="empty-note">Aucune photo pour l'instant — envoie un appareil photo jetable à une équipe !</p></div>`;
+  } else {
+    html += `<div class="galerie-grid">${photos.map(ph => `
+    <div class="galerie-card">
+      <button class="galerie-open" data-gallery="${ph.id}">
+        <img src="${ph.img}" alt="${ph.title || "Photo de mission"}" loading="lazy">
+        <span class="galerie-title">${ph.title || "Mission"}</span>
+        <span class="galerie-meta">${(ph.team || []).join(", ")}${ph.date ? ` · ${new Date(ph.date).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}` : ""}</span>
+      </button>
+      <button class="galerie-del" data-gallery-del="${ph.id}">Supprimer</button>
+    </div>`).join("")}</div>`;
+  }
+  box.innerHTML = html;
   box.querySelectorAll("[data-gallery]").forEach(b => b.addEventListener("click", () => openGalleryPhoto(b.dataset.gallery)));
+  box.querySelectorAll("[data-gallery-del]").forEach(b => b.addEventListener("click", () => askDeleteGalleryPhoto(b.dataset.galleryDel)));
 }
 function openGalleryPhoto(id) {
-  const ph = (P.gallery || []).find(x => x.id === id && !hiddenEventPhotoIds().has(x.id));
+  const ph = (P.gallery || []).find(x => x.id === id && !hiddenEventPhotoIds().has(x.id) && !galleryDeletedSet().has(x.id));
   if (!ph) return;
   $("#gallery-content").innerHTML = `
     <img class="gallery-full" src="${ph.img}" alt="${ph.title || "Photo de mission"}">
@@ -5727,6 +5848,46 @@ function openGalleryPhoto(id) {
 function closeGallery() { $("#gallery-overlay").classList.add("hidden"); }
 $("#btn-close-gallery").addEventListener("click", closeGallery);
 $("#gallery-overlay").addEventListener("click", e => { if (e.target.id === "gallery-overlay") closeGallery(); });
+
+/* ═══════════════ SUPPRESSION UNITAIRE D'UNE PHOTO (lot Galerie,
+   2026-12-02) ═══════════════════════════════════════════════════
+   Chaque photo a son bouton « Supprimer » ; la confirmation retire
+   l'entrée de P.gallery ET pose son id dans P.galleryDeleted
+   (tombstones) DANS LA MÊME ÉCRITURE : le filet d'adoption de
+   syncPlayerFromMJ fusionne les tombstones par union et retire
+   les photos tombstonées de tout état adopté — la suppression
+   survit donc aux adoptions basées sur des instantanés antérieurs.
+   Suppression journalisée (input photo_supprimee) pour la
+   traçabilité MJ. Aucune suppression automatique n'existe. */
+let galleryDelTarget = null;
+function askDeleteGalleryPhoto(id) {
+  const ph = (P.gallery || []).find(x => x.id === id);
+  if (!ph) return;
+  galleryDelTarget = id;
+  $("#gallery-del-text").textContent = `« ${ph.title || "Photo"} » — elle disparaîtra définitivement de ta galerie.`;
+  $("#gallery-del-overlay").classList.remove("hidden");
+}
+function cancelDeleteGalleryPhoto() {
+  galleryDelTarget = null;
+  $("#gallery-del-overlay").classList.add("hidden");
+}
+function confirmDeleteGalleryPhoto() {
+  const id = galleryDelTarget;
+  cancelDeleteGalleryPhoto();
+  if (!id || !P) return;
+  P.gallery = (Array.isArray(P.gallery) ? P.gallery : []).filter(ph => !ph || ph.id !== id);
+  if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = [];
+  if (!P.galleryDeleted.includes(id)) P.galleryDeleted.push(id);
+  logInput("photo_supprimee", { galleryId: id });
+  save(); // pousse l'état (galerie réduite + tombstone) par le canal normal
+  closeGallery();
+  renderGalerie();
+  toast("🗑 Photo supprimée de ta galerie.");
+}
+$("#btn-gallery-del-confirm").addEventListener("click", confirmDeleteGalleryPhoto);
+$("#btn-gallery-del-cancel").addEventListener("click", cancelDeleteGalleryPhoto);
+$("#btn-close-gallery-del").addEventListener("click", cancelDeleteGalleryPhoto);
+$("#gallery-del-overlay").addEventListener("click", e => { if (e.target.id === "gallery-del-overlay") cancelDeleteGalleryPhoto(); });
 
 /* ═══════════════ CARACTÈRE RÉVÉLÉ AU REGISTRE (amendement du joueur, 2026-12-01) ═══════════════
    Le caractère d'un résident (champ MJ `caracterePublic` de sa fiche)
@@ -7178,6 +7339,25 @@ function makePlayer(prefix, onEnd, opts) {
   function show() {
     const line = lines[idx];
     if (!line) { end(); return; }
+    /* PANNEAU PHOTO (lot Galerie, 2026-12-02) : une ligne portant
+       photoImg est le DERNIER panneau de la scène — la photo liée
+       s'affiche dans le plateau (panneau #<prefix>-photo, présent
+       sur le plateau des apartés), les personnages s'effacent et
+       la boîte de dialogue porte la mention exacte. Toute autre
+       ligne masque le panneau. */
+    const photoEl = $("#" + prefix + "-photo");
+    if (line.photoImg) {
+      if (photoEl) {
+        const img = photoEl.querySelector("img");
+        if (img && img.getAttribute("src") !== line.photoImg) img.src = line.photoImg;
+        photoEl.classList.remove("hidden");
+      }
+      artL.classList.add("hidden"); artR.classList.add("hidden");
+      $("#" + prefix + "-name").textContent = line.photoTitle || "Photo souvenir";
+      $("#" + prefix + "-text").textContent = "Photo ajoutée à la galerie";
+      return;
+    }
+    if (photoEl) photoEl.classList.add("hidden");
     const info = speakerArt(line.speaker, line);
     $("#" + prefix + "-name").textContent = line.speaker === "narrateur" ? "· · ·" : (info ? info.name : line.speaker);
     $("#" + prefix + "-text").textContent = line.text;
@@ -7226,6 +7406,7 @@ function makePlayer(prefix, onEnd, opts) {
       }
       artL.dataset.artkey = ""; artR.dataset.artkey = "";
       artL.removeAttribute("src"); artR.removeAttribute("src");
+      const photoEl0 = $("#" + prefix + "-photo"); if (photoEl0) photoEl0.classList.add("hidden"); // panneau photo refermé à chaque nouvelle lecture
       $("#" + (prefix === "vn" ? "vn" : "aparte") + "-overlay").classList.remove("hidden");
       show();
     },
@@ -7332,10 +7513,11 @@ const apPlayer = makePlayer("ap", () => {
      lecture qui vient de finir) part aussitôt qu'il se referme. */
   setTimeout(() => checkEventScenes(), 60);
 }, { okubaPoses: true }); // apartés + événements : poses animées, comme l'ouverture (purge du rendu 3D, 2026-12-01)
-function playScriptObject(sc, fallbackTitle) {
+function playScriptObject(sc, fallbackTitle, finalLine) {
   const sides = {}; if (Array.isArray(sc.pair)) { sides[sc.pair[0]] = "left"; sides[sc.pair[1]] = "right"; }
   // carte de titre du plateau (première « ligne »)
   const lines = [{ speaker: "narrateur", text: `Aparté — « ${sc.title || fallbackTitle} »` }, ...sc.lines];
+  if (finalLine) lines.push(finalLine); // photo liée : dernier panneau (lot Galerie)
   apPlayer.play(lines, sides);
 }
 function playAparte(scriptId) {
@@ -7350,7 +7532,10 @@ function playReadyAparte(id) {
   if (!entry || !entry.script) return;
   currentPlay = { kind: "ready", id };
   setAparteEventMode(false);
-  playScriptObject(entry.script, entry.title);
+  // Photo du duo (palier 45) : affichée en dernier panneau si une
+  // photo est liée à cet aparté (lien explicite ou repli — voir
+  // aparteGalleryPhoto) ; aucun panneau sinon.
+  playScriptObject(entry.script, entry.title, scenePhotoLine(aparteGalleryPhoto(entry), entry.title));
 }
 $("#ap-box").addEventListener("click", () => apPlayer.next());
 $("#ap-close").addEventListener("click", () => {

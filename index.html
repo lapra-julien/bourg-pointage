@@ -706,6 +706,25 @@
     </div>
   </div>
 
+  <!-- ══════════ CONFIRMATION DE SUPPRESSION D'UNE PHOTO (lot Galerie, 2026-12-02) ══════════
+       Suppression UNITAIRE et définitive : la confirmation retire
+       l'entrée de player_state.data.gallery ET pose un tombstone
+       dans player_state.data.galleryDeleted (voir app.js) — aucune
+       suppression automatique n'existe nulle part dans le jeu. -->
+  <div id="gallery-del-overlay" class="overlay center hidden">
+    <div class="overlay-box fiche-box">
+      <div class="overlay-head">
+        <h3>Supprimer définitivement cette photo ?</h3>
+        <button class="close-btn" id="btn-close-gallery-del">✕</button>
+      </div>
+      <p id="gallery-del-text" class="gallery-del-text"></p>
+      <div class="btn-row gallery-del-btns">
+        <button class="action-btn gallery-del-confirm" id="btn-gallery-del-confirm">Supprimer</button>
+        <button class="action-btn" id="btn-gallery-del-cancel">Annuler</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ══════════ LECTEUR VISUAL NOVEL (scène d'ouverture) ══════════ -->
   <div id="vn-overlay" class="vn-overlay hidden">
     <div class="vn-stage" id="vn-stage">
@@ -729,6 +748,15 @@
       <div id="ap-event-banner" class="ap-event-banner hidden">★ Événement ★</div>
       <img id="ap-art-left" class="vn-art left hidden" alt="">
       <img id="ap-art-right" class="vn-art right hidden" alt="">
+      <!-- Panneau PHOTO de fin de scène (lot Galerie, 2026-12-02) :
+           affiché par le lecteur comme DERNIER panneau quand la
+           scène a une photo liée (aparté palier 45, finale
+           d'événement…) — la mention exacte est portée par la
+           légende ; masqué pour toute ligne ordinaire. -->
+      <div id="ap-photo" class="ap-photo hidden">
+        <img id="ap-photo-img" alt="Photo souvenir">
+        <p class="ap-photo-caption">Photo ajoutée à la galerie</p>
+      </div>
       <div class="vn-box" id="ap-box">
         <div class="vn-name" id="ap-name"></div>
         <p class="vn-text" id="ap-text"></p>
