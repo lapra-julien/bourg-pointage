@@ -64,6 +64,8 @@ function defaultPlayer() {
     claimedMissions: [], // ids des missions dont la récompense a été RÉCUPÉRÉE, tous chemins confondus (carte de célébration, carte « Pendant ton absence », versement immédiat du ticker en pleine session) — champ propre au joueur ; filet d'adoption dans syncPlayerFromMJ : une récompense récupérée ne redevient jamais récupérable
     quiz: { nextAt: null, reserve: [] }, // QUIZ D'OKUBA (2026-12-01) — champ propre au joueur : nextAt = fin du délai d'1 h entre deux quiz (null = prêt) ; reserve = colis gagnés sans équipe éligible, en attente d'envoi [{id}] (max 2)
     cards: { owned: [], totalDrawn: 0 }, // BOOSTERS DE CARTES JAPONAISES (2026-12-02) — champ propre au joueur : owned = ids des cartes du catalogue MJ possédées (jamais de doublon, par construction du tirage) ; totalDrawn = nombre total de cartes tirées
+    cardStats: {},         // MAÎTRISE PAR CARTE (2026-12-02) — champ propre au joueur, le MJ ne l'écrit jamais : id de carte -> { seen, ok, ko, streak, dirs:[directions réussies dans la série], mastered, fragile, everMastered } ; alimenté EN DIRECT par la révision libre, l'examen et le quiz (voir recordCardResult) ; filet d'adoption dans syncPlayerFromMJ (l'entrée la plus avancée gagne, par carte)
+    tickets: [],           // TICKETS DE CAISSE REPAS (2026-12-02) — l'appli ajoute { id, at, status:"pending" } à l'envoi (voir sendMealTicket) ; le MJ complète ensuite l'entrée EN PLACE : status "done" + result { items:[{name,kcal,prot}], totalKcal, totalProt, estimated, note } ou status "unreadable" (+ note) ; filet d'adoption : union par id, l'entrée distante fait foi pour les ids partagés (c'est elle qui porte le résultat)
     baies: 40,             // BAIES (2026-12-02) — deuxième ressource, séparée des Potins : la monnaie des BOOSTERS (40 Baies le paquet), gagnée par l'étude du japonais (crédits MJ) et les missions (rewardBaies). 40 = le cadeau de lancement (un premier booster offert), posé une seule fois à la première initialisation du champ (voir loadPlayer et le filet d'adoption)
     quizPool: [],          // stock de questions du quiz, écrit par le MJ dans l'état partagé : [{q, choices:[4], answer, notion}] — l'appli CONSOMME la question affichée (seule écriture qu'elle fait sur ce champ MJ)
     quizConsumed: [],      // textes des questions déjà consommées (filet anti-résurrection à l'adoption MJ) — champ propre au joueur
@@ -88,7 +90,7 @@ function defaultPlayer() {
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -254,6 +256,8 @@ async function syncPlayerFromMJ() {
     const prevGymStart = P.gymCountdownStart || null;
     const prevDayResultsSeen = P.dayResultsSeen || null;
     const prevCards = (P && P.cards && typeof P.cards === "object") ? P.cards : { owned: [], totalDrawn: 0 };
+    const prevCardStats = (P && P.cardStats && typeof P.cardStats === "object" && !Array.isArray(P.cardStats)) ? P.cardStats : {};
+    const prevTickets = (P && Array.isArray(P.tickets)) ? P.tickets : [];
     const prevBaies = (P && typeof P.baies === "number") ? P.baies : null;
     const prevStamps = (P && P.stamps) || {};
     P = remote;
@@ -276,6 +280,8 @@ async function syncPlayerFromMJ() {
     if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 };
     if (!Array.isArray(P.cards.owned)) P.cards.owned = [];
     if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length;
+    if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {};
+    if (!Array.isArray(P.tickets)) P.tickets = [];
     /* Filet « Baies » (2026-12-02) : si l'état adopté ne porte pas
        encore le champ (instantané antérieur à la ressource), le solde
        local fait foi ; si aucun des deux ne le porte, le cadeau de
@@ -336,6 +342,35 @@ async function syncPlayerFromMJ() {
        jamais perdre une carte payée et tirée. */
     P.cards.owned = [...new Set([...P.cards.owned, ...(Array.isArray(prevCards.owned) ? prevCards.owned : [])])];
     P.cards.totalDrawn = Math.max(P.cards.totalDrawn || 0, prevCards.totalDrawn || 0, P.cards.owned.length);
+    /* Filet « maîtrise des cartes » (2026-12-02) : P.cardStats est un
+       champ propre au joueur (le MJ ne l'écrit jamais) — fusion PAR
+       CARTE : pour chaque id présent d'un côté ou de l'autre, on garde
+       l'entrée la plus avancée (le plus grand `seen`), pour qu'une
+       adoption basée sur un instantané antérieur ne fasse jamais
+       reculer une maîtrise gagnée entre-temps. */
+    {
+      const mergedStats = {};
+      const statSeen = s => (s && typeof s.seen === "number" ? s.seen : -1);
+      for (const src of [P.cardStats, prevCardStats]) {
+        for (const [cid, s] of Object.entries(src || {})) {
+          if (!s || typeof s !== "object") continue;
+          if (!(cid in mergedStats) || statSeen(s) >= statSeen(mergedStats[cid])) mergedStats[cid] = s;
+        }
+      }
+      P.cardStats = mergedStats;
+    }
+    /* Filet « tickets de caisse » (2026-12-02) : union par id — un
+       ticket envoyé localement après le dernier instantané lu par le
+       MJ (donc absent de l'état adopté) est conservé avec son statut
+       « pending » ; pour les ids partagés, l'entrée DISTANTE fait foi
+       (c'est elle que le MJ complète : status + result). Les entrées
+       existantes ne sont jamais écrasées par la fusion. */
+    {
+      const byId = new Map();
+      for (const t of P.tickets) if (t && t.id) byId.set(t.id, t);
+      for (const t of prevTickets) if (t && t.id && !byId.has(t.id)) byId.set(t.id, t);
+      P.tickets = [...byId.values()].sort((a, b) => String(a.at || "").localeCompare(String(b.at || "")));
+    }
     /* Filet « quiz d'Okuba » (2026-12-01) : P.quiz est un champ propre
        au joueur — l'adoption ne doit ni rouvrir un quiz déjà joué
        (nextAt : le plus tardif des deux fait foi) ni perdre un colis
@@ -350,7 +385,7 @@ async function syncPlayerFromMJ() {
     const nextAts = [prevQuiz.nextAt, P.quiz.nextAt].filter(Boolean).map(t => Date.parse(t)).filter(n => !isNaN(n));
     P.quiz = { nextAt: nextAts.length ? new Date(Math.max(...nextAts)).toISOString() : null, reserve: reserveUnion.slice(0, 2) };
     P.quizConsumed = [...new Set([...prevConsumed, ...P.quizConsumed])].slice(-50);
-    if (P.quizConsumed.length) P.quizPool = P.quizPool.filter(q => !P.quizConsumed.includes(q && q.q));
+    if (P.quizConsumed.length) P.quizPool = P.quizPool.filter(q => !P.quizConsumed.includes(quizQuestionKey(q)));
     for (const lr of prevReturns) {
       if (!lr || !lr.watched) continue;
       const rr = P.returnScenes.find(x => x && x.id === lr.id);
@@ -1421,7 +1456,7 @@ function examCorrectionRows(ex, answers) {
     const mine = answers ? answers[i] : undefined;
     const ok = mine === q.answer;
     return `<div class="exam-review ${ok ? "ok" : "ko"}">
-      <p class="exam-review-q"><span class="exam-review-mark">${ok ? "✓" : "✗"}</span> ${q.q} <span class="exam-notion">${q.notion || ""}</span></p>
+      <p class="exam-review-q"><span class="exam-review-mark">${ok ? "✓" : "✗"}</span> ${questionReviewLabel(q)} <span class="exam-notion">${q.notion || ""}</span></p>
       ${ok
         ? `<p class="exam-review-a">Bonne réponse : <strong>${q.choices[q.answer]}</strong></p>`
         : `<p class="exam-review-a mine">Ta réponse : <strong>${typeof mine === "number" && q.choices[mine] !== undefined ? q.choices[mine] : "—"}</strong></p>
@@ -1477,6 +1512,58 @@ function examHistoryHTML(excludeDate) {
    `onerror` la retire (jamais d'icône cassée). Le corrigé de
    l'examen n'affiche PAS l'icône : la notion y est déjà visible,
    ce serait redondant. */
+/* ── Question = LA CARTE elle-même (modes à masquage, 2026-12-02) ──
+   Nouveau format de question { cardId, dir, choices, answer, notion,
+   sentence? } : l'énoncé n'est plus un texte mais la carte du
+   catalogue rendue au gabarit V4, la partie testée FLOUTÉE en CSS :
+   « sens » → recto seul ; « lecture » → recto, lecture floutée (le
+   verso, dont l'exemple annoté trahirait la lecture, n'est pas
+   montré) ; « mot » → verso, notion + lecture floutées dans le
+   bandeau et exemple flouté (il contient le mot), sens visible ;
+   « kanji » → recto (notion floutée, lecture visible) + verso
+   (notion et exemple floutés, sens visible) ; « phrase » → la phrase
+   d'exemple (champ sentence, trou déjà placé par le MJ : les suites
+   de ＿/□/▢ deviennent la pastille du trou) affichée en grand + la
+   carte avec notion ET lecture floutées, sans traduction FR.
+   Repli strict : sans cardId/dir valides ou carte introuvable,
+   chaîne vide — les appelants retombent sur le rendu textuel
+   historique (l'examen du jour et le quizPool actuels, ancien
+   format, fonctionnent donc à l'identique). */
+const Q_DIR_LABEL = {
+  sens: "Que signifie cette carte ?",
+  lecture: "Quelle est la lecture de la notion de cette carte ?",
+  mot: "Quel mot se cache derrière ce sens ?",
+  kanji: "Quelle notion correspond à cette lecture et à ce sens ?",
+  phrase: "Complète la phrase : que manque-t-il à la place du trou ?"
+};
+const Q_DIR_SHORT = { sens: "sens", lecture: "lecture", mot: "mot depuis le sens", kanji: "kanji / forme", phrase: "phrase à trou" };
+function cardQuestionHTML(q) {
+  if (!q || !q.cardId || !q.dir) return "";
+  const card = bcCardById(q.cardId);
+  if (!card) return "";
+  let faces = "";
+  if (q.dir === "sens") faces = `<div class="q-face">${cardRectoHTML(card)}</div>`;
+  else if (q.dir === "lecture") faces = `<div class="q-face">${cardRectoHTML(card, { blurReading: true })}</div>`;
+  else if (q.dir === "mot") faces = `<div class="q-face">${cardVersoHTML(card, { blurNotion: true, blurReading: true, blurExemple: true })}</div>`;
+  else if (q.dir === "kanji") faces = `<div class="q-face">${cardRectoHTML(card, { blurNotion: true })}</div><div class="q-face">${cardVersoHTML(card, { blurNotion: true, blurExemple: true })}</div>`;
+  else if (q.dir === "phrase") {
+    if (!q.sentence) return "";
+    const sentence = String(q.sentence).replace(/＿+|□+|▢+/g, `<span class="q-blank">？？？</span>`);
+    faces = `<div class="q-sentence">${sentence}</div><div class="q-face">${cardRectoHTML(card, { blurNotion: true, blurReading: true })}</div>`;
+  } else return "";
+  return `<div class="q-card-wrap">${faces}</div><p class="q-dir-label">${Q_DIR_LABEL[q.dir]}</p>`;
+}
+/* Libellé d'une question dans le CORRIGÉ (la notion y est visible,
+   c'est pédagogique) : texte historique pour l'ancien format,
+   « 🃏 notion (lecture) — direction » pour le format carte. */
+function questionReviewLabel(q) {
+  if (q && q.cardId && q.dir) {
+    const card = bcCardById(q.cardId);
+    const t = card ? `${bcEsc(card.title)}${card.reading ? ` (${bcEsc(card.reading)})` : ""}` : bcEsc(q.notion || "Carte");
+    return `🃏 ${t} — ${Q_DIR_SHORT[q.dir] || "carte"}`;
+  }
+  return q ? q.q : "";
+}
 function questionCardIconHTML(q) {
   if (!q || !q.cardId) return "";
   const card = bcCardById(q.cardId);
@@ -1529,11 +1616,12 @@ function renderExam() {
     const q = ex.questions[examRun.idx];
     const n = ex.questions.length;
     const qIcon = questionCardIconHTML(q);
+    const cardQ = cardQuestionHTML(q); // format carte (2026-12-02) : la question EST la carte, partie testée floutée ; "" pour l'ancien format textuel
     html = `<div class="lieu-action-card exam-card">
       <div class="exam-progress-line"><span>Question ${examRun.idx + 1}/${n}</span></div>
       ${"" /* NOTION MASQUÉE pendant l'épreuve (bug signalé par le joueur, 2026-12-02, même écueil que le quiz) : q.notion n'apparaît plus dans la vue question — elle reste affichée dans le CORRIGÉ (examCorrectionRows), où elle est pédagogique. */}
       <div class="exam-progress"><div class="exam-progress-bar" style="width:${Math.round(examRun.idx / n * 100)}%"></div></div>
-      ${qIcon ? `<div class="exam-q-row">${qIcon}<p class="exam-q">${q.q}</p></div>` : `<p class="exam-q">${q.q}</p>`}
+      ${cardQ ? `<div class="exam-q-card">${cardQ}</div>` : qIcon ? `<div class="exam-q-row">${qIcon}<p class="exam-q">${q.q}</p></div>` : `<p class="exam-q">${q.q}</p>`}
       <div class="exam-choices">
         ${q.choices.map((c, i) => `<button class="exam-choice" data-idx="${i}">${c}</button>`).join("")}
       </div>
@@ -1571,6 +1659,9 @@ function finishExam(ex) {
   let score = 0;
   const missed = [];
   ex.questions.forEach((q, i) => { if (answers[i] === q.answer) score++; else missed.push(q.notion || ""); });
+  // Maîtrise par carte (2026-12-02) : chaque réponse à une question
+  // au format carte alimente les stats de sa carte (direction = q.dir).
+  ex.questions.forEach((q, i) => { if (q && q.cardId) recordCardResult(q.cardId, answers[i] === q.answer, q.dir || "sens"); });
   examRun.score = score;
   const entry = { gameDate: todayStr(), score, total: ex.questions.length, missed, answers, at: new Date().toISOString() };
   if (!Array.isArray(P.examResults)) P.examResults = [];
@@ -1600,8 +1691,65 @@ function finishExam(ex) {
    UN input `revision_libre` { failedCardIds, seen, known } part au
    MJ via logInput — il rendra ces cartes prioritaires dans les
    examens et quiz futurs. Aucune autre écriture côté MJ : la
-   session ne mute ni l'état joueur, ni les soldes, ni les jauges. */
-let revisionRun = null; // { queue:[ids], pos, flipped, seen, known, failedIds:[], failedSet:Set, over, logged }
+   session ne touche ni aux soldes, ni aux jauges, ni aux stamps.
+   (2026-12-02 : elle alimente en revanche P.cardStats, la maîtrise
+   par carte — champ propre au joueur, voir recordCardResult.) */
+let revisionRun = null; // { queue:[ids], pos, flipped, seen, known, failedIds:[], failedSet:Set, over, logged, curMode, curDir, curFor }
+/* ── Modes de test à masquage (validés par le joueur, 2026-12-02) ──
+   La révision ne présente plus toujours la carte dans le même sens :
+   le joueur choisit le mode AVANT la session (ou « Mélangé » : un
+   masque tiré par carte parmi les modes applicables). La partie
+   cachée n'est PAS dans le DOM avant révélation (les gabarits
+   reçoivent des options hide* qui remplacent le champ par un
+   placeholder, jamais par son contenu) ; toucher retourne la carte
+   vers la face complète, puis « Je savais / À revoir » comme avant.
+   Applicabilité : pas de lecture distincte de la notion → pas de
+   mode Lecture ; pour la grammaire, la « notion » est la forme.
+   Directions comptées pour la maîtrise : classique → « sens »,
+   sens seul → « mot ». Tirage : les cartes MAÎTRISÉES ont un poids
+   ÷ 3 (elles sortent plus tard/moins souvent, jamais exclues). */
+const REV_MODES = [
+  { id: "classique", label: "Classique", dir: "sens", desc: "Notion + lecture affichées → retrouve le sens (le mode habituel)." },
+  { id: "lecture", label: "Lecture masquée", dir: "lecture", desc: "La notion seule, lecture cachée → retrouve sa lecture." },
+  { id: "sens", label: "Sens seul", dir: "mot", desc: "Le sens seul, notion et lecture cachées → retrouve le mot et sa lecture." },
+  { id: "kanji", label: "Kanji masqué", dir: "kanji", desc: "Lecture + sens affichés, notion cachée → retrouve le kanji / la forme." },
+  { id: "melange", label: "Mélangé", dir: null, desc: "Un masque différent à chaque carte, tiré parmi ceux qu'elle permet." }
+];
+let revisionMode = "classique";
+function revApplicableModes(card) {
+  const modes = ["classique", "sens", "kanji"];
+  if (card && card.reading && String(card.reading).trim() && card.reading !== card.title) modes.splice(1, 0, "lecture");
+  return modes;
+}
+function revResolveMode(card) {
+  const app = revApplicableModes(card);
+  if (revisionMode !== "melange") return app.includes(revisionMode) ? revisionMode : "classique";
+  return app[Math.floor(Math.random() * app.length)];
+}
+const revModeDir = mode => (REV_MODES.find(m => m.id === mode) || REV_MODES[0]).dir || "sens";
+/* File pondérée : clé aléatoire rand^(1/poids) triée décroissante —
+   poids 1/3 pour les maîtrisées → clés stochastiquement plus petites
+   → elles arrivent plus loin dans la file, sans jamais en sortir. */
+function revisionWeightedQueue(pool) {
+  return pool
+    .map(c => ({ id: c.id, key: Math.pow(Math.random(), cardIsMastered(c.id) ? 3 : 1) }))
+    .sort((a, b) => b.key - a.key)
+    .map(x => x.id);
+}
+/* Flip de révision selon le mode : face « question » à champs cachés
+   (absents du DOM), face « réponse » complète permettant de se juger. */
+function revisionFlipHTML(card, mode) {
+  if (!mode || mode === "classique") return cardFlipHTML(card);
+  let front, back;
+  if (mode === "lecture") { front = cardRectoHTML(card, { hideReading: true }); back = cardVersoHTML(card); }
+  else if (mode === "sens") { front = cardVersoHTML(card, { hideNotion: true, hideReading: true, hideExemple: true }); back = cardVersoHTML(card); }
+  else if (mode === "kanji") { front = cardVersoHTML(card, { hideNotion: true, hideExemple: true }); back = cardRectoHTML(card); }
+  else return cardFlipHTML(card);
+  return `<div class="bc-flip"><div class="bc-flip-inner">
+    <div class="bc-face bc-front">${front}</div>
+    <div class="bc-face bc-back">${back}</div>
+  </div></div>`;
+}
 function revisionPool() {
   const cat = cardCatalogue(); if (!cat) return [];
   const owned = cardsOwnedSet();
@@ -1618,11 +1766,17 @@ function renderRevisionEntry() {
     </div>`;
     return;
   }
+  const curMode = REV_MODES.find(m => m.id === revisionMode) || REV_MODES[0];
   slot.innerHTML = `<div class="lieu-action-card revision-entry">
     <p>🔁 <strong>Révision libre</strong> — entraînement sans enjeu, illimité : aucune récompense, juste pour le plaisir de réviser.</p>
     <p class="exam-note">Des cartes de <strong>ta collection (${pool.length})</strong> sortent au hasard. Retourne chaque carte, dis si tu savais : les « À revoir » reviennent jusqu'à ce que tu les saches — et elles deviendront prioritaires dans tes prochains tests.</p>
+    <div class="rev-mode-row" role="group" aria-label="Mode de révision">
+      ${REV_MODES.map(m => `<button class="rev-mode-chip${revisionMode === m.id ? " active" : ""}" data-revmode="${m.id}">${m.label}</button>`).join("")}
+    </div>
+    <p class="exam-note rev-mode-desc">${curMode.desc}</p>
     <button class="action-btn" id="revision-start-btn">Commencer la révision</button>
   </div>`;
+  slot.querySelectorAll("[data-revmode]").forEach(b => b.addEventListener("click", () => { revisionMode = b.dataset.revmode; renderRevisionEntry(); }));
   slot.querySelector("#revision-start-btn").addEventListener("click", startRevision);
 }
 function shuffleIds(ids) {
@@ -1633,7 +1787,7 @@ function shuffleIds(ids) {
 function startRevision() {
   const pool = revisionPool();
   if (!pool.length) { toast("🔁 Ta collection est encore vide — ouvre des boosters au " + SHOP_NAME + " !"); return; }
-  revisionRun = { queue: shuffleIds(pool.map(c => c.id)), pos: 0, flipped: false, seen: 0, known: 0, failedIds: [], failedSet: new Set(), over: false, logged: false };
+  revisionRun = { queue: revisionWeightedQueue(pool), pos: 0, flipped: false, seen: 0, known: 0, failedIds: [], failedSet: new Set(), over: false, logged: false, curMode: null, curDir: "sens", curFor: null };
   $("#revision-overlay").classList.remove("hidden");
   renderRevision();
 }
@@ -1648,16 +1802,21 @@ function renderRevision() {
   if (run.over) { renderRevisionRecap(); return; }
   const card = revisionCurrentCard();
   if (!card) { finishRevision(); return; }
+  /* Mode effectif de CETTE présentation (résolu une fois par carte
+     affichée : en Mélangé, il ne re-tire pas au simple retournement). */
+  const forKey = run.pos + ":" + card.id;
+  if (run.curFor !== forKey) { run.curMode = revResolveMode(card); run.curDir = revModeDir(run.curMode); run.curFor = forKey; }
+  const modeLabel = (REV_MODES.find(m => m.id === run.curMode) || REV_MODES[0]).label;
   const restantes = run.queue.length - run.pos;
   box.innerHTML = `
     <p class="rev-progress">Vues : <strong>${run.seen}</strong> · Sues : <strong>${run.known}</strong> · À revoir : <strong>${run.failedIds.length}</strong><br>
-    <span class="rev-restantes">Encore ${restantes} carte(s) dans la file</span></p>
-    <div class="revision-card">${cardFlipHTML(card)}</div>
+    <span class="rev-restantes">Encore ${restantes} carte(s) dans la file · Mode : <strong>${modeLabel}</strong></span></p>
+    <div class="revision-card">${revisionFlipHTML(card, run.curMode)}</div>
     ${run.flipped ? `
       <div class="rev-actions">
         <button class="rev-btn rev-known" id="rev-btn-known">Je savais ✓</button>
         <button class="rev-btn rev-review" id="rev-btn-review">À revoir ✗</button>
-      </div>` : `<p class="bst-hint">Touche la carte pour voir le verso (sens + exemple).</p>`}
+      </div>` : `<p class="bst-hint">${run.curMode === "classique" ? "Touche la carte pour voir le verso (sens + exemple)." : "Touche la carte pour révéler la partie cachée et te vérifier."}</p>`}
     <button class="rev-stop" id="rev-btn-stop">Arrêter la session</button>`;
   const flip = box.querySelector(".bc-flip");
   if (run.flipped) flip.classList.add("flipped");
@@ -1675,6 +1834,7 @@ function revisionAnswer(knew) {
   if (!run || run.over || !run.flipped) return; // on ne juge qu'après révélation du verso
   const card = revisionCurrentCard();
   if (!card) { finishRevision(); return; }
+  recordCardResult(card.id, knew, run.curDir || "sens"); // maîtrise par carte (2026-12-02) : chaque évaluation compte, dans la direction du mode joué
   run.seen++;
   if (knew) run.known++;
   else {
@@ -1880,6 +2040,7 @@ function renderMealJournal() {
       ${editingMealId === m.id ? `<span class="meal-edit-row">${[1, 2, 3, 4, 5].map(c => `<button class="meal-portion${c === m.cran ? " selected" : ""}" data-meal-portion="${m.id}:${c}">${PORTIONS[c]}</button>`).join("")}</span>` : ""}
     </li>`).join("")
     : `<li class="day-log-empty">Aucun repas noté pour l'instant aujourd'hui.</li>`;
+  renderTickets(); // la zone « Tickets de caisse » vit dans la même carte Repas : elle suit les mêmes rafraîchissements (saisies, lieux, adoption)
 }
 $("#meal-journal").addEventListener("click", e => {
   const del = e.target.closest("[data-meal-del]");
@@ -1898,8 +2059,14 @@ $("#meal-journal").addEventListener("click", e => {
    provisoire : le jugement définitif tombe le lendemain matin.
    Provisional absent ou d'une autre journée de jeu → état neutre. */
 const KCAL_TARGET = 2400;
+/* Bande Plante UNILATÉRALE (correction du joueur, 2026-12-02) : seul
+   l'EXCÈS est sanctionné — un total inférieur ou égal à la cible
+   (+10 %) vaut 5 points, le manque n'est jamais un écart. L'écart est
+   donc SIGNÉ : (kcal − cible) / cible ; ≤ +10 % → 5 ; +10–20 % → 3 ;
+   +20–30 % → 1 ; au-delà → 0. Même règle que le jugement définitif
+   du guetteur MJ (ADN §16, 2026-12-02 09:07). */
 function planteBand(kcal) {
-  const ecart = Math.abs(kcal - KCAL_TARGET) / KCAL_TARGET;
+  const ecart = (kcal - KCAL_TARGET) / KCAL_TARGET;
   return ecart <= .10 ? 5 : ecart <= .20 ? 3 : ecart <= .30 ? 1 : 0;
 }
 function renderProvisional() {
@@ -1912,7 +2079,7 @@ function renderProvisional() {
   }
   el.innerHTML = `
     <p class="prov-line">${icon("flame")} Calories estimées : <strong>${pv.kcalEst} / ${KCAL_TARGET} kcal</strong> <span class="prov-sub">(${pv.mealsCount} repas pris en compte)</span></p>
-    <p class="prov-line">${icon("miracle-seed")} Bande Plante provisoire : <strong>${planteBand(pv.kcalEst)} point(s)</strong> <span class="prov-sub">(±10 % → 5 · ±20 % → 3 · ±30 % → 1 · au-delà → 0)</span></p>
+    <p class="prov-line">${icon("miracle-seed")} Bande Plante provisoire : <strong>${planteBand(pv.kcalEst)} point(s)</strong> <span class="prov-sub">(cible ou moins → 5 · excès +10–20 % → 3 · +20–30 % → 1 · au-delà → 0)</span></p>
     <p class="prov-line">${icon("protein")} Protéines estimées : <strong>${pv.proteinEst} g</strong></p>
     <p class="card-note prov-note">Score provisoire — jugement définitif demain matin.</p>`;
 }
@@ -1932,6 +2099,89 @@ $("#meal-photo").addEventListener("change", e => {
     : "📷 Photo reçue et notée au journal du jour — Potins de saisie épuisés pour aujourd'hui (5 entrées max) : le MJ l'estimera quand même pour le jugement de ce soir.");
   e.target.value = "";
 });
+
+/* ── Ticket de caisse = repas complet (demande du joueur, 2026-12-02) ──
+   Pour les repas achetés (konbini notamment), le joueur envoie la
+   photo de son TICKET DE CAISSE depuis la carte Repas (le même
+   panneau, visible aux Jardins comme à la Pointeuse) : l'appli
+   redimensionne l'image (canvas, max 1200 px de large, JPEG q≈0,8),
+   journalise UN input `ticket_repas` { ticketId, photoDataUrl, at }
+   via logInput (donc la file d'attente hors-ligne habituelle) et
+   ajoute une entrée { id, at, status:"pending" } à P.tickets.
+   Le MJ lit le ticket, recherche les valeurs des produits et
+   complète l'entrée EN PLACE : status "done" + result { items:
+   [{name,kcal,prot}], totalKcal, totalProt, estimated, note }, ou
+   status "unreadable" (+ note). C'est le MJ qui applique alors le
+   provisoire et le jugement du soir : l'envoi ne crédite AUCUN Potin
+   et n'ajoute RIEN au provisoire côté appli. L'appli ne fait que
+   lire/afficher les tickets du jour de jeu courant (renderTickets) —
+   aucun calcul nutritionnel côté appli. */
+let ticketSeq = 0;
+function resizeImageToDataUrl(file, maxW, quality) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, (maxW || 1200) / (img.naturalWidth || maxW || 1200));
+        const w = Math.max(1, Math.round((img.naturalWidth || maxW || 1200) * scale));
+        const h = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+        const cv = document.createElement("canvas");
+        cv.width = w; cv.height = h;
+        cv.getContext("2d").drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(url);
+        resolve(cv.toDataURL("image/jpeg", quality || 0.8));
+      } catch (err) { URL.revokeObjectURL(url); reject(err); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("image illisible")); };
+    img.src = url;
+  });
+}
+async function sendMealTicket(file) {
+  if (!file) return;
+  let dataUrl;
+  try { dataUrl = await resizeImageToDataUrl(file, 1200, 0.8); }
+  catch (e) { toast("🧾 Cette image n'a pas pu être lue — réessaie avec une autre photo du ticket."); return; }
+  const ticketId = "t" + Date.now().toString(36) + (ticketSeq++) + Math.random().toString(36).slice(2, 6);
+  const at = new Date().toISOString();
+  logInput("ticket_repas", { ticketId, photoDataUrl: dataUrl, at });
+  if (!Array.isArray(P.tickets)) P.tickets = [];
+  P.tickets.push({ id: ticketId, at, status: "pending" });
+  save();
+  renderTickets();
+  toast("🧾 Ticket envoyé ! Le MJ lit les produits et calcule les calories et protéines — le résultat s'affichera ici.");
+}
+$("#meal-ticket-photo").addEventListener("change", e => {
+  if (!e.target.files || !e.target.files.length) return;
+  sendMealTicket(e.target.files[0]);
+  e.target.value = "";
+});
+function renderTickets() {
+  const el = $("#ticket-zone");
+  if (!el || !P) return;
+  const today = todayStr();
+  const list = (Array.isArray(P.tickets) ? P.tickets : [])
+    .filter(t => t && t.at && gameDateOf(Date.parse(t.at)) === today);
+  if (!list.length) { el.innerHTML = ""; return; }
+  el.innerHTML = `<div class="ticket-list">
+    <h4 class="ticket-title">🧾 Tickets de caisse du jour</h4>
+    ${list.map(t => {
+      if (t.status === "done" && t.result) {
+        const r = t.result;
+        const items = Array.isArray(r.items) ? r.items : [];
+        return `<div class="ticket-card done">
+          ${items.length ? `<ul class="ticket-items">${items.map(it => `<li><span>${bcEsc(it.name || "")}</span><span class="ticket-nums">${it.kcal != null ? it.kcal + " kcal" : ""}${it.prot != null ? " · " + it.prot + " g de protéines" : ""}</span></li>`).join("")}</ul>` : ""}
+          <p class="ticket-total">Total du ticket : <strong>${r.totalKcal != null ? r.totalKcal : "?"} kcal</strong> · <strong>${r.totalProt != null ? r.totalProt : "?"} g de protéines</strong>${r.estimated ? ` <span class="ticket-est">(valeurs estimées)</span>` : ""}</p>
+          ${r.note ? `<p class="card-note">${bcEsc(r.note)}</p>` : ""}
+        </div>`;
+      }
+      if (t.status === "unreadable") {
+        return `<div class="ticket-card unreadable"><p>🧾 ${bcEsc((t.result && t.result.note) || t.note || "Ticket illisible — le MJ n'a pas pu le déchiffrer. Renvoie une photo plus nette (bien à plat, bien éclairée), ou la photo du repas.")}</p></div>`;
+      }
+      return `<div class="ticket-card pending"><p>🧾 Ticket envoyé — le MJ calcule les calories et protéines…</p></div>`;
+    }).join("")}
+  </div>`;
+}
 /* Boisson : DEUX boutons seulement (simplification demandée par le
    joueur, 2026-12-01, qui remplace l'ancienne grille détaillée).
    « Boisson non sucrée » = le pointage à points habituel (+1 Eau).
@@ -2919,6 +3169,25 @@ function walkerAt(cx, cy) {
   }
   return best;
 }
+/* ── Bloc d'informations PARTAGÉ des fiches d'habitant (2026-12-02) ──
+   UNE seule source pour les lignes d'information d'un habitant —
+   N°, Espèce, Type, Compétence, Caractère (révélé via
+   caractereRevele(), sinon « Inconnu ») et la checklist de jalon —
+   utilisée par la fiche du Registre (renderRegistre) ET par la
+   modale ouverte depuis la carte (openFiche) : les deux fiches sont
+   strictement identiques, une divergence est impossible. Seuls
+   l'en-tête (sprite, nom, statut, note d'arrivée) et la note
+   d'arrivée en pied de fiche Registre restent propres à chaque
+   surface. */
+function ficheInfoHTML(r) {
+  return `
+      <p class="fiche-row"><span class="fiche-label">N°</span><span>${String(r.dex).padStart(3, "0")}</span></p>
+      <p class="fiche-row"><span class="fiche-label">Espèce</span><span>${r.species}</span></p>
+      <p class="fiche-row"><span class="fiche-label">Type</span><span>${axisIcon(r.axis, "ti-sm")} ${(MJ.gauges[r.axis] || {}).label || r.axis} · ${(MJ.gauges[r.axis] || {}).lieu || ""}</span></p>
+      <p class="fiche-row"><span class="fiche-label">Compétence</span><span><strong>${r.skill}</strong> <span class="skill-dots">${"●".repeat(r.skillLevel)}${"○".repeat(3 - r.skillLevel)}</span> niv. ${r.skillLevel}/3</span></p>
+      <p class="fiche-row"><span class="fiche-label">Caractère</span><span>${caractereRevele(r) ? r.caracterePublic : "Inconnu"}</span></p>
+      ${jalonChecklistHTML(r)}`;
+}
 /* ── Fiche d'habitant (modale, même contenu que la fiche du Registre) ── */
 function openFiche(id) {
   const r = residentById(id);
@@ -2934,11 +3203,7 @@ function openFiche(id) {
           <p class="res-note">${r.arrivedNote}</p>
         </div>
       </div>
-      <p class="fiche-row"><span class="fiche-label">N°</span><span>${String(r.dex).padStart(3, "0")}</span></p>
-      <p class="fiche-row"><span class="fiche-label">Espèce</span><span>${r.species}</span></p>
-      <p class="fiche-row"><span class="fiche-label">Type</span><span>${axisIcon(r.axis, "ti-sm")} ${(MJ.gauges[r.axis] || {}).label || r.axis} · ${(MJ.gauges[r.axis] || {}).lieu || ""}</span></p>
-      <p class="fiche-row"><span class="fiche-label">Compétence</span><span><strong>${r.skill}</strong> <span class="skill-dots">${"●".repeat(r.skillLevel)}${"○".repeat(3 - r.skillLevel)}</span> niv. ${r.skillLevel}/3</span></p>
-      ${jalonChecklistHTML(r)}
+      ${ficheInfoHTML(r)}
     </div>`;
   $("#fiche-overlay").classList.remove("hidden");
 }
@@ -3092,6 +3357,16 @@ function openLieu(id) {
     rwrap.innerHTML = `<h3 class="lieu-h3" style="--lieu-accent:${meta.accent}">🔁 Révision libre</h3><div id="revision-slot"></div>`;
     $("#lieu-body").appendChild(rwrap);
     renderRevisionEntry();
+    // Le Classeur aussi vit à la Bibliothèque (demande du joueur,
+    // 2026-12-02) : c'est le lieu de l'étude — on y feuillette sa
+    // collection et sa maîtrise sans repasser par le Bazar.
+    const cwrap = document.createElement("div");
+    cwrap.innerHTML = `<div class="lieu-action-card biblio-classeur-card">
+      <p>📚 <strong>Mon classeur</strong> — toutes les cartes du set en cours : celles que tu possèdes, celles qui te manquent, et ta maîtrise carte par carte (étoiles ★).</p>
+      <button class="action-btn" id="lieu-go-classeur">Ouvrir mon classeur</button>
+    </div>`;
+    $("#lieu-body").appendChild(cwrap);
+    cwrap.querySelector("#lieu-go-classeur").addEventListener("click", () => showScreen("collection"));
   }
   if (id === "maisonCommune") { movePanelInto($("#missions-list"), $("#lieu-missions-slot")); renderMissions(); }
   if (id === "boutique") { const p = $("#vpanel-boutique"); movePanelInto(p, $("#lieu-boutique-slot")); p.classList.remove("hidden"); renderShop(); setShopView(shopViewWanted); shopViewWanted = "hub"; }
@@ -3133,6 +3408,14 @@ function openLieu(id) {
       wrap.querySelector("#lieu-pokedex-btn").addEventListener("click", () => { showScreen("pokedex"); openPokedexAxis(dexAxis); });
     }
   }
+  /* Pointages des lieux TOUT EN BAS (demande du joueur, 2026-12-02) :
+     le conteneur des cartes de pointage déplacées (#lieu-axis-slot)
+     passe APRÈS le gros bouton Pokédex, en dernier élément de
+     l'écran de lieu — appendChild déplace le nœud, les cartes qu'il
+     contient (déjà déplacées par movePanelInto) le suivent. La
+     Pointeuse (hub) n'a pas de slot : elle ne change pas. */
+  const axisSlot = $("#lieu-axis-slot");
+  if (axisSlot) $("#lieu-body").appendChild(axisSlot);
   showScreen("lieu");
 }
 $$(".lieu-back").forEach(b => b.addEventListener("click", () => showScreen("village")));
@@ -3291,12 +3574,7 @@ function renderRegistre() {
         <img class="res-sprite" src="${villageSprite(r.dex)}" alt="${r.name}">
         <div class="fiche-body">
           <h4>${r.name} <span class="status-pill ${st === "mission" ? "mission" : ""}">${st === "mission" ? "En mission" : "Au village"}</span>${st === "mission" ? retourPillHTML(r.id) : ""}</h4>
-          <p class="fiche-row"><span class="fiche-label">N°</span><span>${String(r.dex).padStart(3, "0")}</span></p>
-          <p class="fiche-row"><span class="fiche-label">Espèce</span><span>${r.species}</span></p>
-          <p class="fiche-row"><span class="fiche-label">Type</span><span>${axisIcon(r.axis, "ti-sm")} ${(MJ.gauges[r.axis] || {}).label || r.axis} · ${(MJ.gauges[r.axis] || {}).lieu || ""}</span></p>
-          <p class="fiche-row"><span class="fiche-label">Compétence</span><span><strong>${r.skill}</strong> <span class="skill-dots">${"●".repeat(r.skillLevel)}${"○".repeat(3 - r.skillLevel)}</span> niv. ${r.skillLevel}/3</span></p>
-          <p class="fiche-row"><span class="fiche-label">Caractère</span><span>${caractereRevele(r) ? r.caracterePublic : "Inconnu"}</span></p>
-          ${jalonChecklistHTML(r)}
+          ${ficheInfoHTML(r)}
           <p class="res-note">${r.arrivedNote}</p>
         </div></div>`;
     }).join("")}`;
@@ -3750,6 +4028,18 @@ function quizReady() {
   const na = P.quiz && P.quiz.nextAt ? Date.parse(P.quiz.nextAt) : NaN;
   return isNaN(na) || Date.now() >= na;
 }
+/* Clé de consommation d'une question de quiz (filet anti-résurrection
+   à l'adoption) : pour l'ancien format textuel, c'est le texte `q`
+   lui-même (comportement historique inchangé) ; pour le format CARTE
+   ({ cardId, dir, choices… }, 2026-12-02), une clé synthétique stable
+   construite sur la carte, la direction et les choix — une question
+   carte consommée ne doit pas plus ressusciter qu'une textuelle. */
+function quizQuestionKey(q) {
+  if (!q || typeof q !== "object") return null;
+  if (q.q) return q.q;
+  if (q.cardId) return "card:" + q.cardId + ":" + (q.dir || "") + ":" + (Array.isArray(q.choices) ? q.choices.join("~") : "");
+  return null;
+}
 /* Missions cibles d'un colis (amendement n°1) : en cours, SANS colis,
    et à au moins 1 h de leur fin. */
 function colisTargets() {
@@ -3852,10 +4142,11 @@ function renderQuiz() {
   if (q.step === "question") {
     const qu = q.question;
     const quIcon = questionCardIconHTML(qu);
+    const cardQ = cardQuestionHTML(qu); // format carte (2026-12-02) : la question EST la carte, partie testée floutée ; "" pour l'ancien format textuel
     box.innerHTML = `
       <p class="quiz-okuba">Okuba brandit une fiche de la pointeuse : « Quiz de la Pointeuse ! Une question de japonais N2 — si tu réponds juste, je te laisse choisir un colis pour une équipe en mission. »</p>
       ${"" /* NOTION MASQUÉE pendant la question (bug signalé par le joueur, 2026-12-02) : la pastille affichait qu.notion au-dessus de l'énoncé — c'était littéralement la réponse. La notion ne doit apparaître NULLE PART dans la vue question. */}
-      ${quIcon ? `<div class="quiz-q-row">${quIcon}<p class="quiz-question">${qu.q}</p></div>` : `<p class="quiz-question">${qu.q}</p>`}
+      ${cardQ ? `<div class="quiz-q-card">${cardQ}</div>` : quIcon ? `<div class="quiz-q-row">${quIcon}<p class="quiz-question">${qu.q}</p></div>` : `<p class="quiz-question">${qu.q}</p>`}
       <div class="quiz-choices">${qu.choices.map((c, i) => `<button class="quiz-choice" data-quiz-choice="${i}">${c}</button>`).join("")}</div>`;
     box.querySelectorAll("[data-quiz-choice]").forEach(b => b.addEventListener("click", () => answerQuiz(+b.dataset.quizChoice)));
     return;
@@ -3939,7 +4230,12 @@ function answerQuiz(idx) {
   // Consommation : la question affichée est retirée du pool, juste ou faux.
   const qi = P.quizPool.indexOf(qu);
   if (qi >= 0) P.quizPool.splice(qi, 1);
-  if (qu.q && !P.quizConsumed.includes(qu.q)) { P.quizConsumed.push(qu.q); if (P.quizConsumed.length > 50) P.quizConsumed = P.quizConsumed.slice(-50); }
+  const quKey = quizQuestionKey(qu);
+  if (quKey && !P.quizConsumed.includes(quKey)) { P.quizConsumed.push(quKey); if (P.quizConsumed.length > 50) P.quizConsumed = P.quizConsumed.slice(-50); }
+  // Maîtrise par carte (2026-12-02) : la réponse alimente les stats
+  // de la carte testée — uniquement au format carte (cardId présent) ;
+  // l'ancien format textuel ne comptabilise rien.
+  if (qu.cardId) recordCardResult(qu.cardId, ok, qu.dir || "sens");
   if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] };
   if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = [];
   P.quiz.nextAt = new Date(Date.now() + 3600000).toISOString(); // prochain quiz dans 1 h, réussi ou raté
@@ -4769,6 +5065,73 @@ function buyBooster(catId) {
   } finally { boosterBusy = false; }
 }
 
+/* ── Maîtrise par carte (système validé par le joueur, 2026-12-02) ──
+   Chaque carte possédée porte des statistiques (P.cardStats, champ
+   propre au joueur) alimentées EN DIRECT par les trois surfaces de
+   test : révision libre (à chaque évaluation), examen (à chaque
+   réponse, comptabilisé à la complétion) et quiz (à chaque réponse)
+   — uniquement pour les questions au format carte (cardId présent) ;
+   l'ancien format textuel ne comptabilise rien. Niveaux : Nouvelle
+   (jamais vue) → En apprentissage (vue) → Solide (2 réussites
+   d'affilée) → Maîtrisée (3 réussites d'affilée couvrant ≥ 2
+   directions différentes ; en révision classique, la direction
+   compte comme « sens »). Étoile fragilisée : 1er échec sur une
+   carte maîtrisée → fragile (étoile creuse ☆) ; une réussite
+   re-solidifie ; 2e échec avant re-solidification → maîtrise perdue
+   (retour Solide) ; la regagner ne demande alors que 2 réussites
+   d'affilée (everMastered). */
+function cardStatsOf(cardId) {
+  if (!P || !cardId || !P.cardStats || typeof P.cardStats !== "object") return null;
+  const s = P.cardStats[cardId];
+  return s && typeof s === "object" ? s : null;
+}
+const cardIsMastered = cardId => { const s = cardStatsOf(cardId); return !!(s && s.mastered); };
+function cardMasteryLevel(cardId) {
+  const s = cardStatsOf(cardId);
+  if (!s || !s.seen) return "nouvelle";
+  if (s.mastered) return "maitrisee";
+  if ((s.streak || 0) >= 2 || s.everMastered) return "solide";
+  return "apprentissage";
+}
+function recordCardResult(cardId, ok, dir) {
+  if (!P || !cardId) return;
+  if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {};
+  let s = P.cardStats[cardId];
+  if (!s || typeof s !== "object") s = P.cardStats[cardId] = { seen: 0, ok: 0, ko: 0, streak: 0, dirs: [], mastered: false, fragile: false, everMastered: false };
+  if (!Array.isArray(s.dirs)) s.dirs = [];
+  s.seen = (s.seen || 0) + 1;
+  if (ok) {
+    s.ok = (s.ok || 0) + 1;
+    s.streak = (s.streak || 0) + 1;
+    const d = dir || "sens";
+    if (!s.dirs.includes(d)) s.dirs.push(d);
+    if (s.mastered) s.fragile = false; // une réussite re-solidifie l'étoile
+    else {
+      const need = s.everMastered ? 2 : 3; // regagner la maîtrise : 2 réussites d'affilée suffisent
+      if (s.streak >= need && (s.everMastered || s.dirs.length >= 2)) { s.mastered = true; s.everMastered = true; s.fragile = false; }
+    }
+  } else {
+    s.ko = (s.ko || 0) + 1;
+    if (s.mastered) {
+      if (s.fragile) { s.mastered = false; s.fragile = false; } // 2e échec avant re-solidification : maîtrise perdue, retour Solide
+      else s.fragile = true; // 1er échec : étoile fragilisée
+    }
+    s.streak = 0; s.dirs = [];
+  }
+  save();
+}
+/* Étoile de maîtrise, affichée dans un coin de la carte (album,
+   révision, examen, quiz) : ★ pleine si maîtrisée, ☆ creuse si
+   fragilisée, rien sinon. */
+function bcStarHTML(card) {
+  if (!card || !card.id) return "";
+  const s = cardStatsOf(card.id);
+  if (!s || !s.mastered) return "";
+  return s.fragile
+    ? `<span class="bc-star fragile" title="Maîtrise fragilisée — une réussite la re-solidifie, un nouvel échec la fait perdre">☆</span>`
+    : `<span class="bc-star" title="Carte maîtrisée">★</span>`;
+}
+
 /* ── Gabarit de carte (V4 validé, tailles fluides en cqw) ───────── */
 function bcNotionSize(title) {
   const n = [...String(title || "")].length;
@@ -4796,16 +5159,29 @@ function bcCardVars(card) {
   const c = BC_CATS[card.cat] || BC_CATS.vocabulaire;
   return `--c:${c.color};--mid:${c.mid};--dark:${c.dark};--deep:${c.deep};--win1:${c.win1};--win2:${c.win2};`;
 }
-function cardRectoHTML(card) {
+/* Gabarits de carte paramétrables (2026-12-02) : `opts` sert les
+   modes de test à masquage — hide* retire le champ du DOM (révision
+   libre : la partie cachée n'existe pas avant révélation) et blur*
+   le floute en CSS (examen/quiz : la question EST la carte, la
+   partie testée y est floutée). Sans opts, le rendu est l'historique
+   exact, plus l'étoile de maîtrise quand la carte est maîtrisée. */
+function cardRectoHTML(card, opts) {
+  opts = opts || {};
   const c = BC_CATS[card.cat] || BC_CATS.vocabulaire;
   const total = bcSetCards(card.set).length || 160;
-  return `<div class="bc-card" style="${bcCardVars(card)}"><div class="bc-panel">
+  const notionHTML = opts.hideNotion
+    ? `<div class="bc-notion bc-masked-zone" style="font-size:${bcNotionSize(card.title)}cqw">？？？</div>`
+    : `<div class="bc-notion${opts.blurNotion ? " bc-blur" : ""}" style="font-size:${bcNotionSize(card.title)}cqw">${bcEsc(card.title)}</div>`;
+  const readingHTML = opts.hideReading
+    ? `<div class="bc-reading bc-masked-zone">？？？</div>`
+    : `<div class="bc-reading${opts.blurReading ? " bc-blur" : ""}">${bcEsc(card.reading)}</div>`;
+  return `<div class="bc-card" style="${bcCardVars(card)}">${bcStarHTML(card)}<div class="bc-panel">
     <div class="bc-topband"><div class="bc-cat-name">${c.label}</div><div class="bc-diff-badge">${bcEsc(bcBadgeText(card))}</div></div>
     <div class="bc-window">${bcArtHTML(card)}</div>
     <div class="bc-name-band">${bcEsc(bcCardName(card).toUpperCase())}</div>
     <div class="bc-notion-zone">
-      <div class="bc-notion" style="font-size:${bcNotionSize(card.title)}cqw">${bcEsc(card.title)}</div>
-      <div class="bc-reading">${bcEsc(card.reading)}</div>
+      ${notionHTML}
+      ${readingHTML}
     </div>
     <div class="bc-bottom-strip">
       <span class="bc-set"><span class="l1">BOURG POINTAGE · N2</span><span class="l2">SET ${bcEsc(card.set)}${bcSetName(card.set) ? " — " + bcSetName(card.set) : ""}</span></span>
@@ -4813,26 +5189,33 @@ function cardRectoHTML(card) {
     </div>
   </div></div>`;
 }
-function cardVersoHTML(card) {
+function cardVersoHTML(card, opts) {
+  opts = opts || {};
   const exRuby = card.exempleRuby ? card.exempleRuby : bcEsc(card.exempleJp || "");
   const footName = bcCardName(card);
   const footNote = card.keigo ? "keigo · " + (typeof card.keigo === "string" && card.keigo.trim() ? card.keigo.trim().toLowerCase() : "honorifique") : (BC_TIER_NOTE[card.tier] || "");
-  return `<div class="bc-card" style="${bcCardVars(card)}"><div class="bc-panel">
+  const vNotionHTML = opts.hideNotion
+    ? `<div class="bc-v-notion bc-masked-zone">？？？</div>`
+    : `<div class="bc-v-notion${opts.blurNotion ? " bc-blur" : ""}">${bcEsc(card.title)}</div>`;
+  const vReadingHTML = opts.hideReading
+    ? `<div class="bc-v-reading bc-masked-zone">？？？</div>`
+    : `<div class="bc-v-reading${opts.blurReading ? " bc-blur" : ""}">${bcEsc(card.reading)}</div>`;
+  return `<div class="bc-card" style="${bcCardVars(card)}">${bcStarHTML(card)}<div class="bc-panel">
     <div class="bc-v-band">
       <div class="bc-v-txt">
-        <div class="bc-v-notion">${bcEsc(card.title)}</div>
-        <div class="bc-v-reading">${bcEsc(card.reading)}</div>
+        ${vNotionHTML}
+        ${vReadingHTML}
       </div>
       <div class="bc-v-mini">${bcArtHTML(card, true)}</div>
     </div>
     <div class="bc-v-body">
       <div class="bc-sec-label">SENS</div>
-      <div class="bc-sens">${bcEsc(card.sens)}</div>
-      <div class="bc-ex-block">
+      <div class="bc-sens${opts.blurSens ? " bc-blur" : ""}">${bcEsc(card.sens)}</div>
+      ${opts.hideExemple ? "" : `<div class="bc-ex-block${opts.blurExemple ? " bc-blur" : ""}">
         <div class="bc-sec-label">EXEMPLE</div>
         <div class="bc-ex-jp">${exRuby}</div>
         <div class="bc-ex-fr">${bcEsc(card.exempleFr)}</div>
-      </div>
+      </div>`}
       <div class="bc-v-spacer"></div>
       <div class="bc-v-foot"><span class="bc-dot"></span>${bcEsc(footName)} — ${bcEsc(footNote)}</div>
     </div>
@@ -4911,9 +5294,18 @@ $("#btn-close-booster").addEventListener("click", closeBoosterCeremony);
 
 /* ── Classeur (Collection) ──────────────────────────────────────── */
 let collectionTab = "toutes";
+/* Étoile de maîtrise au format mini (album) : ★ pleine, ☆ creuse si
+   fragilisée — même source que bcStarHTML (la carte grand format). */
+function bcMiniStarHTML(card) {
+  if (!card || !card.id) return "";
+  const s = cardStatsOf(card.id);
+  if (!s || !s.mastered) return "";
+  return s.fragile ? `<span class="bc-mini-star fragile" title="Maîtrise fragilisée">☆</span>` : `<span class="bc-mini-star" title="Carte maîtrisée">★</span>`;
+}
 function cardMiniHTML(card) {
   const c = BC_CATS[card.cat] || BC_CATS.vocabulaire;
   return `<div class="bc-mini" style="${bcCardVars(card)}">
+    ${bcMiniStarHTML(card)}
     <div class="bc-mini-band">${c.label}</div>
     <div class="bc-mini-window">${bcArtHTML(card, true)}</div>
     <div class="bc-mini-name">${bcEsc(bcCardName(card).toUpperCase())}</div>
@@ -4921,18 +5313,39 @@ function cardMiniHTML(card) {
     <div class="bc-mini-num">N° ${String(card.num || 0).padStart(3, "0")}</div>
   </div>`;
 }
-function collectionMiniHTML(card) {
-  const owned = cardsOwnedSet().has(card.id);
-  if (owned) return `<button class="col-mini owned" data-card-view="${bcEsc(card.id)}">${cardMiniHTML(card)}</button>`;
-  const c = BC_CATS[card.cat] || BC_CATS.vocabulaire;
-  // Silhouette : l'image en noir complet ; si elle n'est pas sourcée
-  // (PNJ), un « ? » doré prend le relais.
-  const silImg = card.npc && card.npc.img
+/* Image en silhouette : le sprite en noir complet ; si elle n'est pas
+   sourcée (PNJ), un « ? » doré prend le relais. */
+function bcSilhouetteArtHTML(card) {
+  return card.npc && card.npc.img
     ? `<span class="bc-npcwrap"><span class="bc-npcinitial">?</span><img class="bc-npcimg silhouette" src="assets/${bcEsc(card.npc.img)}" alt="" onerror="this.remove()"></span>`
     : (card.poke && card.poke.dex ? `<img class="bc-sprite silhouette" src="${SPR}/${card.poke.dex}.png" alt="">` : `<span class="bc-npcinitial solo">?</span>`);
+}
+/* Mini d'une carte OBTENUE mais pas encore maîtrisée (2026-12-02) :
+   le nom du Pokémon et la notion sont LISIBLES, mais l'image reste
+   en silhouette — la couleur entière ne se révèle qu'à la maîtrise. */
+function cardMiniSilhouetteHTML(card) {
+  const c = BC_CATS[card.cat] || BC_CATS.vocabulaire;
+  return `<div class="bc-mini unmastered" style="${bcCardVars(card)}">
+    <div class="bc-mini-band">${c.label}</div>
+    <div class="bc-mini-window">${bcSilhouetteArtHTML(card)}</div>
+    <div class="bc-mini-name">${bcEsc(bcCardName(card).toUpperCase())}</div>
+    <div class="bc-mini-notion">${bcEsc(card.title)}</div>
+    <div class="bc-mini-num">N° ${String(card.num || 0).padStart(3, "0")}</div>
+  </div>`;
+}
+function collectionMiniHTML(card) {
+  const owned = cardsOwnedSet().has(card.id);
+  if (owned) {
+    // Album en 3 états (2026-12-02) : maîtrisée = couleur + étoile ;
+    // obtenue non maîtrisée = silhouette, nom et notion lisibles.
+    return cardIsMastered(card.id)
+      ? `<button class="col-mini owned mastered" data-card-view="${bcEsc(card.id)}">${cardMiniHTML(card)}</button>`
+      : `<button class="col-mini owned" data-card-view="${bcEsc(card.id)}">${cardMiniSilhouetteHTML(card)}</button>`;
+  }
+  const c = BC_CATS[card.cat] || BC_CATS.vocabulaire;
   return `<div class="col-mini locked" style="${bcCardVars(card)}">
     <div class="bc-mini-band">${c.label}</div>
-    <div class="bc-mini-window">${silImg}</div>
+    <div class="bc-mini-window">${bcSilhouetteArtHTML(card)}</div>
     <div class="bc-mini-name">???</div>
     <div class="bc-mini-notion">? ? ?</div>
     <div class="bc-mini-num">N° ${String(card.num || 0).padStart(3, "0")}</div>
@@ -4952,7 +5365,8 @@ function renderCollection() {
   const cards = bcSetCards(set);
   const owned = cardsOwnedSet();
   const ownedCount = cards.filter(c => owned.has(c.id)).length;
-  countEl.textContent = `${ownedCount} / ${cards.length} cartes — Set ${set}${bcSetName(set) ? ` « ${bcSetName(set)} »` : ""}`;
+  const masteredCount = cards.filter(c => owned.has(c.id) && cardIsMastered(c.id)).length;
+  countEl.textContent = `Collection ${ownedCount} / ${cards.length} · Maîtrise ${masteredCount} / ${cards.length} — Set ${set}${bcSetName(set) ? ` « ${bcSetName(set)} »` : ""}`;
   noteEl.textContent = P.cards && P.cards.totalDrawn ? `${P.cards.totalDrawn} carte(s) tirée(s) depuis le début — aucun doublon, jamais.` : "Ouvre ton premier booster au Bazar du village !";
   const tabs = [{ id: "toutes", label: "Toutes" }, { id: "vocabulaire", label: "Vocabulaire" }, { id: "kanji", label: "Kanji" }, { id: "grammaire", label: "Grammaire" }];
   tabsEl.innerHTML = tabs.map(t => {
