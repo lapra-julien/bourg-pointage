@@ -1034,6 +1034,10 @@ img{image-rendering:auto}
   box-shadow:0 3px 8px rgba(0,0,0,.4);
 }
 .aparte-stage .vn-text{font-size:1.12rem;line-height:1.6}
+/* Note de relation (2026-12-03) : dernier panneau d'un aparté dont la
+   relation du duo a bougé — message du système, pas une réplique :
+   italique, doré assombri lisible sur le papier crème de la boîte. */
+.vn-text.relation-note{font-style:italic;color:var(--dore-fonce);letter-spacing:.2px}
 .aparte-title-card{
   position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;gap:10px;
   align-items:center;justify-content:center;color:var(--creme);text-align:center;padding:20px;

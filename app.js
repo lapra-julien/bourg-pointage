@@ -1917,6 +1917,26 @@ function aparteGalleryPhoto(entry) {
   return [...cands].sort((a, b) => Math.abs((Date.parse(a.date || "") || 0) - t) - Math.abs((Date.parse(b.date || "") || 0) - t))[0];
 }
 
+/* ═══════════════ MESSAGE DE RELATION APRÈS APARTÉ (règle du joueur,
+   2026-12-03) ═══════════════════════════════════════════════════════
+   Quand la relation du duo a bougé pendant l'aparté, le guetteur le
+   signale sur l'entrée livrée par le champ `relationChange` ("up" ou
+   "down" — SENS seulement : aucun chiffre, aucune valeur, jamais).
+   Le lecteur affiche alors, EN TOUT DERNIER PANNEAU (après la
+   dernière réplique et après le panneau photo s'il y en a un), le
+   message exact ci-dessous, dans l'ordre firstId puis secondId.
+   Champ absent ou autre valeur → null : aucun panneau, comportement
+   historique inchangé (non rétroactif pour les apartés déjà livrés). */
+function aparteRelationLine(entry) {
+  if (!entry || (entry.relationChange !== "up" && entry.relationChange !== "down")) return null;
+  const r1 = MJ ? residentById(entry.firstId) : null, r2 = MJ ? residentById(entry.secondId) : null;
+  if (!r1 || !r2) return null;
+  const text = entry.relationChange === "up"
+    ? `La relation entre ${r1.name} et ${r2.name} s'est améliorée.`
+    : `La relation entre ${r1.name} et ${r2.name} s'est dégradée.`;
+  return { speaker: "narrateur", text, relationNote: entry.relationChange };
+}
+
 /* Bandeau doré de l'accueil : visible UNIQUEMENT pendant la fenêtre
    active de l'événement, avec son compte à rebours (rafraîchi chaque
    seconde par l'intervalle des .event-countdown). */
@@ -4339,15 +4359,28 @@ const LIEU_META = {
      joueur est un HUB de pièces). Chaque pièce est un écran de lieu
      comme les autres : carte jauge « Chemin » en haut (lieuGaugeAxis
      lit meta.axis), panneau de pointage de son axe déplacé depuis
-     les saisies, bouton Pokédex de l'axe. Pas d'illustration de lieu
-     (noHero) : les illustrations des pièces vivent dans le menu du
-     hub (assets/maison/). La cuisine (Feu) n'a AUCUN panneau :
+     les saisies, bouton Pokédex de l'axe. Leurs illustrations de
+     menu vivent dans le hub (assets/maison/) ; depuis l'harmonisation
+     Bible Graphique (écart n°1, 2026-12-03), chaque pièce a AUSSI son
+     intérieur illustré (assets/interieurs/), affiché en bannière de
+     son écran une fois la pièce débloquée — noHero ne sert plus qu'à
+     l'écran d'état VERROUILLÉ. La cuisine (Feu) n'a AUCUN panneau :
      noPanel — le MJ juge les repas maison à la clôture. */
   atelier:       { accent: "#C08552", deco: "okuba-01.png", tagline: "L'atelier de la maison : c'est ici que les gros efforts de la maison prennent forme.", axis: "sol", card: "#card-sol", cards: ["#card-sol"], piece: true, noHero: true },
   chambre:       { accent: "#6C5B9E", deco: "okuba-10.png", tagline: "La chambre : le royaume des nuits du village, veillé par son habitant le plus nocturne.", axis: "spectre", card: "#card-spectre", cards: ["#card-spectre"], piece: true, noHero: true },
   salon:         { accent: "#A8A090", deco: "okuba-20.png", tagline: "Le salon : les nouvelles des proches y arrivent, et l'énergie du jour s'y dépose en douceur.", axis: "normal", card: "#card-normal", cards: ["#card-normal"], piece: true, noHero: true },
   cuisine:       { accent: "#F07B3F", deco: "okuba-06.png", tagline: "La cuisine : les plats maison y mijotent — et le MJ les juge le soir, sans que tu aies rien à pointer ici.", axis: "feu", cards: [], piece: true, noHero: true, noPanel: true }
 };
+/* INTÉRIEURS ILLUSTRÉS DES LIEUX (harmonisation Bible Graphique,
+   écart n°1 — le seul écart FORT de l'audit du 2026-12-02, corrigé
+   le 2026-12-03) : chaque lieu listé ici a une illustration
+   d'INTÉRIEUR riche (assets/interieurs/<id>.webp, 2240×1120, pixel
+   art même main que le menu maison), affichée comme bannière du
+   gabarit d'écran de lieu à la place des anciens petits extérieurs
+   pixel-art de assets/lieux/ (146–363 px, étirés jusqu'à ×4,8).
+   Les lieux absents de la liste (Pointeuse, Maison du joueur)
+   gardent leur illustration historique. */
+const LIEU_INTERIEURS = new Set(["dojo", "jardins", "source", "bibliotheque", "boutique", "maisonCommune", "moulin", "atelier", "chambre", "salon", "cuisine"]);
 /* Les pièces du hub de la Maison du joueur, dans l'ordre du menu
    (zigzag droite/gauche) — illustrations définitives fournies par
    le joueur : assets/maison/<id>.jpg. Le nom, le sous-titre et le
@@ -4629,9 +4662,15 @@ function openLieu(id) {
   // Sprite décoratif du lieu (planche Okuba) ; aux Jardins, l'arrosage
   // (06) et le râteau d'automne (22) alternent selon le jour du mois.
   const decoFile = id === "jardins" ? (Number(todayStr().slice(8, 10)) % 2 ? "okuba-06.png" : "okuba-22.png") : meta.deco; // jour du mois de la DATE DE JEU (Tokyo, lot C1)
+  // Bannière du lieu : intérieur illustré si le lieu en a un (écart
+  // n°1) — sauf pièce encore verrouillée, dont l'écran d'état reste
+  // sans bannière ici (son illustration désaturée est le volet B) ;
+  // sinon l'illustration historique, ou rien (noHero).
+  const heroSrc = LIEU_INTERIEURS.has(id) && !roomLocked ? `assets/interieurs/${id}.webp`
+    : meta.noHero ? null : `assets/lieux/${id}.png`;
   $("#lieu-body").innerHTML = `
     <div class="lieu-hero" style="--lieu-accent:${meta.accent}">
-      ${meta.noHero ? "" : `<img class="lieu-hero-img" src="assets/lieux/${id}.png" alt="Illustration : ${nom}" onerror="this.style.display='none'">`}
+      ${heroSrc ? `<img class="lieu-hero-img" src="${heroSrc}" alt="Illustration : ${nom}" onerror="this.style.display='none'">` : ""}
       <div class="lieu-hero-text"><span class="lieu-kicker">Lieu du village</span><h2>${nom}</h2><p>${meta.tagline}</p></div>
     </div>
     ${decoFile ? `<img class="okuba-deco" src="assets/okuba/${decoFile}" alt="" aria-hidden="true">` : ""}
@@ -8040,9 +8079,14 @@ function makePlayer(prefix, onEnd, opts) {
       artL.classList.add("hidden"); artR.classList.add("hidden");
       $("#" + prefix + "-name").textContent = line.photoTitle || "Photo souvenir";
       $("#" + prefix + "-text").textContent = "Photo ajoutée à la galerie";
+      $("#" + prefix + "-text").classList.remove("relation-note"); // le panneau photo n'est jamais une note de relation
       return;
     }
     if (photoEl) photoEl.classList.add("hidden");
+    /* Note de relation (2026-12-03) : la ligne finale d'un aparté
+       dont la relation du duo a bougé se rend dans un style distinct
+       (classe relation-note, voir styles.css) ; toute autre ligne la retire. */
+    $("#" + prefix + "-text").classList.toggle("relation-note", !!line.relationNote);
     const info = speakerArt(line.speaker, line);
     $("#" + prefix + "-name").textContent = line.speaker === "narrateur" ? "· · ·" : (info ? info.name : line.speaker);
     $("#" + prefix + "-text").textContent = line.text;
@@ -8106,6 +8150,7 @@ function makePlayer(prefix, onEnd, opts) {
       artL.dataset.artkey = ""; artR.dataset.artkey = "";
       artL.removeAttribute("src"); artR.removeAttribute("src");
       const photoEl0 = $("#" + prefix + "-photo"); if (photoEl0) photoEl0.classList.add("hidden"); // panneau photo refermé à chaque nouvelle lecture
+      const textEl0 = $("#" + prefix + "-text"); if (textEl0) textEl0.classList.remove("relation-note"); // note de relation refermée à chaque nouvelle lecture
       $("#" + (prefix === "vn" ? "vn" : "aparte") + "-overlay").classList.remove("hidden");
       show();
     },
@@ -8216,7 +8261,11 @@ function playScriptObject(sc, fallbackTitle, finalLine) {
   const sides = {}; if (Array.isArray(sc.pair)) { sides[sc.pair[0]] = "left"; sides[sc.pair[1]] = "right"; }
   // carte de titre du plateau (première « ligne »)
   const lines = [{ speaker: "narrateur", text: `Aparté — « ${sc.title || fallbackTitle} »` }, ...sc.lines];
-  if (finalLine) lines.push(finalLine); // photo liée : dernier panneau (lot Galerie)
+  // Lignes finales optionnelles : une ligne seule (forme historique —
+  // photo liée) ou un TABLEAU de lignes ajoutées dans l'ordre donné
+  // (apartés livrés : photo PUIS message de relation, 2026-12-03).
+  const finals = Array.isArray(finalLine) ? finalLine : (finalLine ? [finalLine] : []);
+  for (const fl of finals) if (fl) lines.push(fl);
   apPlayer.play(lines, sides);
 }
 function playAparte(scriptId) {
@@ -8257,10 +8306,13 @@ function playReadyAparte(id) {
   if (readyEntryArchived(entry)) { toast("🗄 Cette scène a été archivée — seul son souvenir reste dans l'album."); return; }
   currentPlay = { kind: "ready", id };
   setAparteEventMode(false);
-  // Photo du duo (palier 45) : affichée en dernier panneau si une
-  // photo est liée à cet aparté (lien explicite ou repli — voir
-  // aparteGalleryPhoto) ; aucun panneau sinon.
-  playScriptObject(entry.script, entry.title, scenePhotoLine(aparteGalleryPhoto(entry), entry.title));
+  // Panneaux finaux, DANS CET ORDRE : (1) photo du duo (palier 45) si
+  // une photo est liée à cet aparté (lien explicite ou repli — voir
+  // aparteGalleryPhoto) ; (2) message de relation (règle du joueur,
+  // 2026-12-03) si la relation du duo a bougé pendant l'aparté —
+  // voir aparteRelationLine. Aucun des deux → aucun panneau ajouté.
+  const finals = [scenePhotoLine(aparteGalleryPhoto(entry), entry.title), aparteRelationLine(entry)].filter(Boolean);
+  playScriptObject(entry.script, entry.title, finals);
 }
 $("#ap-box").addEventListener("click", () => apPlayer.next());
 $("#ap-close").addEventListener("click", () => {
