@@ -1341,6 +1341,7 @@ img{image-rendering:auto}
 .prog-period-btn.selected{background:linear-gradient(180deg,var(--nuit-clair),var(--nuit));color:var(--creme)}
 .prog-card h3{margin-bottom:6px}
 .prog-sub{font-size:.88rem;color:var(--texte-doux);margin:9px 0 5px}
+.prog-note{font-size:.88rem;color:var(--texte-doux);margin:9px 0 5px}
 .prog-sub:first-of-type{margin-top:2px}
 .prog-empty{font-size:.93rem;color:var(--texte-doux);font-style:italic;padding:6px 0 2px}
 .prog-big{font-family:var(--font-jeu);font-size:2rem;color:var(--nuit);line-height:1.05}
@@ -1977,3 +1978,57 @@ svg.gauge-silhouette{filter:none}
 .gauge-paw .t3{width:6px;height:7px;right:0;top:2px}
 .gauge-paw-a{left:0;bottom:0;transform:rotate(-14deg)}
 .gauge-paw-b{right:0;top:0;transform:rotate(16deg) scale(.82);opacity:.6}
+
+/* ═══ PRÉ-CÂBLAGE AXES FUTURS (2026-12-02) ═══
+   Cartes de pointage des axes Électrik / Spectre / Sol / Normal
+   (affichées seulement si l'axe est débloqué — pilotage par les
+   données, voir renderFutureCards dans app.js), boutons du hub de
+   la Maison du joueur (une pièce par axe) et verrous associés. */
+.axe-tag.electrik{background:#B8860B} .axe-tag.spectre{background:#3F51A0}
+.axe-tag.sol{background:#A85B1E} .axe-tag.normal{background:#7A7462} .axe-tag.feu{background:#D35400}
+.futur-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.futur-btn{
+  background:linear-gradient(180deg,#FFFFFF,#F6F1E4);border:var(--ds-frame);
+  border-radius:14px;padding:13px 8px;font-size:1rem;font-weight:400;font-family:var(--font-jeu);letter-spacing:.3px;color:var(--nuit);
+  box-shadow:var(--ds-btn), 0 3px 8px rgba(30,42,68,.10);
+}
+.futur-btn small{display:block;font-size:.72rem;opacity:.75;font-weight:400;margin-top:2px}
+.futur-btn:active{transform:translateY(2px);box-shadow:var(--ds-btn-presse)}
+.futur-btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.futur-btn.done{background:linear-gradient(180deg,#DCE8C8,#B9D18F);color:var(--nuit-fonce)}
+.saisie-card.locked .futur-grid{opacity:.45}
+#btn-contact{width:100%}
+#btn-contact:disabled{opacity:.5;cursor:not-allowed}
+#energie-row .chip.selected{background:linear-gradient(180deg,#D8D2C0,#A8A090);color:#fff;border-color:rgba(18,21,29,.65)}
+/* Hub de la Maison du joueur : menu des pièces en ZIGZAG (droite,
+   gauche, droite, gauche), design de la simulation validée par le
+   joueur — larges rectangles au ratio des illustrations fournies
+   (assets/maison/, ≈ 2:1, object-fit: cover), voile bas, nom +
+   sous-titre en HTML, médaillon de type au coin extérieur.
+   Pièce verrouillée : illustration grisée, bouton TOUCHABLE
+   (il ouvre l'écran d'état verrouillé de la pièce). */
+.pieces-zigzag{display:flex;flex-direction:column;position:relative;margin:20px 0 6px}
+.pieces-zigzag::before{content:"";position:absolute;top:50px;bottom:50px;left:50%;border-left:4px dotted rgba(201,162,39,.35);transform:translateX(-50%);z-index:0}
+.piece-btn{position:relative;z-index:1;width:80%;aspect-ratio:2/1;border:3px solid #E8D9B5;border-radius:22px;overflow:visible;box-shadow:0 10px 22px rgba(30,42,68,.22),0 3px 6px rgba(30,42,68,.15);cursor:pointer;padding:0;background:#E9DFC6;font-family:var(--font-jeu)}
+.piece-btn + .piece-btn{margin-top:-16px}
+.piece-btn.droite{align-self:flex-end}
+.piece-btn.gauche{align-self:flex-start}
+.piece-btn:active{transform:translateY(2px)}
+.piece-cadre{position:absolute;inset:0;border-radius:19px;overflow:hidden;display:block}
+.piece-illu{width:100%;height:100%;object-fit:cover;display:block}
+.piece-voile{position:absolute;left:0;right:0;bottom:0;height:66%;background:linear-gradient(180deg,rgba(24,18,8,0) 0%,rgba(24,18,8,.38) 55%,rgba(24,18,8,.80) 100%)}
+.piece-etiquette{position:absolute;left:0;right:0;bottom:0;padding:10px 14px 11px;text-align:left}
+.piece-nom{display:block;font-size:1.3rem;font-weight:800;color:#FFFDF6;line-height:1.08;text-shadow:0 2px 6px rgba(0,0,0,.55),0 1px 2px rgba(0,0,0,.6);letter-spacing:.3px}
+.piece-desc{display:block;margin-top:3px;font-size:.78rem;font-weight:600;line-height:1.3;color:#F7EBC8;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+.piece-medaillon{position:absolute;top:-13px;z-index:3;display:flex;flex-direction:column;align-items:center}
+.piece-btn.droite .piece-medaillon{left:-13px}
+.piece-btn.gauche .piece-medaillon{right:-13px}
+.piece-cercle{width:50px;height:50px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid #FFFDF6;box-shadow:0 5px 12px rgba(30,42,68,.35),inset 0 -4px 8px rgba(0,0,0,.18),inset 0 3px 6px rgba(255,255,255,.35)}
+.piece-cercle .type-icon{width:27px;height:27px}
+.piece-feu .piece-cercle{background:radial-gradient(circle at 35% 30%,#FFB066,#F08030 60%,#D8641B)}
+.piece-spectre .piece-cercle{background:radial-gradient(circle at 35% 30%,#9B86CC,#705898 60%,#55427A)}
+.piece-normal .piece-cercle{background:radial-gradient(circle at 35% 30%,#D8D8AE,#A8A878 60%,#87875C)}
+.piece-sol .piece-cercle{background:radial-gradient(circle at 35% 30%,#F2D98C,#E2BF65 60%,#C4A24B)}
+.piece-type-nom{margin-top:-6px;background:#FFFDF6;color:var(--nuit);font-size:.62rem;font-weight:800;letter-spacing:.6px;text-transform:uppercase;padding:2px 8px;border-radius:20px;border:2px solid #E8D9B5;box-shadow:0 3px 7px rgba(30,42,68,.25)}
+.piece-btn.piece-locked .piece-illu{filter:grayscale(1) brightness(.72)}
+.piece-btn.piece-locked .piece-cercle{filter:grayscale(.85);opacity:.85}

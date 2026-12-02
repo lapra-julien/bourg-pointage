@@ -91,6 +91,9 @@ function defaultPlayer() {
     history: [],           // historique quotidien écrit par le MJ (player_state) : {d, psy, exam, effort, eau, kcal, prot, plante} — LU par l'écran « Ma progression », jamais écrit par l'appli
     weightLog: [],         // pesées écrites par le MJ (player_state) : {d, kg} — lues par l'écran « Ma progression » ; aucun champ de saisie côté appli
     stamps: {},            // anti-abus : axe -> {date, label} du dernier pointage (Boisson/Effort/Japonais : 1/jour)
+    solEfforts: { date: null, list: [] }, // SOL (PRÉ-CÂBLAGE AXES FUTURS, 2026-12-02) — efforts exceptionnels cochés aujourd'hui : {date, list:[clés]} ; aucun point à l'entrée, jugement MJ à la clôture (somme des valeurs validées) ; filet d'adoption par union (voir preserveTodayFuture)
+    normalContacts: { date: null, count: 0 }, // NORMAL (PRÉ-CÂBLAGE, 2026-12-02) — contacts retrouvés du jour : {date, count} (3 pts chacun, max 2/jour) ; filet d'adoption : le compteur le plus avancé du jour gagne
+    energie: { date: null, niveau: null }, // NORMAL (PRÉ-CÂBLAGE, 2026-12-02) — traceur d'énergie du jour : {date, niveau 1–5} ; 0 point, simple suivi (courbe dans « Ma progression »), modifiable dans la journée ; filet d'adoption : un niveau local du jour ne se perd pas
     lastGymDate: null,     // journée de jeu de la dernière séance à la salle déclarée — ANCRE du prix compte à rebours de la séance (voir gymPrice)
     gymCountdownStart: null, // journée de jeu où le compte à rebours du prix de la salle a démarré (posée au premier calcul du prix, tant qu'aucune séance n'a été déclarée) — ancre initiale, supplantée par lastGymDate dès la première séance
     createdAt: new Date().toISOString()
@@ -98,7 +101,7 @@ function defaultPlayer() {
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; if (!P.trophies || typeof P.trophies !== "object" || Array.isArray(P.trophies) || !P.trophies.unlocked || typeof P.trophies.unlocked !== "object" || Array.isArray(P.trophies.unlocked)) P.trophies = { unlocked: {} }; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; if (!P.trophies || typeof P.trophies !== "object" || Array.isArray(P.trophies) || !P.trophies.unlocked || typeof P.trophies.unlocked !== "object" || Array.isArray(P.trophies.unlocked)) P.trophies = { unlocked: {} }; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -274,6 +277,9 @@ async function syncPlayerFromMJ() {
     const prevTrophyRecoveries = (P && typeof P.trophyRecoveries === "number") ? P.trophyRecoveries : 0;
     const prevBaies = (P && typeof P.baies === "number") ? P.baies : null;
     const prevStamps = (P && P.stamps) || {};
+    const prevSolEfforts = (P && P.solEfforts && typeof P.solEfforts === "object" && !Array.isArray(P.solEfforts)) ? P.solEfforts : { date: null, list: [] };
+    const prevNormalContacts = (P && P.normalContacts && typeof P.normalContacts === "object" && !Array.isArray(P.normalContacts)) ? P.normalContacts : { date: null, count: 0 };
+    const prevEnergie = (P && P.energie && typeof P.energie === "object" && !Array.isArray(P.energie)) ? P.energie : { date: null, niveau: null };
     P = remote;
     if (!P.stamps) P.stamps = {};
     if (typeof P.mjRevision !== "number") P.mjRevision = remoteRev;
@@ -304,6 +310,9 @@ async function syncPlayerFromMJ() {
     if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0;
     if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0;
     if (!Array.isArray(P.tickets)) P.tickets = [];
+    if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] };
+    if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 };
+    if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null };
     /* Filet « Baies » (2026-12-02) : si l'état adopté ne porte pas
        encore le champ (instantané antérieur à la ressource), le solde
        local fait foi ; si aucun des deux ne le porte, le cadeau de
@@ -456,6 +465,7 @@ async function syncPlayerFromMJ() {
       if (rr) rr.watched = true;
     }
     preserveTodayStamps(prevStamps, P); // un pointage du jour ne se déverrouille jamais par adoption
+    preserveTodayFuture(prevSolEfforts, prevNormalContacts, prevEnergie, P); // PRÉ-CÂBLAGE AXES FUTURS : efforts Sol, contacts et énergie du jour ne se perdent jamais par adoption
     /* Filet « demandes d'aparté » : l'adoption reste intégrale, sauf que
        les demandes locales créées après le dernier état lu par le MJ
        (donc absentes de l'état adopté) sont conservées — à condition
@@ -499,10 +509,31 @@ async function syncPlayerFromMJ() {
    plus ancien), on le conserve. */
 function preserveTodayStamps(prevStamps, newP) {
   if (!newP.stamps) newP.stamps = {};
-  for (const axis of ["eau", "combat", "psy"]) {
+  for (const axis of ["eau", "combat", "psy", "electrik", "spectre"]) {
     const local = prevStamps && prevStamps[axis], distant = newP.stamps[axis];
     if (local && local.date === todayStr() && !(distant && distant.date === todayStr())) newP.stamps[axis] = local;
   }
+}
+/* ── Filet d'adoption des champs des axes futurs (PRÉ-CÂBLAGE,
+   2026-12-02) ──
+   Même esprit que preserveTodayStamps : une adoption basée sur un
+   instantané MJ plus ancien ne doit jamais effacer ce que le joueur
+   vient de faire aujourd'hui — efforts Sol cochés (union des listes
+   du jour), compteur de contacts Normal (le plus avancé gagne),
+   niveau d'énergie du jour (conservé s'il est absent du distant). */
+function preserveTodayFuture(prevSol, prevContacts, prevEnergie, newP) {
+  const t = todayStr();
+  const localSol = (prevSol && prevSol.date === t && Array.isArray(prevSol.list)) ? prevSol.list : [];
+  const distSol = (newP.solEfforts && newP.solEfforts.date === t && Array.isArray(newP.solEfforts.list)) ? newP.solEfforts.list : [];
+  const unionSol = [...new Set([...distSol, ...localSol])];
+  if (unionSol.length) newP.solEfforts = { date: t, list: unionSol };
+  else if (!newP.solEfforts || typeof newP.solEfforts !== "object" || Array.isArray(newP.solEfforts) || !Array.isArray(newP.solEfforts.list)) newP.solEfforts = { date: null, list: [] };
+  const lc = (prevContacts && prevContacts.date === t && typeof prevContacts.count === "number") ? prevContacts.count : 0;
+  const dc = (newP.normalContacts && newP.normalContacts.date === t && typeof newP.normalContacts.count === "number") ? newP.normalContacts.count : 0;
+  if (lc > dc) newP.normalContacts = { date: t, count: lc };
+  else if (!newP.normalContacts || typeof newP.normalContacts !== "object" || Array.isArray(newP.normalContacts) || typeof newP.normalContacts.count !== "number") newP.normalContacts = { date: null, count: 0 };
+  if (prevEnergie && prevEnergie.date === t && typeof prevEnergie.niveau === "number" && !(newP.energie && newP.energie.date === t)) newP.energie = prevEnergie;
+  else if (!newP.energie || typeof newP.energie !== "object" || Array.isArray(newP.energie)) newP.energie = { date: null, niveau: null };
 }
 /* Lit l'état MJ depuis Supabase et le réassemble dans la forme exacte
    de state.json (les champs `_ord` du seed sont retirés au passage). */
@@ -591,6 +622,7 @@ function addPotins(n, label) {
 }
 function addGauge(axis, pts, label) {
   if (pts <= 0) { save(); return; }
+  if (typeof P.gauges[axis] !== "number") P.gauges[axis] = 0; // axe fraîchement débloqué : la jauge joueur peut ne pas exister encore localement
   P.gauges[axis] += pts;
   const seuil = MJ.gauges[axis].seuil;
   if (P.gauges[axis] >= seuil) {
@@ -821,7 +853,7 @@ function renderDayResults() {
   if (!r || r.gameDate !== prevGameDateStr() || P.dayResultsSeen === r.gameDate) { card.classList.add("hidden"); card.innerHTML = ""; return; }
   card.innerHTML = `
     <span class="aa-emoji">${iconXL("sun-stone")}</span>
-    <span class="aa-text"><strong>Résultats d'hier</strong><small>${icon("miracle-seed")} Plante +${r.plante} · ${icon("protein")} Protéines (Combat) +${r.combatProteines}${r.note ? ` — « ${r.note} »` : ""}</small></span>
+    <span class="aa-text"><strong>Résultats d'hier</strong><small>${icon("miracle-seed")} Plante +${r.plante} · ${icon("protein")} Protéines (Combat) +${r.combatProteines}${typeof r.sol === "number" ? ` · 🔨 Sol +${r.sol}` : ""}${typeof r.feu === "number" ? ` · 🍳 Feu +${r.feu}` : ""}${r.note ? ` — « ${r.note} »` : ""}</small></span>
     <img class="okuba-deco-flex" src="assets/okuba/okuba-12.png" alt="" aria-hidden="true">
     <button class="action-btn aa-btn" id="btn-dayresults-seen">✓ Vu</button>`;
   card.classList.remove("hidden");
@@ -1260,7 +1292,7 @@ const fmtKg = kg => String(Math.round(kg * 10) / 10).replace(".", ",");
    au rechargement suivant, sans changement de code. */
 function axisUnlocked(a) { return !!MJ && !!MJ.gauges && !!MJ.gauges[a]; }
 
-function progEntryBase(d) { return { d, psy: null, exam: null, effort: null, eau: null, kcal: null, prot: null, plante: null }; }
+function progEntryBase(d) { return { d, psy: null, exam: null, effort: null, eau: null, kcal: null, prot: null, plante: null, electrik: null, spectre: null, sol: null, feu: null, contacts: null, energie: null }; }
 /* Construit la vue fusionnée des journées : Map date -> entrée +
    l'ensemble des dates « pointées » (au moins un pointage ce jour-là,
    pour la série en cours). Ne modifie NI P.history NI P.weightLog. */
@@ -1284,7 +1316,7 @@ function progressionData() {
   const dr = P.dayResults;
   if (dr && dr.gameDate && typeof dr.plante === "number") get(dr.gameDate).plante = dr.plante;
   // (2) Historique MJ : fait foi, champ par champ (non-null gagne).
-  const FIELDS = ["psy", "exam", "effort", "eau", "kcal", "prot", "plante"];
+  const FIELDS = ["psy", "exam", "effort", "eau", "kcal", "prot", "plante", "electrik", "spectre", "sol", "feu", "contacts", "energie"];
   for (const h of (P.history || [])) {
     if (!h || !h.d) continue;
     const e = get(h.d);
@@ -1310,7 +1342,14 @@ function progressionData() {
   }
   const er = examResultFor(t);
   if (er && er.total) today.exam = Math.round(er.score / er.total * 100);
-  if (sEau || sCombat || sPsy || (pv && pv.gameDate === t) || er
+  // Axes futurs : la journée en cours se reconstruit depuis les
+  // stamps (points portés par le stamp) et les champs du jour.
+  const sElectrik = axisStamp("electrik"), sSpectre = axisStamp("spectre");
+  if (sElectrik && typeof sElectrik.pts === "number") today.electrik = sElectrik.pts;
+  if (sSpectre && typeof sSpectre.pts === "number") today.spectre = sSpectre.pts;
+  if (P.normalContacts && P.normalContacts.date === t && P.normalContacts.count > 0) today.contacts = P.normalContacts.count;
+  if (P.energie && P.energie.date === t && typeof P.energie.niveau === "number") today.energie = P.energie.niveau;
+  if (sEau || sCombat || sPsy || sElectrik || sSpectre || (pv && pv.gameDate === t) || er
     || (P.dayLog || []).some(l => l && l.date === t)) pointes.add(t);
   return { days, pointes };
 }
@@ -1461,6 +1500,35 @@ function progEauHTML(entries) {
     <p class="prog-legend"><span class="prog-lg prog-lg-ok"></span>Réussi <span class="prog-lg prog-lg-ko"></span>Raté <span class="prog-lg prog-lg-null"></span>Non pointé</p>
   </div>`;
 }
+/* ── Sections GÉNÉRIQUES des axes futurs (PRÉ-CÂBLAGE, 2026-12-02) ──
+   Une sous-section par axe débloqué, générée depuis les champs
+   history étendus (electrik/spectre/sol/feu/contacts/energie) —
+   aucun code par axe : quand le MJ débloquera un axe, sa section
+   apparaîtra ici dès que l'historique portera ses champs. */
+function progFutureAxisHTML(entries, field, titre, maxV, fmtV) {
+  const items = entries.map(e => ({ d: e.d, v: (e[field] === null || e[field] === undefined) ? null : e[field] }));
+  const vals = items.filter(e => e.v !== null);
+  if (!vals.length) return `<div class="card prog-card">
+    <h3>${titre}</h3>
+    <p class="prog-empty">Aucun pointage pour l'instant sur la période — le premier remplira ce graphique.</p></div>`;
+  const total = vals.reduce((a, e) => a + e.v, 0);
+  return `<div class="card prog-card">
+    <h3>${titre}</h3>
+    ${progBars(items, Math.max(maxV, ...vals.map(e => e.v)), "prog-bars-future", fmtV)}
+    <p class="prog-note">Total sur la période : <strong>${total} point${total > 1 ? "s" : ""}</strong> · ${vals.length} jour${vals.length > 1 ? "s" : ""} pointé${vals.length > 1 ? "s" : ""}</p></div>`;
+}
+function progEnergieHTML(entries) {
+  const labels = ["", "Au plus bas", "Bas", "Moyen", "Bien", "Au top"];
+  const items = entries.map(e => ({ d: e.d, v: (e.energie === null || e.energie === undefined) ? null : e.energie }));
+  const vals = items.filter(e => e.v !== null);
+  if (!vals.length) return `<div class="card prog-card">
+    <h3>🛋️ Énergie du jour (Normal)</h3>
+    <p class="prog-empty">Aucune énergie renseignée pour l'instant — le traceur du salon dessinera ta courbe ici.</p></div>`;
+  return `<div class="card prog-card">
+    <h3>🛋️ Énergie du jour (Normal)</h3>
+    ${progBars(items, 5, "prog-bars-energie", v => labels[v] || v)}
+    <p class="prog-note">Suivi sans point : 1 = au plus bas, 5 = au top. Une barre par jour renseigné.</p></div>`;
+}
 function renderProgression() {
   if (!P || !MJ) return;
   const { days, pointes } = progressionData();
@@ -1480,6 +1548,11 @@ function renderProgression() {
   if (axisUnlocked("combat")) parts.push(progSportHTML(entries));
   if (axisUnlocked("plante")) parts.push(progAlimHTML(entries));
   if (axisUnlocked("eau")) parts.push(progEauHTML(entries));
+  if (axisUnlocked("electrik")) parts.push(progFutureAxisHTML(entries, "electrik", "⚡ Marche du jour (Électrik)", 5, v => v + " pt" + (v > 1 ? "s" : "")));
+  if (axisUnlocked("spectre")) parts.push(progFutureAxisHTML(entries, "spectre", "🛏️ Sommeil (Spectre)", 3, v => v + " pt" + (v > 1 ? "s" : "")));
+  if (axisUnlocked("sol")) parts.push(progFutureAxisHTML(entries, "sol", "🔨 Efforts maison (Sol)", 10, v => v + " pts"));
+  if (axisUnlocked("normal")) { parts.push(progFutureAxisHTML(entries, "contacts", "💌 Contacts retrouvés (Normal)", 2, v => v + " contact" + (v > 1 ? "s" : ""))); parts.push(progEnergieHTML(entries)); }
+  if (axisUnlocked("feu")) parts.push(progFutureAxisHTML(entries, "feu", "🍳 Cuisine maison (Feu)", 5, v => v + " pts"));
   $("#prog-body").innerHTML = parts.join("");
 }
 $$("#screen-progression .prog-period-btn").forEach(b => b.addEventListener("click", () => {
@@ -2332,7 +2405,7 @@ function axisStamp(axis) {
   const s = P.stamps && P.stamps[axis];
   return s && s.date === todayStr() ? s : null;
 }
-function stampAxis(axis, label) { P.stamps[axis] = { date: todayStr(), label }; save(); }
+function stampAxis(axis, label, extra) { P.stamps[axis] = Object.assign({ date: todayStr(), label }, extra || {}); save(); }
 /* ── Verrou Psy ÉTENDU (correctif du joueur, 2026-12-01) ──
    La règle « UN pointage Psy par journée » vaut QUELLE QUE SOIT LA
    SOURCE — or le stamp psy ne couvre que les pointages faits dans
@@ -2363,7 +2436,9 @@ function psyPointageToday() {
 const SAISIE_LOCKS = [
   { axis: "eau",    card: "#card-eau",    plaque: "#stamp-plaque-eau" },
   { axis: "combat", card: "#card-combat", plaque: "#stamp-plaque-combat" },
-  { axis: "psy",    card: "#card-psy",    plaque: "#stamp-plaque-psy" }
+  { axis: "psy",    card: "#card-psy",    plaque: "#stamp-plaque-psy" },
+  { axis: "electrik", card: "#card-electrik", plaque: "#stamp-plaque-electrik" },
+  { axis: "spectre",  card: "#card-spectre",  plaque: "#stamp-plaque-spectre" }
 ];
 function renderSaisieLocks() {
   if (!P) return;
@@ -2387,6 +2462,7 @@ function renderSaisieLocks() {
   $("#btn-effort-none").classList.toggle("pointed", !!(c && c.label.indexOf("Aucun") === 0));
   $("#btn-study-none").classList.toggle("pointed", !!(j && j.label.indexOf("Aucun") === 0));
   renderGymPrice(); // le bouton de la salle affiche toujours le prix du jour (compte à rebours)
+  renderFutureCards(); // PRÉ-CÂBLAGE AXES FUTURS : visibilité et états des cartes des axes futurs (no-op tant qu'ils sont verrouillés)
 }
 
 /* ── Repas : journal du jour + jugement de fin de journée ──
@@ -2740,6 +2816,145 @@ function recordPsyPointage(opts) {
 }
 $("#btn-study").addEventListener("click", () => { recordPsyPointage({ confidence: selConfidence }); });
 $("#btn-study-none").addEventListener("click", () => { recordPsyPointage({ aucun: true }); });
+
+/* ═══════════════ POINTAGES DES AXES FUTURS (PRÉ-CÂBLAGE, 2026-12-02) ═══════════════
+   Formats VALIDÉS par le joueur (voir work/precablage/pointages-axes-futurs.md).
+   Toutes ces cartes sont INVISIBLES et inertes tant que la jauge de
+   leur axe n'existe pas dans MJ.gauges (axisUnlocked — pilotage par
+   les données, aucun verrou codé en dur) : renderFutureCards les
+   montre, et chaque handler revérifie le déblocage avant d'agir.
+   Électrik/Spectre/Normal : points PRÉ-CRÉDITÉS par l'appli selon
+   les échelles fixes validées (le MJ corrige seulement un écart
+   manifeste, jamais de ré-application). Sol : aucun point à
+   l'entrée, jugement MJ à la clôture sur la somme des efforts.
+   Feu : aucun panneau (voir l'écran de la cuisine). */
+const PAS_TRANCHES = { moins3000: "Petite journée (< 3 000 pas)", "3000-6000": "Journée normale (3 000–6 000 pas)", "6000-10000": "Bonne marche (6 000–10 000 pas)", plus10000: "Grosse journée (> 10 000 pas)" };
+const SOMMEIL_TRANCHES = { moins6: "Nuit courte (< 6 h)", "6-7": "Nuit correcte (6–7 h)", "7-8": "Bonne nuit (7–8 h)", plus8: "Nuit de champion (> 8 h)" };
+const SOL_EFFORTS = { "grand-rangement": "Grand rangement", "grand-tri": "Grand tri", "recurage": "Récurage en profondeur", "oublies": "Les oubliés", "reparation": "Réparation / bricolage", "reorganisation": "Réorganisation", "gros-dossier": "Gros dossier réglé", "enorme-chantier": "Énorme chantier" };
+const ENERGIE_LABELS = ["", "Au plus bas", "Bas", "Moyen", "Bien", "Au top"];
+function solEffortsToday() {
+  const t = todayStr();
+  if (!P.solEfforts || P.solEfforts.date !== t || !Array.isArray(P.solEfforts.list)) return { date: t, list: [] };
+  return P.solEfforts;
+}
+function normalContactsToday() {
+  const t = todayStr();
+  if (!P.normalContacts || P.normalContacts.date !== t || typeof P.normalContacts.count !== "number") return { date: t, count: 0 };
+  return P.normalContacts;
+}
+/* Visibilité + états des cartes des axes futurs. Appelée par
+   renderSaisieLocks (donc à chaque rendu des saisies, des lieux et
+   après chaque pointage) : un axe verrouillé = carte masquée, un
+   axe débloqué = carte visible avec ses états du jour (efforts Sol
+   déjà faits désactivés, plafond de contacts, énergie sélectionnée). */
+function renderFutureCards() {
+  if (!P || !MJ) return;
+  const show = (sel, on) => { const el = $(sel); if (el) el.classList.toggle("hidden", !on); };
+  show("#card-electrik", axisUnlocked("electrik"));
+  show("#card-spectre", axisUnlocked("spectre"));
+  show("#card-sol", axisUnlocked("sol"));
+  show("#card-normal", axisUnlocked("normal"));
+  const faits = solEffortsToday().list;
+  $$("#sol-grid .sol-btn").forEach(b => {
+    const fait = faits.includes(b.dataset.effort);
+    b.disabled = fait; b.classList.toggle("done", fait);
+  });
+  const contacts = normalContactsToday();
+  const bc = $("#btn-contact");
+  if (bc) bc.disabled = contacts.count >= 2;
+  const cn = $("#contact-note");
+  if (cn && axisUnlocked("normal")) cn.innerHTML = contacts.count >= 2
+    ? "Deux contacts aujourd'hui — c'est le maximum du jour, et le salon est fier de toi. La suite demain !"
+    : `Un ami ou un membre de ta famille que tu n'avais pas contacté depuis un moment : <strong>+3 points</strong>, 2 fois par jour au maximum. <strong>${contacts.count}/2 aujourd'hui.</strong>`;
+  const en = (P.energie && P.energie.date === todayStr()) ? P.energie.niveau : null;
+  $$("#energie-row .chip").forEach(b => b.classList.toggle("selected", +b.dataset.energie === en));
+}
+/* ÉLECTRIK — « Marche du jour » : 1 toucher, 1×/jour, échelle de pas
+   validée (1/2/3/5). Le stamp porte les points (pts) pour que
+   l'écran de progression du jour courant les relise. */
+$$("#pas-grid .futur-btn").forEach(b => b.addEventListener("click", () => {
+  if (!axisUnlocked("electrik") || axisStamp("electrik")) return;
+  const pts = +b.dataset.points;
+  addGauge("electrik", pts, "Marche du jour");
+  addPotins(2, null); P.dayLog.push({ date: todayStr(), label: `Marche du jour — ${PAS_TRANCHES[b.dataset.pas]}`, potins: 2 });
+  logInput("marche", { pas: b.dataset.pas, points: pts, potins: 2 });
+  stampAxis("electrik", "Marche du jour", { pts });
+  save(); renderDayLog(); renderSaisieLocks();
+  toast(`⚡ ${PAS_TRANCHES[b.dataset.pas]} — +${pts} point${pts > 1 ? "s" : ""} Électrik. Le moulin ronronne.`);
+}));
+/* SPECTRE — « Nuit dernière » : 1 toucher le matin, échelle de durées
+   validée (0/1/2/3). Le stamp est posé MÊME à 0 point : une nuit
+   courte déclarée vaut pointage et contact d'axe. */
+$$("#sleep-grid .futur-btn").forEach(b => b.addEventListener("click", () => {
+  if (!axisUnlocked("spectre") || axisStamp("spectre")) return;
+  const pts = +b.dataset.points;
+  if (pts > 0) addGauge("spectre", pts, "Nuit dernière");
+  addPotins(2, null); P.dayLog.push({ date: todayStr(), label: `Nuit dernière — ${SOMMEIL_TRANCHES[b.dataset.duree]}`, potins: 2 });
+  logInput("sommeil", { duree: b.dataset.duree, points: pts, potins: 2 });
+  stampAxis("spectre", "Nuit dernière", { pts });
+  save(); renderDayLog(); renderSaisieLocks();
+  toast(pts > 0
+    ? `🌙 ${SOMMEIL_TRANCHES[b.dataset.duree]} — +${pts} point${pts > 1 ? "s" : ""} Spectre. La chambre te remercie.`
+    : "🌙 Nuit courte pointée — 0 point Spectre, et c'est très bien de le dire. La chambre veillera plus fort ce soir.");
+}));
+/* Captures (compteur de pas / appli de sommeil) : elles valent
+   réponse complète — l'appli ne fait que transmettre la photo, le
+   MJ lit la valeur et pointe PAR PROCURATION (stamp + points dans
+   l'état partagé, exactement comme les autres procurations). Aucun
+   point ni stamp côté appli à l'envoi. */
+async function sendAxisCapture(file, kind, axis, okMsg) {
+  if (!file || !axisUnlocked(axis)) return;
+  let dataUrl;
+  try { dataUrl = await resizeImageToDataUrl(file, 1200, 0.8); }
+  catch (e) { toast("📷 Cette image n'a pas pu être lue — réessaie avec une autre capture."); return; }
+  logInput(kind, { photoDataUrl: dataUrl, at: new Date().toISOString() });
+  save();
+  toast(okMsg);
+}
+$("#steps-photo").addEventListener("change", e => {
+  if (e.target.files && e.target.files.length) sendAxisCapture(e.target.files[0], "marche_capture", "electrik", "⚡ Capture envoyée ! Okuba lit ton compteur de pas et pointe ta marche du jour.");
+  e.target.value = "";
+});
+$("#sleep-photo").addEventListener("change", e => {
+  if (e.target.files && e.target.files.length) sendAxisCapture(e.target.files[0], "sommeil_capture", "spectre", "🌙 Capture envoyée ! Okuba lit ta nuit et la pointe pour toi.");
+  e.target.value = "";
+});
+/* SOL — efforts EXCEPTIONNELS seulement : 1 toucher par effort,
+   chacun 1×/jour, AUCUN point de jauge à l'entrée (jugement MJ à la
+   clôture : somme des valeurs validées). Le minimum vital de la
+   maison n'existe nulle part ici — par décision du joueur. */
+$$("#sol-grid .sol-btn").forEach(b => b.addEventListener("click", () => {
+  if (!axisUnlocked("sol")) return;
+  const key = b.dataset.effort, pts = +b.dataset.points;
+  const cur = solEffortsToday();
+  if (cur.list.includes(key)) return;
+  cur.list.push(key); P.solEfforts = cur;
+  addPotins(1, null); P.dayLog.push({ date: todayStr(), label: `Effort maison — ${SOL_EFFORTS[key]}`, potins: 1 });
+  logInput("effort_sol", { effort: key, points: pts, potins: 1 });
+  save(); renderDayLog(); renderFutureCards();
+  toast(`🔨 ${SOL_EFFORTS[key]} noté ! Les points Sol seront jugés ce soir, sur l'ensemble de la journée.`);
+}));
+/* NORMAL — contact retrouvé : 3 points, 2 par jour maximum. */
+$("#btn-contact").addEventListener("click", () => {
+  if (!axisUnlocked("normal")) return;
+  const cur = normalContactsToday();
+  if (cur.count >= 2) return;
+  cur.count += 1; P.normalContacts = cur;
+  addGauge("normal", 3, "Contact retrouvé");
+  addPotins(1, null); P.dayLog.push({ date: todayStr(), label: "Contact retrouvé", potins: 1 });
+  logInput("contact", { points: 3, potins: 1 });
+  save(); renderDayLog(); renderFutureCards();
+  toast("💌 Contact retrouvé — +3 points Normal. Le salon s'illumine un peu plus.");
+});
+/* NORMAL — traceur d'énergie : 5 niveaux, 0 point, modifiable dans
+   la journée (le dernier toucher fait foi). Simple suivi. */
+$$("#energie-row .chip").forEach(b => b.addEventListener("click", () => {
+  if (!axisUnlocked("normal")) return;
+  const niveau = +b.dataset.energie;
+  P.energie = { date: todayStr(), niveau };
+  logInput("energie", { niveau, label: ENERGIE_LABELS[niveau] });
+  save(); renderFutureCards();
+}));
 function renderDayLog() {
   const items = P.dayLog.filter(l => l.date === todayStr());
   $("#day-log").innerHTML = items.length
@@ -3689,8 +3904,65 @@ const LIEU_META = {
   source:        { accent: "#3585E0", deco: "okuba-10.png", tagline: "L'axe Eau. Une boisson non sucrée pointée, et la Source chante un peu plus fort.", axis: "eau", card: "#card-eau", cards: ["#card-eau"] },
   bibliotheque:  { accent: "#F0567A", deco: "okuba-13.png", tagline: "L'axe Psy. Tes études de japonais y remplissent les rayonnages, une page à la fois.", axis: "psy", card: "#card-psy", cards: ["#card-psy"] },
   moulin:        { accent: "#DC7F36", deco: "okuba-01.png", tagline: "Un chantier, pour l'instant : le moulin se construira par le Grand Chantier du tableau des missions." },
-  maisonJoueur:  { accent: "#8FA98F", deco: "okuba-01.png", tagline: "Ton futur chez-toi. Le terrain est prêt, les planches attendent leur heure." }
+  maisonJoueur:  { accent: "#8FA98F", deco: "okuba-01.png", tagline: "Ta maison : quatre pièces à aménager, une par axe — chacune s'ouvrira à la fin de son Grand Chantier." },
+  /* PIÈCES DE LA MAISON (changement de direction du joueur,
+     2026-12-02 : aucun nouveau bâtiment sur la carte — la Maison du
+     joueur est un HUB de pièces). Chaque pièce est un écran de lieu
+     comme les autres : carte jauge « Chemin » en haut (lieuGaugeAxis
+     lit meta.axis), panneau de pointage de son axe déplacé depuis
+     les saisies, bouton Pokédex de l'axe. Pas d'illustration de lieu
+     (noHero) : les illustrations des pièces vivent dans le menu du
+     hub (assets/maison/). La cuisine (Feu) n'a AUCUN panneau :
+     noPanel — le MJ juge les repas maison à la clôture. */
+  atelier:       { accent: "#C08552", deco: "okuba-01.png", tagline: "L'atelier de la maison : c'est ici que les gros efforts de la maison prennent forme.", axis: "sol", card: "#card-sol", cards: ["#card-sol"], piece: true, noHero: true },
+  chambre:       { accent: "#6C5B9E", deco: "okuba-10.png", tagline: "La chambre : le royaume des nuits du village, veillé par son habitant le plus nocturne.", axis: "spectre", card: "#card-spectre", cards: ["#card-spectre"], piece: true, noHero: true },
+  salon:         { accent: "#A8A090", deco: "okuba-20.png", tagline: "Le salon : les nouvelles des proches y arrivent, et l'énergie du jour s'y dépose en douceur.", axis: "normal", card: "#card-normal", cards: ["#card-normal"], piece: true, noHero: true },
+  cuisine:       { accent: "#F07B3F", deco: "okuba-06.png", tagline: "La cuisine : les plats maison y mijotent — et le MJ les juge le soir, sans que tu aies rien à pointer ici.", axis: "feu", cards: [], piece: true, noHero: true, noPanel: true }
 };
+/* Les pièces du hub de la Maison du joueur, dans l'ordre du menu
+   (zigzag droite/gauche) — illustrations définitives fournies par
+   le joueur : assets/maison/<id>.jpg. Le nom, le sous-titre et le
+   médaillon de type sont rendus en HTML par-dessus l'illustration
+   (voir openLieu, branche maisonJoueur). */
+const MAISON_ROOMS = [
+  { id: "cuisine", nom: "La cuisine", axis: "feu", axisLabel: "Feu", desc: "Les repas faits maison", chantierId: "chantier-cuisine", chantierTitre: "GRAND CHANTIER — Aménager la cuisine" },
+  { id: "chambre", nom: "La chambre", axis: "spectre", axisLabel: "Spectre", desc: "Tes nuits de sommeil", chantierId: "chantier-chambre", chantierTitre: "GRAND CHANTIER — Aménager la chambre" },
+  { id: "salon", nom: "Le salon", axis: "normal", axisLabel: "Normal", desc: "Reprendre contact avec tes proches", chantierId: "chantier-salon", chantierTitre: "GRAND CHANTIER — Aménager le salon" },
+  { id: "atelier", nom: "L'atelier", axis: "sol", axisLabel: "Sol", desc: "Les gros efforts pour la maison", chantierId: "chantier-maison-joueur", chantierTitre: "GRAND CHANTIER — Aménager la maison du joueur" }
+];
+/* Au moins une pièce débloquée ? (Le hub, lui, est TOUJOURS ouvert
+   — ajustement du joueur, 2026-12-02 : les pièces s'affichent dès
+   maintenant, en état verrouillé tant que leur axe ne l'est pas.) */
+function maisonHubActive() { return MAISON_ROOMS.some(r => axisUnlocked(r.axis)); }
+/* Métadonnées EFFECTIVES d'un lieu : pour le Moulin, la bascule
+   chantier → lieu actif est PILOTÉE PAR LES DONNÉES (présence de la
+   jauge Électrik dans MJ.gauges) — aucun code à changer au
+   déblocage : le même écran devient le lieu de l'axe, avec sa carte
+   jauge, son panneau Marche du jour et son bouton Pokédex. */
+function lieuMetaFor(id) {
+  const base = LIEU_META[id] || { accent: "#2E3A52", tagline: "" };
+  if (id === "moulin" && axisUnlocked("electrik")) {
+    return { ...base, tagline: "Le moulin tourne ! L'axe Électrik y convertit tes pas en courant pour tout le village.", axis: "electrik", card: "#card-electrik", cards: ["#card-electrik"] };
+  }
+  return base;
+}
+/* État des bâtiments selon les déblocages (noms sur la carte et
+   pastille « Chantier » de la puce du Moulin) : recalculé à chaque
+   rendu des panneaux du village — purement cosmétique, la logique
+   vit dans lieuMetaFor / maisonHubActive. */
+function refreshBuildingStates() {
+  const moulin = BUILDINGS.find(b => b.id === "moulin");
+  if (moulin) moulin.nom = axisUnlocked("electrik") ? "Le Moulin" : "Chantier du moulin";
+  const maison = BUILDINGS.find(b => b.id === "maisonJoueur");
+  if (maison) maison.nom = "Maison du joueur"; // le hub remplace le mode chantier du bâtiment (ajustement du joueur, 2026-12-02)
+  const chip = document.querySelector(".lieu-chip.nav-moulin");
+  if (chip) {
+    const on = axisUnlocked("electrik");
+    chip.classList.toggle("is-chantier", !on);
+    const tag = chip.querySelector(".nav-tag");
+    if (tag) tag.style.display = on ? "none" : "";
+  }
+}
 /* Bouton « Pokédex » des écrans de lieu (amendement du joueur,
    2026-12-01) : chaque lieu À AXE ouvre directement le Pokédex de
    son axe (pas le sélecteur). Table propre, indépendante de
@@ -3700,7 +3972,7 @@ const LIEU_META = {
    Pointeuse, exclue), l'entrée est prête le jour où il existera.
    Maison Commune, Boutique, Pointeuse : pas d'axe, pas de bouton.
    La mention « à débloquer » suit axisUnlocked (données seules). */
-const LIEU_POKEDEX_AXIS = { dojo: "combat", jardins: "plante", source: "eau", bibliotheque: "psy", place: "sol", moulin: "electrik" };
+const LIEU_POKEDEX_AXIS = { dojo: "combat", jardins: "plante", source: "eau", bibliotheque: "psy", place: "sol", moulin: "electrik", atelier: "sol", chambre: "spectre", salon: "normal", cuisine: "feu" };
 let currentLieu = null;
 const movedPanels = []; // { el, parent, next } à restaurer en quittant l'écran de lieu
 function movePanelInto(el, slot) {
@@ -3720,14 +3992,19 @@ function restoreLieuPanels() {
 }
 function lieuNom(id) {
   if (id === "pointeuse") return "La Pointeuse";
+  if (id === "moulin") return axisUnlocked("electrik") ? "Le Moulin" : "Chantier du moulin";
+  if (id === "maisonJoueur") return "Maison du joueur";
+  const room = MAISON_ROOMS.find(r => r.id === id);
+  if (room) return room.nom;
   const b = BUILDINGS.find(x => x.id === id);
   return b ? b.nom : id;
 }
 function lieuPresenceHTML(id) {
   const axisOf = { dojo: "combat", jardins: "plante", source: "eau", bibliotheque: "psy" };
+  const ax = lieuMetaFor(id).axis || axisOf[id];
   let items = [];
   if (id === "pointeuse") items = [{ name: "Okuba", sub: "le gardien", img: OKUBA_WALKER_SPRITE }];
-  else if (axisOf[id]) items = MJ.residents.filter(r => r.axis === axisOf[id] && residentStatus(r.id) === "resident")
+  else if (ax) items = MJ.residents.filter(r => r.axis === ax && residentStatus(r.id) === "resident")
     .map(r => ({ name: r.name, sub: r.skill || "", img: villageSprite(r.dex) }));
   else {
     const b = BUILDINGS.find(x => x.id === id);
@@ -3809,8 +4086,9 @@ function lieuGaugeAxis(id, meta) {
 }
 function openLieu(id) {
   restoreLieuPanels();
-  const meta = LIEU_META[id] || { accent: "#2E3A52", tagline: "" };
+  const meta = lieuMetaFor(id);
   const nom = lieuNom(id);
+  const roomLocked = !!(meta.piece && !axisUnlocked(meta.axis)); // pièce dont l'axe n'est pas encore débloqué : écran d'état verrouillé, ni jauge ni panneau
   currentLieu = id;
   let action = "", actionTitle = "Ici, on peut…";
   if (id === "pointeuse") {
@@ -3825,11 +4103,63 @@ function openLieu(id) {
   } else if (id === "boutique") {
     actionTitle = SHOP_NAME;
     action = `<div class="lieu-slot" id="lieu-boutique-slot"></div>`;
+  } else if (id === "maisonJoueur") {
+    /* HUB DE LA MAISON (changement de direction du joueur,
+       2026-12-02 ; ajustement du même jour : le hub est ouvert DÈS
+       MAINTENANT, avant tout déblocage — il remplace le mode
+       chantier du bâtiment) : menu de choix de pièce — gros boutons
+       illustrés en ZIGZAG (droite, gauche, droite, gauche),
+       illustrations définitives du joueur (assets/maison/), nom +
+       sous-titre + médaillon de type rendus en HTML par-dessus.
+       Une pièce dont l'axe est verrouillé s'affiche grisée
+       « 🔒 Pièce à aménager » mais RESTE TOUCHABLE : elle ouvre son
+       écran d'état verrouillé (voir la branche roomLocked plus bas). */
+    actionTitle = "Les pièces de la maison";
+    action = `<div class="pieces-zigzag">${MAISON_ROOMS.map((r, i) => {
+      const on = axisUnlocked(r.axis);
+      const side = i % 2 === 0 ? "droite" : "gauche";
+      return `<button type="button" class="piece-btn ${side} piece-${r.axis}${on ? "" : " piece-locked"}" data-room="${r.id}">
+        <span class="piece-cadre">
+          <img class="piece-illu" src="assets/maison/${r.id}.jpg" alt="">
+          <span class="piece-voile"></span>
+          <span class="piece-etiquette">
+            <span class="piece-nom">${on ? r.nom : "🔒 Pièce à aménager"}</span>
+            <span class="piece-desc">${r.desc}${on ? "" : " · à débloquer"}</span>
+          </span>
+        </span>
+        <span class="piece-medaillon"><span class="piece-cercle"><svg class="type-icon" aria-hidden="true"><use href="#type-${r.axis}"/></svg></span><span class="piece-type-nom">${r.axisLabel}</span></span>
+      </button>`;
+    }).join("")}</div>
+    <div class="lieu-action-card"><p>Ta maison grandit pièce par pièce : chaque pièce débloquée a son pointage et son Pokédex. Les pièces verrouillées s'ouvriront avec les Grands Chantiers du tableau des missions — touche une pièce pour voir ce qui la débloquera.</p></div>`;
+  } else if (roomLocked) {
+    /* ÉCRAN D'ÉTAT « PIÈCE VERROUILLÉE » (ajustement du joueur,
+       2026-12-02) : nom de la pièce, son axe, et ce qui la
+       débloquera — son Grand Chantier, signalé s'il est déjà au
+       tableau des missions. Ni jauge active (voir le garde
+       roomLocked sur l'insertion de la carte « Chemin »), ni
+       panneau de pointage. Le bouton Pokédex reste présent sous
+       l'écran, avec sa mention « à débloquer », comme pour les
+       autres lieux verrouillés. */
+    actionTitle = "Pièce à aménager";
+    const room = MAISON_ROOMS.find(r => r.id === id);
+    const auTableau = !!(room && Array.isArray(MJ.missions) && MJ.missions.some(m => m && m.id === room.chantierId));
+    action = `<div class="lieu-action-card">
+      <p>🔒 <strong>${room ? room.nom : nom}</strong> n'est pas encore aménagée. C'est la pièce de l'axe <strong>${room ? room.axisLabel : meta.axis}</strong> : son pointage et ses habitants arriveront avec elle.</p>
+      <p>Elle s'ouvrira à la fin de son Grand Chantier — <strong>« ${room ? room.chantierTitre : ""} »</strong> — une mission du tableau de la Maison Commune (équipe de 6 Pokémon, dont un Bâtisseur, 3 jours).</p>
+      ${auTableau
+        ? `<p>📋 <strong>Bonne nouvelle : ce Grand Chantier est actuellement au tableau des missions !</strong></p>`
+        : `<p>Le Grand Chantier apparaîtra au tableau quand la chaîne des chantiers l'atteindra (ordre : Électrik, Spectre, Sol, Normal, Feu).</p>`}
+      <button class="action-btn" id="lieu-go-missions">Voir le tableau des missions</button>
+    </div>`;
   } else if (meta.axis) {
     // La jauge de l'axe vit désormais dans la CARTE « CHEMIN » en
     // haut de l'écran (lieuGaugeCardHTML, insérée plus bas) — la
     // carte d'action ne garde que le texte de pointage sur place.
-    action = `<div class="lieu-action-card">
+    action = meta.noPanel
+      ? `<div class="lieu-action-card">
+      <p>Ici, <strong>rien à pointer</strong> : le MJ juge tes repas <strong>fait maison</strong> à la clôture de la journée, à partir des repas déjà pointés (photos, tickets, discussions). Repas maison simple = 2 points, élaboré = 3, session cuisine = 5 — restaurant, konbini et livraison ne rapportent rien, sans punition.</p>
+    </div>`
+      : `<div class="lieu-action-card">
       <p>Pointe directement ici, sans passer par la Pointeuse : c'est la même carte, avec les mêmes effets.</p>
     </div>
     <div class="lieu-slot" id="lieu-axis-slot"></div>`;
@@ -3842,7 +4172,7 @@ function openLieu(id) {
   const decoFile = id === "jardins" ? (new Date().getDate() % 2 ? "okuba-06.png" : "okuba-22.png") : meta.deco;
   $("#lieu-body").innerHTML = `
     <div class="lieu-hero" style="--lieu-accent:${meta.accent}">
-      <img class="lieu-hero-img" src="assets/lieux/${id}.png" alt="Illustration : ${nom}">
+      ${meta.noHero ? "" : `<img class="lieu-hero-img" src="assets/lieux/${id}.png" alt="Illustration : ${nom}" onerror="this.style.display='none'">`}
       <div class="lieu-hero-text"><span class="lieu-kicker">Lieu du village</span><h2>${nom}</h2><p>${meta.tagline}</p></div>
     </div>
     ${decoFile ? `<img class="okuba-deco" src="assets/okuba/${decoFile}" alt="" aria-hidden="true">` : ""}
@@ -3851,7 +4181,7 @@ function openLieu(id) {
     <h3 class="lieu-h3" style="--lieu-accent:${meta.accent}">${actionTitle}</h3>
     ${action}`;
   const gaugeAxis = lieuGaugeAxis(id, meta);
-  if (gaugeAxis) $("#lieu-body").insertAdjacentHTML("afterbegin", lieuGaugeCardHTML(gaugeAxis)); // CARTE JAUGE « CHEMIN » tout en haut du lieu à axe
+  if (gaugeAxis && !roomLocked) $("#lieu-body").insertAdjacentHTML("afterbegin", lieuGaugeCardHTML(gaugeAxis)); // CARTE JAUGE « CHEMIN » tout en haut du lieu à axe (jamais pour une pièce verrouillée)
   if (id === "bibliotheque") {
     /* ══ BIBLIOTHÈQUE ÉPURÉE (2026-12-02, simulation validée par le
        joueur) ══ Les anciennes sections Examen / Résultats /
@@ -3898,7 +4228,7 @@ function openLieu(id) {
   }
   if (id === "maisonCommune") { movePanelInto($("#missions-list"), $("#lieu-missions-slot")); renderMissions(); }
   if (id === "boutique") { const p = $("#vpanel-boutique"); movePanelInto(p, $("#lieu-boutique-slot")); p.classList.remove("hidden"); renderShop(); setShopView(shopViewWanted); shopViewWanted = "hub"; }
-  if (meta.axis && meta.cards) {
+  if (meta.axis && meta.cards && !roomLocked) {
     /* Pointage SUR PLACE (demande du joueur, 2026-12-02) : la carte
        de pointage de l'axe est DÉPLACÉE depuis l'écran des saisies
        dans l'écran du lieu — composant UNIQUE partagé (mêmes nœuds,
@@ -3945,6 +4275,18 @@ function openLieu(id) {
      Pointeuse (hub) n'a pas de slot : elle ne change pas. */
   const axisSlot = $("#lieu-axis-slot");
   if (axisSlot) $("#lieu-body").appendChild(axisSlot);
+  /* Hub de la maison : tous les boutons de pièces ouvrent leur
+     écran — l'écran de la pièce si elle est débloquée, son écran
+     d'état verrouillé sinon (branche roomLocked d'openLieu). */
+  $$("#lieu-body .piece-btn[data-room]").forEach(b => b.addEventListener("click", () => openLieu(b.dataset.room)));
+  /* Pièces : un retour direct au hub de la maison, en plus du
+     « Retour au village » de l'écran de lieu. */
+  if (meta.piece) {
+    const wrap = document.createElement("div");
+    wrap.innerHTML = `<button class="back-btn bottom-back" id="lieu-back-maison" type="button">← Retour à la maison</button>`;
+    $("#lieu-body").appendChild(wrap);
+    wrap.querySelector("#lieu-back-maison").addEventListener("click", () => openLieu("maisonJoueur"));
+  }
   showScreen("lieu");
 }
 /* ── Puce Okuba de l'écran des saisies (POINTEUSE DIRECTE,
@@ -4115,7 +4457,7 @@ function jalonChecklistHTML(r) {
   </div>`;
 }
 
-function renderVillagePanels() { renderRegistre(); renderAbsents(); }
+function renderVillagePanels() { refreshBuildingStates(); renderRegistre(); renderAbsents(); }
 function renderRegistre() {
   $("#vpanel-registre").innerHTML = `
     <div class="reg-head"><img class="okuba-deco-sm" src="assets/okuba/okuba-03.png" alt="" aria-hidden="true">${icon("book")} <strong>Registre du Village</strong> — ${MJ.residents.length} espèce(s) rencontrée(s) sur le périmètre Gén. 1–4 (493). Le Registre garde la trace de tous les habitants, pour toujours.
