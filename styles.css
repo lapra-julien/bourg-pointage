@@ -1680,3 +1680,40 @@ button.colis-card:active{transform:translateY(2px);box-shadow:none}
 .col-mini{background:none;border:none;padding:0;width:100%;cursor:pointer;text-align:inherit}
 .col-mini.locked{border-radius:10px;padding:5px;background:linear-gradient(150deg,var(--mid) 0%,var(--c) 38%,var(--dark) 78%,var(--deep) 100%);color:#fff;text-align:center;box-shadow:0 4px 10px rgba(20,24,50,.25);cursor:default}
 .col-mini.locked .bc-mini-notion,.col-mini.locked .bc-mini-num{color:#fff}
+
+/* ═══ PASSE GROUPÉE (2026-12-02) : masquages, maîtrise, tickets ═══
+   — Flou des parties testées (examen/quiz : la question EST la
+   carte) et placeholders des parties absentes du DOM (révision). — */
+.bc-blur{filter:blur(7px);user-select:none;pointer-events:none}
+.bc-masked-zone{color:#9aa0b5;letter-spacing:.18em}
+/* — Étoile de maîtrise, dans un coin de la carte (★ pleine, ☆
+   creuse si fragilisée) ; version mini pour l'album. — */
+.bc-star{position:absolute;top:.6cqw;right:1.4cqw;z-index:6;font-size:10cqw;line-height:1;color:#ffb800;text-shadow:0 1px 0 #9a6d00,0 0 7px rgba(255,184,0,.65);pointer-events:none}
+.bc-star.fragile{color:#fff;text-shadow:0 1px 0 #9a6d00,0 0 4px rgba(0,0,0,.35)}
+.bc-mini{position:relative}
+.bc-mini-star{position:absolute;top:1px;right:5px;z-index:3;font-size:15px;line-height:1;color:#ffd94d;text-shadow:0 1px 2px rgba(0,0,0,.6);pointer-events:none}
+.bc-mini-star.fragile{color:#fff}
+/* — Question-carte (examen + quiz) : faces au gabarit V4 empilées,
+   phrase à trou en grand, pastille du trou. — */
+.q-card-wrap{width:min(80vw,300px);margin:6px auto;display:flex;flex-direction:column;gap:10px}
+.q-face{container-type:inline-size;aspect-ratio:460/640;width:100%}
+.q-dir-label{text-align:center;font-weight:700;margin:8px 0 2px}
+.q-sentence{font-size:1.22rem;line-height:2;text-align:center;background:#fffbe9;border:2px solid #e0a91c;border-radius:12px;padding:12px 14px;color:var(--nuit)}
+.q-blank{display:inline-block;background:var(--nuit);color:#ffd94d;border-radius:6px;padding:0 10px;font-weight:900;letter-spacing:.08em;line-height:1.5}
+/* — Sélecteur de mode de la révision libre — */
+.rev-mode-row{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+.rev-mode-chip{border:2px solid var(--nuit-clair);background:#fff;color:var(--nuit);border-radius:999px;padding:6px 12px;font-weight:700;font-size:.85rem;cursor:pointer}
+.rev-mode-chip.active{background:var(--nuit);border-color:var(--nuit);color:#fff}
+.rev-mode-desc{margin-top:2px}
+/* — Tickets de caisse (carte Repas) — */
+.ticket-list{margin-top:12px;border-top:2px dashed rgba(30,42,68,.25);padding-top:8px}
+.ticket-title{margin:2px 0 6px;font-size:.95rem}
+.ticket-card{background:#fffbe9;border:2px solid #e0a91c;border-radius:10px;padding:8px 10px;margin:6px 0}
+.ticket-card.pending{border-style:dashed;color:var(--texte-doux,#5a6070)}
+.ticket-card.unreadable{border-color:#c96f4a}
+.ticket-card p{margin:2px 0}
+.ticket-items{list-style:none;margin:2px 0 6px;padding:0}
+.ticket-items li{display:flex;justify-content:space-between;gap:10px;padding:2px 0;border-bottom:1px dotted rgba(30,42,68,.2)}
+.ticket-nums{white-space:nowrap;font-weight:600}
+.ticket-total{font-size:1rem}
+.ticket-est{font-size:.8rem;color:var(--texte-doux,#5a6070)}
