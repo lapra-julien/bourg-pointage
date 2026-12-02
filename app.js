@@ -59,6 +59,8 @@ function defaultPlayer() {
     dayResultsSeen: null,  // gameDate du dayResults déjà marqué « Vu » par le joueur (2026-12-02) — champ propre au joueur, le MJ ne le touche pas : la carte « Résultats d'hier » de l'accueil ne se rend plus pour cette date, définitivement (voir renderDayResults et le filet d'adoption)
     event: null,           // événement à palier en cours, écrit par le MJ : {id, title, intro:[{speaker|name, text}], startsAt, endsAt, missionId, status:'actif'|'termine'|'expire'}
     eventScenes: [],       // scènes de conclusion d'événements écrites par le MJ : {id, eventId, title, script, at, watched?}
+    eventSeen: { intro: {}, finale: {} }, // SCÈNES D'ÉVÉNEMENT INMANQUABLES (2026-12-02) — drapeaux « vu » des scènes prioritaires : { intro: {eventId: true}, finale: {eventId: true} }, posés par l'appli à la lecture complète (voir checkEventScenes) — champ propre au joueur, pré-semé par le MJ pour l'intro d'ev1 déjà lue ; filet d'adoption par UNION (un « vu » ne se perd jamais, voir syncPlayerFromMJ)
+    eventFinale: {},       // résolutions d'événement écrites par le MJ PENDANT l'événement : { [eventId]: { outcome:'success'|'expired', scene:{title, lines:[{speaker, text}]}, photo:<id d'entrée gallery>|null, preparedAt } } — LECTURE SEULE côté appli ; révélées seulement quand l'événement n'est plus actif, et la photo référencée reste masquée dans la Galerie jusqu'à la lecture de la finale (voir hiddenEventPhotoIds)
     missions: {},          // id -> {status:'encours'|'terminee', team:[ids] (ancien format : assignee seul), startedAt, endsAt, doneAt}
     celebratedMissions: [], // ids des missions terminées déjà célébrées par la carte « Mission terminée » de l'accueil (affichée UNE seule fois par mission) — champ propre au joueur, le MJ ne le touche pas
     claimedMissions: [], // ids des missions dont la récompense a été RÉCUPÉRÉE, tous chemins confondus (carte de célébration, carte « Pendant ton absence », versement immédiat du ticker en pleine session) — champ propre au joueur ; filet d'adoption dans syncPlayerFromMJ : une récompense récupérée ne redevient jamais récupérable
@@ -66,7 +68,11 @@ function defaultPlayer() {
     missionStorySeen: [], // ids des missions dont la pop-up d'histoire a déjà été montrée — champ propre au joueur, le MJ ne le touche pas ; filet d'adoption par union dans syncPlayerFromMJ (une pop-up montrée ne réapparaît jamais ; l'histoire reste relisible tant que la récompense n'est pas récupérée)
     quiz: { nextAt: null, reserve: [] }, // QUIZ D'OKUBA (2026-12-01) — champ propre au joueur : nextAt = fin du délai d'1 h entre deux quiz (null = prêt) ; reserve = colis gagnés sans équipe éligible, en attente d'envoi [{id}] (max 2)
     cards: { owned: [], totalDrawn: 0 }, // BOOSTERS DE CARTES JAPONAISES (2026-12-02) — champ propre au joueur : owned = ids des cartes du catalogue MJ possédées (jamais de doublon, par construction du tirage) ; totalDrawn = nombre total de cartes tirées
-    cardStats: {},         // MAÎTRISE PAR CARTE (2026-12-02) — champ propre au joueur, le MJ ne l'écrit jamais : id de carte -> { seen, ok, ko, streak, dirs:[directions réussies dans la série], mastered, fragile, everMastered } ; alimenté EN DIRECT par la révision libre, l'examen et le quiz (voir recordCardResult) ; filet d'adoption dans syncPlayerFromMJ (l'entrée la plus avancée gagne, par carte)
+    cardStats: {},         // MAÎTRISE PAR CARTE (2026-12-02) — champ propre au joueur, le MJ ne l'écrit jamais : id de carte -> { seen, ok, ko, streak, dirs:[directions réussies dans la série], mastered, fragile, everMastered, lostMastery } ; alimenté EN DIRECT par la révision libre, l'examen et le quiz (voir recordCardResult) ; filet d'adoption dans syncPlayerFromMJ (l'entrée la plus avancée gagne, par carte)
+    trophies: { unlocked: {} }, // TROPHÉES PAR SET (2026-12-02, validés par le joueur) — champ propre au joueur : { unlocked: { [trophyId]: dateISO } } ; déblocage + crédit de récompense UNE seule fois par checkTrophies() ; filet d'adoption par UNION dans syncPlayerFromMJ (un trophée débloqué ne se reperd ni ne se recrédite jamais)
+    freeBoosters: 0,       // boosters OFFERTS en attente (récompense du trophée « Set complet — collection ») : consommés EN PRIORITÉ à l'achat d'un booster (prix 0 Baie) ; filet d'adoption : le maximum gagne
+    freeAparte25: 0,       // apartés OFFERTS au palier 25 en attente (récompense du trophée « Set complet — maîtrise ») : consommés à la demande d'un aparté de palier 25 (aucun débit de Potins) ; filet d'adoption : le maximum gagne
+    trophyRecoveries: 0,   // RÉCUPÉRATIONS de maîtrise (trophées spéciaux) : nombre de cartes redevenues maîtrisées après avoir PERDU leur maîtrise (suivi par carte via cardStats[].lostMastery, compté ici au regain) ; filet d'adoption : le maximum gagne
     tickets: [],           // TICKETS DE CAISSE REPAS (2026-12-02) — l'appli ajoute { id, at, status:"pending" } à l'envoi (voir sendMealTicket) ; le MJ complète ensuite l'entrée EN PLACE : status "done" + result { items:[{name,kcal,prot}], totalKcal, totalProt, estimated, note } ou status "unreadable" (+ note) ; filet d'adoption : union par id, l'entrée distante fait foi pour les ids partagés (c'est elle qui porte le résultat)
     baies: 40,             // BAIES (2026-12-02) — deuxième ressource, séparée des Potins : la monnaie des BOOSTERS (40 Baies le paquet), gagnée par l'étude du japonais (crédits MJ) et les missions (rewardBaies). 40 = le cadeau de lancement (un premier booster offert), posé une seule fois à la première initialisation du champ (voir loadPlayer et le filet d'adoption)
     quizPool: [],          // stock de questions du quiz, écrit par le MJ dans l'état partagé : [{q, choices:[4], answer, notion}] — l'appli CONSOMME la question affichée (seule écriture qu'elle fait sur ce champ MJ)
@@ -92,7 +98,7 @@ function defaultPlayer() {
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; if (!P.trophies || typeof P.trophies !== "object" || Array.isArray(P.trophies) || !P.trophies.unlocked || typeof P.trophies.unlocked !== "object" || Array.isArray(P.trophies.unlocked)) P.trophies = { unlocked: {} }; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -252,6 +258,7 @@ async function syncPlayerFromMJ() {
     const prevCelebrated = Array.isArray(P.celebratedMissions) ? P.celebratedMissions : [];
     const prevClaimed = Array.isArray(P.claimedMissions) ? P.claimedMissions : [];
     const prevStorySeen = Array.isArray(P && P.missionStorySeen) ? P.missionStorySeen : [];
+    const prevEventSeen = (P && P.eventSeen && typeof P.eventSeen === "object" && !Array.isArray(P.eventSeen)) ? P.eventSeen : null;
     const prevQuiz = (P && P.quiz && typeof P.quiz === "object") ? P.quiz : { nextAt: null, reserve: [] };
     const prevConsumed = Array.isArray(P && P.quizConsumed) ? P.quizConsumed : [];
     const prevReturns = Array.isArray(P && P.returnScenes) ? P.returnScenes : [];
@@ -261,6 +268,10 @@ async function syncPlayerFromMJ() {
     const prevCards = (P && P.cards && typeof P.cards === "object") ? P.cards : { owned: [], totalDrawn: 0 };
     const prevCardStats = (P && P.cardStats && typeof P.cardStats === "object" && !Array.isArray(P.cardStats)) ? P.cardStats : {};
     const prevTickets = (P && Array.isArray(P.tickets)) ? P.tickets : [];
+    const prevTrophies = (P && P.trophies && typeof P.trophies === "object" && !Array.isArray(P.trophies) && P.trophies.unlocked && typeof P.trophies.unlocked === "object") ? P.trophies : { unlocked: {} };
+    const prevFreeBoosters = (P && typeof P.freeBoosters === "number") ? P.freeBoosters : 0;
+    const prevFreeAparte25 = (P && typeof P.freeAparte25 === "number") ? P.freeAparte25 : 0;
+    const prevTrophyRecoveries = (P && typeof P.trophyRecoveries === "number") ? P.trophyRecoveries : 0;
     const prevBaies = (P && typeof P.baies === "number") ? P.baies : null;
     const prevStamps = (P && P.stamps) || {};
     P = remote;
@@ -270,6 +281,8 @@ async function syncPlayerFromMJ() {
     if (!Array.isArray(P.readyApartes)) P.readyApartes = [];
     if (!("event" in P)) P.event = null;
     if (!Array.isArray(P.eventScenes)) P.eventScenes = [];
+    if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {};
+    P.eventSeen = normEventSeen(P.eventSeen);
     if (!("costumeLines" in P)) P.costumeLines = null;
     if (!("okubaCostume" in P)) P.okubaCostume = null;
     if (!("exam" in P)) P.exam = null;
@@ -286,6 +299,10 @@ async function syncPlayerFromMJ() {
     if (!Array.isArray(P.cards.owned)) P.cards.owned = [];
     if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length;
     if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {};
+    if (!P.trophies || typeof P.trophies !== "object" || Array.isArray(P.trophies) || !P.trophies.unlocked || typeof P.trophies.unlocked !== "object" || Array.isArray(P.trophies.unlocked)) P.trophies = { unlocked: {} };
+    if (typeof P.freeBoosters !== "number") P.freeBoosters = 0;
+    if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0;
+    if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0;
     if (!Array.isArray(P.tickets)) P.tickets = [];
     /* Filet « Baies » (2026-12-02) : si l'état adopté ne porte pas
        encore le champ (instantané antérieur à la ressource), le solde
@@ -335,6 +352,16 @@ async function syncPlayerFromMJ() {
        après une adoption. (P.missionStories, champ MJ, suit lui
        l'état adopté tel quel : lecture seule côté appli.) */
     P.missionStorySeen = [...new Set([...P.missionStorySeen, ...prevStorySeen])];
+    /* Filet « scènes d'événement vues » (2026-12-02) : P.eventSeen
+       est un champ propre au joueur — le MJ le pré-sème (intro d'ev1
+       déjà lue par le joueur avant l'arrivée du système) mais ne
+       retire jamais un « vu ». UNION des drapeaux des deux côtés :
+       un « vu » posé localement ou porté par l'état adopté fait foi,
+       pour qu'une scène d'événement déjà assistée ne soit jamais
+       réimposée après une adoption basée sur un instantané plus
+       ancien que la lecture. (P.eventFinale, champ MJ, suit lui
+       l'état adopté tel quel : lecture seule côté appli.) */
+    P.eventSeen = mergeEventSeen(prevEventSeen, P.eventSeen);
     /* Filet « récompenses récupérées » (audit d'équilibrage,
        2026-12-01) : miroir du filet célébrations — P.claimedMissions
        est un champ propre au joueur (le MJ ne l'écrit jamais) ; son
@@ -371,6 +398,30 @@ async function syncPlayerFromMJ() {
         }
       }
       P.cardStats = mergedStats;
+    }
+    /* Filet « trophées et crédits offerts » (2026-12-02) : champs
+       propres au joueur (le MJ ne les écrit jamais). Trophées :
+       UNION des déblocages des deux côtés — pour un id présent des
+       deux côtés, la date la plus ANCIENNE gagne (c'est la date du
+       vrai déblocage) ; un trophée débloqué ne se reperd jamais et
+       sa récompense, créditée au déblocage par checkTrophies, ne
+       peut pas être recréditée (le déblocage fait foi, pas le
+       solde). Crédits offerts (freeBoosters / freeAparte25) et
+       compteur de récupérations : le MAXIMUM gagne, comme les
+       compteurs de la collection — une adoption basée sur un
+       instantané antérieur à un gain ne fait jamais reculer un
+       crédit ni le compteur. */
+    {
+      const mergedUnlocked = {};
+      for (const src of [prevTrophies.unlocked, P.trophies.unlocked]) {
+        for (const [tid, d] of Object.entries(src || {})) {
+          if (!(tid in mergedUnlocked) || String(d || "") < String(mergedUnlocked[tid] || "")) mergedUnlocked[tid] = d;
+        }
+      }
+      P.trophies = { unlocked: mergedUnlocked };
+      P.freeBoosters = Math.max(P.freeBoosters || 0, prevFreeBoosters || 0);
+      P.freeAparte25 = Math.max(P.freeAparte25 || 0, prevFreeAparte25 || 0);
+      P.trophyRecoveries = Math.max(P.trophyRecoveries || 0, prevTrophyRecoveries || 0);
     }
     /* Filet « tickets de caisse » (2026-12-02) : union par id — un
        ticket envoyé localement après le dernier instantané lu par le
@@ -524,6 +575,7 @@ function renderSaisiesDay() {
   if (!el) return;
   const [, m, d] = todayStr().split("-").map(Number);
   el.textContent = `Journée du ${d === 1 ? "1er" : d} ${MOIS_FR[m - 1]} — se termine à 4 h 00`;
+  renderSaisiesOkubaChip(); // le badge « ! » de la puce Okuba suit l'état du quiz
 }
 
 /* ── Utilitaires ──────────────────────────────────────────────── */
@@ -714,7 +766,7 @@ function renderHome() {
   renderAbsenceCard();
   renderCelebrationCards();
   renderHomeMissionsCard();
-  const enCours = Object.values(P.missions).filter(m => m.status === "encours").length;
+  const enCours = missionsEnCours().length; // même source de vérité que la carte « Missions en cours » et sa modale
   const today = P.dayLog.filter(l => l.date === todayStr()).length;
   const closest = AXES.map(a => ({ a, reste: MJ.gauges[a].seuil - P.gauges[a] })).sort((x, y) => x.reste - y.reste)[0];
   $("#home-etat").innerHTML = `
@@ -1069,15 +1121,37 @@ $("#mission-story-overlay").addEventListener("click", e => { if (e.target.id ===
    16 h 42 », restant « dans 2 h 14 ») et l'équipe absente (sprite +
    nom). En bas, section séparée pour les missions terminées dont la
    récompense attend (même source que la carte « Pendant ton
-   absence » : absencePending()). Tout est calculé depuis l'état
-   déjà chargé (P.missions + MJ.missions), au moment du rendu /
-   de l'ouverture — aucun refetch. */
+   absence » : absencePending()). Les missions EN COURS viennent
+   de la source unique missionsEnCours() — les instances
+   P.missions au statut "encours", partagée avec le résumé
+   « L'état du village » (voir le correctif du 2026-12-02 sur
+   missionsEnCours) — calculée au moment du rendu / de
+   l'ouverture, aucun refetch. */
+/* SOURCE DE VÉRITÉ UNIQUE des missions en cours (correctif du
+   2026-12-02, bug signalé par le joueur à 11:08) : les INSTANCES
+   `P.missions` au statut "encours" — et rien d'autre. La carte
+   « Missions en cours » de l'accueil, sa modale ET le résumé
+   « L'état du village » passent TOUS par cette fonction.
+   Cause de l'ancien bug : la carte et la modale joignaient les
+   instances au catalogue `MJ.missions` et ÉLIMINAIENT toute
+   instance sans entrée au catalogue (`.filter(x => x.m)`), alors
+   que le résumé comptait les instances directement — dès que le
+   catalogue de la session ne contenait pas une mission pourtant
+   bien en cours (ex. m12 et ev1-mission le 2026-12-02 : résumé
+   « 2 mission(s) en cours », carte « Tout le monde est au
+   village »), les deux affichages divergeaient. Désormais, une
+   entrée de catalogue manquante ne fait plus disparaître la
+   mission : elle reçoit un titre de repli portant son id, et
+   `catalogue: false` signale aux rendus de ne pas afficher les
+   chiffres (durée/récompense) inconnus. */
 function missionsEnCours() {
-  if (!P || !MJ) return [];
-  return Object.entries(P.missions)
-    .filter(([, st]) => st.status === "encours")
-    .map(([mid, st]) => ({ mid, st, m: MJ.missions.find(x => x.id === mid) }))
-    .filter(x => x.m)
+  if (!P) return [];
+  return Object.entries(P.missions || {})
+    .filter(([, st]) => st && st.status === "encours")
+    .map(([mid, st]) => {
+      const cat = MJ && Array.isArray(MJ.missions) ? MJ.missions.find(x => x.id === mid) : null;
+      return { mid, st, catalogue: !!cat, m: cat || { id: mid, title: `Mission ${mid}`, emoji: "", rewardPotins: 0, rewardBaies: 0, durationMinutes: 0 } };
+    })
     .sort((a, b) => (a.st.endsAt || 0) - (b.st.endsAt || 0));
 }
 function renderHomeMissionsCard() {
@@ -1118,11 +1192,11 @@ function openMissionsHome() {
   const pend = absencePending();
   let html = "";
   if (!list.length && !pend.length) html = `<p class="empty-note">Aucune mission en cours : tout le monde est au village.</p>`;
-  html += list.map(({ m, st }) => `
+  html += list.map(({ m, st, catalogue }) => `
     <div class="mh-mission">
       <h4>${m.emoji ? m.emoji + " " : ""}${m.title}</h4>
       <p class="mh-end">${icon("hourglass")} Se termine à <strong>${fmtHeureFin(st.endsAt)}</strong> · dans ${fmtDans(st.endsAt - Date.now())}</p>
-      ${missionFiguresHTML(m, "Durée")}
+      ${catalogue ? missionFiguresHTML(m, "Durée") : ""}
       ${st.colis ? `<p class="mission-colis">📦 Colis : ${st.colis.emoji} ${st.colis.label}</p>` : ""}
       <div class="mh-team">${mhTeamHTML(st)}</div>
     </div>`).join("");
@@ -1141,6 +1215,7 @@ function openMissionsHome() {
   body.innerHTML = html;
   body.querySelectorAll("[data-story-read]").forEach(b => b.addEventListener("click", () => openMissionStory(b.dataset.storyRead, true)));
   $("#missions-home-overlay").classList.remove("hidden");
+  fitMissionFigures(body); // après affichage : les pastilles se mesurent sur le cadre réel
 }
 function closeMissionsHome() { $("#missions-home-overlay").classList.add("hidden"); }
 $("#home-missions-card").addEventListener("click", openMissionsHome);
@@ -1479,6 +1554,65 @@ function sceneLines(sc) {
 }
 function scenePair(sc) { return (sc && !Array.isArray(sc) && Array.isArray(sc.pair)) ? sc.pair : null; }
 
+/* ── Drapeaux « vu » et résolutions des scènes inmanquables
+   (2026-12-02, voir checkEventScenes plus bas) ──────────────────
+   P.eventSeen = { intro: {eventId: true}, finale: {eventId: true} }
+   (champ propre au joueur, pré-semé par le MJ pour l'intro d'ev1) ;
+   P.eventFinale = { [eventId]: { outcome, scene, photo, preparedAt } }
+   (champ MJ, lecture seule). Normalisation défensive : toute forme
+   absente ou invalide retombe sur des drapeaux vides — jamais
+   d'exception, jamais de « vu » inventé. */
+function normEventSeen(v) {
+  const out = { intro: {}, finale: {} };
+  if (v && typeof v === "object" && !Array.isArray(v)) {
+    for (const k of ["intro", "finale"]) {
+      const m = v[k];
+      if (m && typeof m === "object" && !Array.isArray(m)) {
+        for (const [id, val] of Object.entries(m)) if (val) out[k][id] = true;
+      }
+    }
+  }
+  return out;
+}
+function eventSeenAll() {
+  if (!P) return { intro: {}, finale: {} };
+  P.eventSeen = normEventSeen(P.eventSeen);
+  return P.eventSeen;
+}
+function eventFinaleAll() {
+  if (!P || !P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) return {};
+  return P.eventFinale;
+}
+/* Union des drapeaux « vu » de deux états (filet d'adoption) : un
+   « vu » présent d'un côté ou de l'autre fait foi. */
+function mergeEventSeen(a, b) {
+  const out = normEventSeen(a);
+  const bb = normEventSeen(b);
+  for (const k of ["intro", "finale"]) for (const id of Object.keys(bb[k])) out[k][id] = true;
+  return out;
+}
+/* L'événement `eid` est-il encore dans sa phase active ? (Sa finale
+   ne se révèle que lorsqu'il ne l'est plus : mission accomplie,
+   fenêtre expirée, ou événement remplacé/retiré par le MJ.) */
+function eventStillActive(eid) {
+  const ev = currentEvent();
+  return !!(ev && ev.id === eid && eventPhase() === "actif");
+}
+/* Photos de la Galerie à MASQUER : celle qu'une résolution
+   d'événement référence reste invisible tant que l'événement est
+   actif OU que sa finale n'a pas été lue — la surprise de fin
+   d'événement ne doit pas fuiter dans la Galerie. */
+function hiddenEventPhotoIds() {
+  const hidden = new Set();
+  if (!P) return hidden;
+  const seen = eventSeenAll().finale;
+  for (const [eid, f] of Object.entries(eventFinaleAll())) {
+    if (!f || !f.photo) continue;
+    if (eventStillActive(eid) || !seen[eid]) hidden.add(f.photo);
+  }
+  return hidden;
+}
+
 /* Bandeau doré de l'accueil : visible UNIQUEMENT pendant la fenêtre
    active de l'événement, avec son compte à rebours (rafraîchi chaque
    seconde par l'intervalle des .event-countdown). */
@@ -1538,6 +1672,18 @@ function renderEvent() {
       html += `<div class="card"><h3>${icon("hourglass")} Scène de conclusion en préparation</h3><p class="card-note">Mission accomplie ! Le MJ écrit la scène de conclusion de son côté — elle apparaîtra ici, puis dans ton album de souvenirs.</p></div>`;
     }
   }
+  /* Résolution préparée par le MJ (eventFinale) : relisible ici une
+     fois l'événement terminé — c'est le chemin de relecture de la
+     scène prioritaire affichée à la fin de l'événement. */
+  const fin = eventFinaleAll()[ev.id];
+  if (fin && fin.scene && phase !== "actif") {
+    html += `<div class="card event-scene-card">
+      <span class="event-ribbon">★ Résolution ★</span>
+      <h3>« ${fin.scene.title || "La résolution"} »</h3>
+      <p class="card-note">${eventSeenAll().finale[ev.id] ? "La scène qui a clos l'événement — à relire quand tu veux." : "La résolution de l'événement t'attend : elle s'affichera d'elle-même, ou lis-la ici."}</p>
+      <button class="action-btn event-read-btn" data-event-finale="${ev.id}">${icon("curtains")} Lire la résolution</button>
+    </div>`;
+  }
   if (mission) {
     html += `<h3 class="event-section-title">${icon("poke-ball")} La mission spéciale</h3><div id="event-mission">${missionCardHTML(mission)}</div>`;
   } else if (phase === "actif") {
@@ -1548,8 +1694,11 @@ function renderEvent() {
   if (introBtn) introBtn.addEventListener("click", () => playEventIntro());
   const sceneBtn = box.querySelector("[data-event-scene]");
   if (sceneBtn) sceneBtn.addEventListener("click", () => playEventScene(sceneBtn.dataset.eventScene));
+  const finBtn = box.querySelector("[data-event-finale]");
+  if (finBtn) finBtn.addEventListener("click", () => playEventFinale(finBtn.dataset.eventFinale));
   bindMissionCards(box.querySelector("#event-mission"));
   if (mission && missionState(mission).status === "dispo") refreshAssignUI(mission.id);
+  fitMissionFigures(box);
 }
 /* Lecture des scènes d'événement : même plateau que les apartés,
    mais en MODE ÉVÉNEMENT (bordure dorée + bandeau « Événement »,
@@ -1559,9 +1708,124 @@ function renderEvent() {
 function playEventIntro() {
   const ev = currentEvent();
   if (!ev || !Array.isArray(ev.intro) || !ev.intro.length) return;
-  currentPlay = { kind: "event-intro" };
+  currentPlay = { kind: "event-intro", eventId: ev.id };
   setAparteEventMode(true);
   apPlayer.play([{ speaker: "narrateur", text: `Événement — « ${ev.title} »` }, ...sceneLines(ev.intro)], {});
+}
+/* Relecture manuelle de la résolution depuis l'écran Événement :
+   lue jusqu'au bout, elle pose le même drapeau « vu » que
+   l'affichage prioritaire (voir le onEnd du lecteur). */
+function playEventFinale(eid) {
+  const fin = eventFinaleAll()[eid];
+  if (!fin || !fin.scene) return;
+  currentPlay = { kind: "event-finale", eventId: eid };
+  setAparteEventMode(true);
+  const pair = scenePair(fin.scene);
+  const sides = {}; if (pair) { sides[pair[0]] = "left"; sides[pair[1]] = "right"; }
+  apPlayer.play([{ speaker: "narrateur", text: `Événement — « ${fin.scene.title || "La résolution"} »` }, ...sceneLines(fin.scene)], sides);
+}
+
+/* ═══════════════ SCÈNES D'ÉVÉNEMENT INMANQUABLES (demande du
+   joueur, 2026-12-02) ═══════════════════════════════════════════
+   Le joueur a adoré l'introduction de « La Fête de la Place » mais
+   ne l'a pas trouvée tout de suite : les scènes d'événement
+   s'affichent donc D'ELLES-MÊMES, une seule fois chacune.
+   (1) INTRODUCTION : dès qu'un événement actif a une introduction
+   non vue (drapeau P.eventSeen.intro), elle s'ouvre en modale
+   PRIORITAIRE BLOQUANTE — au démarrage (après chargement + première
+   synchro) et à chaque synchro ultérieure — avant tout accès au
+   village ou à la Pointeuse, et sans bouton Fermer : elle se lit
+   jusqu'au bout, le drapeau est posé à la fin.
+   (2) RÉSOLUTION : le MJ prépare la fin PENDANT l'événement
+   (P.eventFinale[eventId] = { outcome, scene, photo, preparedAt }) ;
+   dès que l'événement n'est plus actif et que la finale n'est pas
+   vue, elle s'affiche avec la même priorité, MÊME EN PLEINE SESSION :
+   la modale recouvre l'écran en cours sans le détruire (en fermant,
+   on retrouve exactement l'écran d'avant). La photo référencée
+   (finale.photo) reste masquée dans la Galerie jusqu'à cette
+   lecture (hiddenEventPhotoIds).
+   PRIORITÉS ET REPORTS : la scène d'événement passe AVANT la pop-up
+   d'histoire de mission — si celle-ci est ouverte quand une
+   introduction devient due, elle se referme et ATTEND (sa marque
+   « montrée » est retirée, elle reviendra après la scène). En
+   revanche, un flux fragile ouvert (lecteur VN d'aparté ou
+   d'ouverture, quiz, examen en cours, ouverture de booster — et,
+   pour une finale, la pop-up d'histoire elle-même) DIFFÈRE la scène
+   jusqu'à sa fermeture : checkEventScenes est retentée au ticker
+   des missions (2 s), à chaque synchro et à la fin de chaque
+   lecture VN — jamais différable par la simple navigation.
+   Plusieurs scènes dues : une par une, dans l'ordre (introduction
+   de l'événement courant d'abord, puis les finales de la plus
+   ancienne à la plus récente). */
+let eventAutoPlaying = false; // une scène prioritaire est en cours de lecture
+function pendingEventScenes() {
+  if (!P) return [];
+  const seen = eventSeenAll();
+  const out = [];
+  const ev = currentEvent();
+  // Introduction imposée UNIQUEMENT si l'événement est encore ACTIF
+  // (phase effective) : la fenêtre fermée (expiré ou accompli),
+  // l'introduction reste une relecture volontaire depuis l'écran
+  // Événement — on n'impose pas l'ouverture d'un événement fini.
+  if (ev && eventPhase() === "actif" && Array.isArray(ev.intro) && ev.intro.length && !seen.intro[ev.id]) {
+    out.push({ type: "intro", eventId: ev.id, title: ev.title, lines: sceneLines(ev.intro), pair: scenePair(ev.intro) });
+  }
+  const finales = Object.entries(eventFinaleAll())
+    .filter(([eid, f]) => f && f.scene && sceneLines(f.scene).length && !seen.finale[eid] && !eventStillActive(eid))
+    .sort((a, b) => String((a[1] && a[1].preparedAt) || "").localeCompare(String((b[1] && b[1].preparedAt) || "")));
+  for (const [eid, f] of finales) {
+    out.push({ type: "finale", eventId: eid, title: f.scene.title || "La résolution", lines: sceneLines(f.scene), pair: scenePair(f.scene), outcome: f.outcome || null });
+  }
+  return out;
+}
+/* Un flux fragile est-il ouvert ? (includeMissionPopup : pour une
+   FINALE, la pop-up d'histoire compte comme un flux fragile ; pour
+   une INTRODUCTION, elle est préemptée, pas attendue.) */
+function eventFragileOpen(includeMissionPopup) {
+  const vis = s => { const el = $(s); return !!(el && !el.classList.contains("hidden")); };
+  if (vis("#aparte-overlay") || vis("#vn-overlay") || vis("#quiz-overlay") || vis("#booster-overlay")) return true;
+  if (typeof examRun !== "undefined" && examRun && !examRun.done) return true; // examen de la Bibliothèque en cours
+  if (includeMissionPopup && vis("#mission-story-overlay")) return true;
+  return false;
+}
+/* Préemption de la pop-up d'histoire de mission : on la referme
+   SANS la considérer comme montrée — la marque posée à son
+   ouverture est retirée et la mission repart en tête de file ;
+   elle reviendra dès que la scène d'événement sera terminée
+   (checkMissionStoryPopups, rappelée à la fin de la lecture). */
+function preemptMissionStoryPopup() {
+  const ov = $("#mission-story-overlay");
+  if (!ov || ov.classList.contains("hidden") || !missionStoryShownMid) return;
+  const mid = missionStoryShownMid;
+  const wasQueued = mid === missionStoryCurrent;
+  ov.classList.add("hidden");
+  missionStoryShownMid = null;
+  if (wasQueued) {
+    missionStoryCurrent = null;
+    const i = P.missionStorySeen.indexOf(mid);
+    if (i >= 0) P.missionStorySeen.splice(i, 1);
+    if (!missionStoryQueue.includes(mid)) missionStoryQueue.unshift(mid);
+    save();
+  }
+}
+function playEventAuto(item) {
+  eventAutoPlaying = true;
+  currentPlay = { kind: item.type === "intro" ? "event-auto-intro" : "event-auto-finale", eventId: item.eventId };
+  setAparteEventMode(true);
+  $("#aparte-overlay").classList.add("event-priority"); // au-dessus de tout + bouton Fermer masqué (CSS) : la scène se lit jusqu'au bout
+  const sides = {}; if (item.pair) { sides[item.pair[0]] = "left"; sides[item.pair[1]] = "right"; }
+  apPlayer.play([{ speaker: "narrateur", text: `Événement — « ${item.title} »` }, ...item.lines], sides);
+}
+function checkEventScenes() {
+  if (!P || !MJ || eventAutoPlaying) return;
+  const pend = pendingEventScenes();
+  if (!pend.length) return;
+  const first = pend[0]; // une par une, dans l'ordre
+  if (first.type === "intro") {
+    preemptMissionStoryPopup(); // la scène d'événement passe d'abord, la pop-up attend
+    if (eventFragileOpen(false)) return; // différée : retentée au ticker et aux synchros
+  } else if (eventFragileOpen(true)) return; // finale : différée jusqu'à la fermeture du flux fragile
+  playEventAuto(first);
 }
 function playEventScene(id) {
   const scene = eventScenesAll().find(s => s.id === id);
@@ -3372,9 +3636,15 @@ $("#btn-close-fiche").addEventListener("click", closeFiche);
 $("#fiche-overlay").addEventListener("click", e => { if (e.target.id === "fiche-overlay") closeFiche(); });
 function lieuAction(b) {
   if (!b) return;
-  // Tous les lieux ouvrent leur ÉCRAN DE LIEU dédié (sans la carte).
+  // Tous les lieux ouvrent leur ÉCRAN DE LIEU dédié (sans la carte) —
+  // SAUF la Pointeuse : POINTEUSE DIRECTE (demande du joueur,
+  // 2026-12-02) : il n'y a rien d'autre à y faire que pointer, donc
+  // le clic (bâtiment sur la carte comme puce de navigation) ouvre
+  // DIRECTEMENT l'écran des saisies du jour, sans écran intermédiaire.
+  // L'écran de lieu « pointeuse » d'openLieu n'est plus atteignable
+  // par la navigation (code conservé, aucun chemin n'y mène).
   switch (b.action) {
-    case "saisies": openLieu("pointeuse"); break;
+    case "saisies": showScreen("saisies"); break;
     case "missions": openLieu("maisonCommune"); break;
     case "boutique": openLieu("boutique"); break;
     case "saisie-combat": openLieu("dojo"); break;
@@ -3578,6 +3848,34 @@ function openLieu(id) {
   if (axisSlot) $("#lieu-body").appendChild(axisSlot);
   showScreen("lieu");
 }
+/* ── Puce Okuba de l'écran des saisies (POINTEUSE DIRECTE,
+   2026-12-02) ───────────────────────────────────────────────────
+   L'écran de lieu de la Pointeuse n'étant plus atteignable, l'accès
+   à Okuba « depuis la Pointeuse » vit désormais en en-tête de
+   l'écran des saisies : une puce à son effigie, au MÊME comportement
+   que le toucher d'Okuba sur la carte du village — quiz s'il est
+   prêt (badge « ! » rouge sur la puce), sinon sa phrase du jour,
+   servie dans une bulle locale à l'écran des saisies (la bulle du
+   village est ancrée au canvas, inutilisable ici ; la source des
+   phrases et le tirage du jour sont les mêmes : ensureOkubaDay /
+   nextOkubaLine). Okuba reste par ailleurs touchable sur la carte. */
+function renderSaisiesOkubaChip() {
+  const badge = $("#saisies-okuba-badge");
+  if (badge) badge.classList.toggle("hidden", !(typeof quizReady === "function" && quizReady()));
+}
+let saisiesOkubaTimer = null;
+async function showSaisiesOkubaLine() {
+  await ensureOkubaDay();
+  const text = nextOkubaLine();
+  const b = $("#saisies-okuba-bubble");
+  if (!b) return;
+  if (!text) { toast("Okuba hoche la tête, l'air fatigué."); return; }
+  $("#saisies-okuba-text").textContent = text;
+  b.classList.remove("hidden");
+  clearTimeout(saisiesOkubaTimer);
+  saisiesOkubaTimer = setTimeout(() => b.classList.add("hidden"), 5200);
+}
+$("#saisies-okuba-chip").addEventListener("click", () => { if (quizReady()) openQuiz(); else showSaisiesOkubaLine(); });
 $$(".lieu-back").forEach(b => b.addEventListener("click", () => showScreen("village")));
 document.addEventListener("DOMContentLoaded", () => {
   const cv = $("#village-canvas");
@@ -3844,7 +4142,7 @@ function fmtRemaining(ms) {
   if (m > 0) return `${m} min ${String(sec).padStart(2, "0")} s restantes`;
   return `${sec} s restantes`;
 }
-function openMissions() { renderMissions(); $("#missions-overlay").classList.remove("hidden"); }
+function openMissions() { renderMissions(); $("#missions-overlay").classList.remove("hidden"); fitMissionFigures($("#missions-list")); }
 $("#btn-missions").addEventListener("click", openMissions);
 $("#btn-close-missions").addEventListener("click", () => $("#missions-overlay").classList.add("hidden"));
 $("#missions-overlay").addEventListener("click", e => { if (e.target.id === "missions-overlay") $("#missions-overlay").classList.add("hidden"); });
@@ -3887,6 +4185,7 @@ function renderMissions() {
     <h4 class="mission-cat cat-terminee cat-toggle" data-cat-toggle="terminee" role="button" tabindex="0" aria-expanded="false" aria-controls="missions-term-body">${icon("check")} Terminées <span class="cat-chevron" aria-hidden="true">▸</span> <span class="count">(${cats.terminee.length})</span></h4>
     <div class="cat-body hidden" id="missions-term-body">${cats.terminee.map(missionCardHTML).join("") || `<p class="empty-note">Aucune mission terminée pour l'instant.</p>`}</div>`;
   bindMissionCards($("#missions-list"));
+  fitMissionFigures($("#missions-list")); // no-op si le tableau est masqué : openMissions le rappelle après affichage
   $$("#missions-list [data-reserve-send]").forEach(b => b.addEventListener("click", () => openReserveSend(+b.dataset.reserveSend)));
   // Section « Terminées » DÉPLIABLE (demande du joueur, 2026-12-01) :
   // la bannière sert de bouton, la liste est cachée par défaut.
@@ -3938,10 +4237,46 @@ function missionFiguresHTML(m, labelDuree = "Durée estimée", labelReward = "R�
   // risque de débordement sur mobile.
   const exact = fmtDurationExact(m.durationMinutes || 180);
   const dl = m.durationLabel && m.durationLabel !== exact ? m.durationLabel : labelDuree;
+  // Récompense en SEGMENTS par monnaie (auto-adaptation, demande du
+  // joueur du 2026-12-02 : « Automatise pour que le format soit
+  // adapté à la taille des cadres ») : chaque segment « +N <icône> »
+  // est insécable, mais les segments peuvent passer à la ligne
+  // DANS la pastille quand la combinaison est large (Potins + Baies
+  // aux gros montants) — plus jamais de débordement à droite.
+  // Couches d'adaptation : (1) segments + retour à la ligne propre
+  // (CSS .mf-num en flex-wrap), (2) taille des chiffres en unités
+  // de conteneur de la pastille (CSS, clamp), (3) fitMissionFigures()
+  // qui réduit encore la taille après rendu si un segment dépasse
+  // malgré tout. Vaut pour TOUTES les surfaces du composant
+  // (tableau des missions, modale de l'accueil, écran Événement).
+  const segs = [`<span class="mf-seg">+${m.rewardPotins || 0} ${icon("potins")}</span>`];
+  if (missionBaies(m) > 0) segs.push(`<span class="mf-seg">+${missionBaies(m)} ${baiesIconHTML()}</span>`);
   return `<div class="mission-figures">
     <div class="mf mf-duree"><span class="mf-ico">${icon("clock")}</span><span class="mf-txt"><small class="mf-label">${dl}</small><strong class="mf-num">${exact}</strong></span></div>
-    <div class="mf mf-reward"><span class="mf-txt"><small class="mf-label">${labelReward}</small><strong class="mf-num">+${m.rewardPotins || 0} ${icon("potins")}${rewardBaiesIconSuffix(m)}</strong></span></div>
+    <div class="mf mf-reward"><span class="mf-txt"><small class="mf-label">${labelReward}</small><strong class="mf-num mf-num-reward">${segs.join(`<span class="mf-sep">·</span>`)}</strong></span></div>
   </div>`;
+}
+/* Auto-ajustement APRÈS rendu des pastilles « chiffres XXL » :
+   pour chaque pastille VISIBLE (les masquées sont ignorées — elles
+   seront ajustées à leur ouverture, les appelants rappellent cette
+   fonction après affichage), si le contenu déborde encore de son
+   cadre (scrollWidth > clientWidth), la taille des chiffres est
+   réduite par pas de 2 px, jusqu'à 15 px minimum. Aucun réglage
+   au cas par cas : toutes les valeurs, toutes les surfaces. */
+function fitMissionFigures(root) {
+  const scope = root && root.querySelectorAll ? root : document;
+  scope.querySelectorAll(".mission-figures .mf").forEach(pill => {
+    if (!pill.clientWidth) return; // surface masquée : ajustée à l'ouverture
+    const num = pill.querySelector(".mf-num");
+    if (!num) return;
+    num.style.fontSize = "";
+    let size = parseFloat(getComputedStyle(num).fontSize) || 28;
+    let guard = 0;
+    while ((pill.scrollWidth > pill.clientWidth + 1 || num.scrollWidth > num.clientWidth + 1) && size > 15 && guard++ < 10) {
+      size -= 2;
+      num.style.fontSize = size + "px";
+    }
+  });
 }
 /* Carte d'une mission, PARTAGÉE entre le tableau de la Maison
    Commune et l'écran Événement (mission spéciale) : même mécanique
@@ -4119,7 +4454,9 @@ setInterval(() => {
     }
   }
   if (changed) { save(); renderBandeau(); if (!$("#missions-overlay").classList.contains("hidden")) renderMissions(); if (!$("#screen-home").classList.contains("hidden")) renderHome(); if (!$("#screen-event").classList.contains("hidden")) renderEvent(); renderVillagePanels(); initWalkers(); }
+  checkEventScenes(); // scènes d'événement inmanquables : retentées à chaque tick (une scène différée par un flux fragile part dès sa fermeture)
   checkMissionStoryPopups(); // bascules du boot (recapPending), récits arrivés par adoption, pop-ups différées par un overlay : la file est retentée à chaque tick
+  showNextTrophyCeleb(); // célébrations de trophées différées par un flux fragile : retentées à chaque tick
 }, 2000);
 
 /* ═══════════════ QUIZ D'OKUBA & COLIS (mécanique validée par le joueur, 2026-12-01) ═══════════════
@@ -4295,7 +4632,7 @@ function openQuiz() {
   $("#quiz-overlay").classList.remove("hidden");
   renderQuiz();
 }
-function closeQuiz() { $("#quiz-overlay").classList.add("hidden"); quizUI = null; }
+function closeQuiz() { $("#quiz-overlay").classList.add("hidden"); quizUI = null; setTimeout(() => checkEventScenes(), 60); } // une scène d'événement différée par le quiz part dès sa fermeture
 $("#btn-close-quiz").addEventListener("click", closeQuiz);
 $("#quiz-overlay").addEventListener("click", e => { if (e.target.id === "quiz-overlay") closeQuiz(); });
 function bindQuizClose(box) { box.querySelectorAll("[data-quiz-close]").forEach(b => b.addEventListener("click", closeQuiz)); }
@@ -4722,7 +5059,12 @@ function renderReserveCard() {
 function renderGalerie() {
   const box = $("#galerie-body");
   if (!box || !P) return;
-  const photos = Array.isArray(P.gallery) ? P.gallery : [];
+  /* Les photos de résolution d'événement (référencées par
+     P.eventFinale) restent MASQUÉES tant que l'événement est actif
+     ou que sa finale n'a pas été lue (hiddenEventPhotoIds) : la
+     Galerie ne révèle rien de la fin d'un événement en avance. */
+  const hiddenPhotos = hiddenEventPhotoIds();
+  const photos = (Array.isArray(P.gallery) ? P.gallery : []).filter(ph => !hiddenPhotos.has(ph.id));
   if (!photos.length) {
     box.innerHTML = `<div class="card"><p class="empty-note">Aucune photo pour l'instant — envoie un appareil photo jetable à une équipe !</p></div>`;
     return;
@@ -4736,7 +5078,7 @@ function renderGalerie() {
   box.querySelectorAll("[data-gallery]").forEach(b => b.addEventListener("click", () => openGalleryPhoto(b.dataset.gallery)));
 }
 function openGalleryPhoto(id) {
-  const ph = (P.gallery || []).find(x => x.id === id);
+  const ph = (P.gallery || []).find(x => x.id === id && !hiddenEventPhotoIds().has(x.id));
   if (!ph) return;
   $("#gallery-content").innerHTML = `
     <img class="gallery-full" src="${ph.img}" alt="${ph.title || "Photo de mission"}">
@@ -5187,6 +5529,7 @@ function renderBoosters() {
       <p class="bst-intro">Chaque paquet : <strong>${BOOSTER_SIZE} cartes nouvelles</strong> (jamais de doublon), ${BOOSTER_PRICE} Baies — la monnaie de l'étude, gagnée avec ton japonais et tes missions. Les tests de la Bibliothèque et le quiz d'Okuba puisent dans <strong>ta collection</strong> — plus elle grandit, plus ils deviennent complets.</p>
       <div class="bst-head-row">
         <span class="bst-counter">Ta collection : <strong>${ownedCount} / ${setCardsAll.length}</strong> cartes</span>
+        ${(P.freeBoosters || 0) > 0 ? `<span class="bst-counter trophy-credit">🎁 <strong>${P.freeBoosters} booster${P.freeBoosters > 1 ? "s" : ""} offert${P.freeBoosters > 1 ? "s" : ""}</strong> — le prochain achat coûte 0 Baie (crédit de trophée, consommé en priorité)</span>` : ""}
         <button class="buy-btn" id="btn-open-classeur">📚 Ouvrir le classeur</button>
       </div>
     </div>
@@ -5195,6 +5538,7 @@ function renderBoosters() {
         const remain = bcRemainingIn(catId);
         let btn, note;
         if (complete) { btn = `<button class="buy-btn bst-buy" data-booster="${catId}" disabled>Set terminé ! 🎉</button>`; note = "Tu as toutes les cartes de ce set."; }
+        else if ((P.freeBoosters || 0) > 0) { btn = `<button class="buy-btn bst-buy" data-booster="${catId}">Ouvrir — 🎁 offert (crédit trophée)</button>`; note = catId === "mixte" ? "Au moins une carte de chaque catégorie." : `Plus que ${remain} carte(s) à découvrir dans cette catégorie.`; }
         else if ((P.baies || 0) < BOOSTER_PRICE) { btn = `<button class="buy-btn bst-buy" data-booster="${catId}" disabled>Il te manque ${BOOSTER_PRICE - (P.baies || 0)} Baies</button>`; note = catId === "mixte" ? "Au moins une carte de chaque catégorie." : `Plus que ${remain} carte(s) à découvrir dans cette catégorie.`; }
         else { btn = `<button class="buy-btn bst-buy" data-booster="${catId}">Ouvrir — ${BOOSTER_PRICE} Baies</button>`; note = catId === "mixte" ? "Au moins une carte de chaque catégorie." : (remain > 0 ? `Plus que ${remain} carte(s) à découvrir dans cette catégorie.` : "Catégorie complétée : ce paquet piochera dans les autres catégories du set."); }
         return `<div class="bst-pack">${boosterPackHTML(catId, "shop-" + catId)}<p class="bst-note">${note}</p>${btn}</div>`;
@@ -5214,18 +5558,22 @@ function buyBooster(catId) {
   if (boosterBusy || Date.now() - boosterLastBuyAt < 800) return;
   if (!cardCatalogue()) { toast("🃏 Les boosters arrivent bientôt — le MJ prépare le set."); return; }
   if (bcCurrentSet() === null) { toast("🎉 Set terminé ! Tu as toutes les cartes de ce set."); renderBoosters(); return; }
-  if ((P.baies || 0) < BOOSTER_PRICE) { toast(`🫐 Il te manque ${BOOSTER_PRICE - (P.baies || 0)} Baies pour ouvrir un booster — elles se gagnent avec ton japonais et tes missions.`); return; }
+  // Crédit « booster offert » (trophée) : consommé EN PRIORITÉ — prix 0 Baie tant qu'il en reste.
+  const useFreeBooster = (typeof P.freeBoosters === "number" ? P.freeBoosters : 0) > 0;
+  if (!useFreeBooster && (P.baies || 0) < BOOSTER_PRICE) { toast(`🫐 Il te manque ${BOOSTER_PRICE - (P.baies || 0)} Baies pour ouvrir un booster — elles se gagnent avec ton japonais et tes missions.`); return; }
   const drawn = drawBoosterCards(catId);
   if (!drawn.length) { toast("🎉 Set terminé ! Tu as toutes les cartes de ce set."); renderBoosters(); return; }
   boosterBusy = true;
   boosterLastBuyAt = Date.now();
   try {
-    P.baies -= BOOSTER_PRICE; // débit immédiat sur les BAIES (deuxième ressource, 2026-12-02) — les Potins ne paient plus les boosters
+    if (useFreeBooster) P.freeBoosters -= 1; // crédit consommé : aucun débit de Baies
+    else P.baies -= BOOSTER_PRICE; // débit immédiat sur les BAIES (deuxième ressource, 2026-12-02) — les Potins ne paient plus les boosters
     for (const c of drawn) if (!P.cards.owned.includes(c.id)) P.cards.owned.push(c.id);
     P.cards.totalDrawn += drawn.length;
-    logInput("booster_achat", { cat: catId, set: drawn[0].set, cards: drawn.map(c => c.id), price: BOOSTER_PRICE, currency: "baies" });
+    logInput("booster_achat", { cat: catId, set: drawn[0].set, cards: drawn.map(c => c.id), price: useFreeBooster ? 0 : BOOSTER_PRICE, currency: useFreeBooster ? "offert" : "baies", freeBooster: useFreeBooster });
     save(); renderBandeau(); renderBoosters();
     openBoosterCeremony(drawn, catId);
+    checkTrophies(); // les cartes tirées peuvent débloquer des trophées de collection (célébrations différées par la cérémonie d'ouverture en cours, puis affichées à sa fermeture via le ticker)
   } finally { boosterBusy = false; }
 }
 
@@ -5272,17 +5620,191 @@ function recordCardResult(cardId, ok, dir) {
     if (s.mastered) s.fragile = false; // une réussite re-solidifie l'étoile
     else {
       const need = s.everMastered ? 2 : 3; // regagner la maîtrise : 2 réussites d'affilée suffisent
-      if (s.streak >= need && (s.everMastered || s.dirs.length >= 2)) { s.mastered = true; s.everMastered = true; s.fragile = false; }
+      if (s.streak >= need && (s.everMastered || s.dirs.length >= 2)) {
+        s.mastered = true; s.everMastered = true; s.fragile = false;
+        // RÉCUPÉRATION (trophées, 2026-12-02) : la carte avait PERDU
+        // sa maîtrise (lostMastery posé à la démotion) et la regagne
+        // → une récupération est comptée, une seule fois par cycle
+        // perte → regain (le drapeau est consommé au regain).
+        if (s.lostMastery) { s.lostMastery = false; P.trophyRecoveries = (typeof P.trophyRecoveries === "number" ? P.trophyRecoveries : 0) + 1; }
+      }
     }
   } else {
     s.ko = (s.ko || 0) + 1;
     if (s.mastered) {
-      if (s.fragile) { s.mastered = false; s.fragile = false; } // 2e échec avant re-solidification : maîtrise perdue, retour Solide
+      if (s.fragile) { s.mastered = false; s.fragile = false; s.lostMastery = true; } // 2e échec avant re-solidification : maîtrise perdue, retour Solide — la perte est MÉMORISÉE pour la récupération future
       else s.fragile = true; // 1er échec : étoile fragilisée
     }
     s.streak = 0; s.dirs = [];
   }
   save();
+  checkTrophies(); // un résultat peut débloquer un trophée de maîtrise / sans-faute / récupération
+}
+
+/* ═══════════════ TROPHÉES PAR SET (validés par le joueur, 2026-12-02) ═══════════════
+   Mécanique ENTIÈREMENT côté appli : sources = P.cards.owned (la
+   collection), P.cardStats (la maîtrise) et le catalogue
+   (game_state.data.cardCatalogue : catégorie / tier / keigo de
+   chaque carte). Grille du Set 1 « Train de Vie » (160 cartes :
+   70 vocabulaire, 50 grammaire, 40 kanji, 13 légendaires,
+   12 keigo) : 48 trophées — Collection (récompenses en Baies,
+   paliers totaux et par catégorie, catégories complètes, set
+   complet = 150 Potins + 80 Baies + 1 booster offert), Maîtrise
+   (récompenses en Potins, paliers totaux et par catégorie,
+   catégories entièrement maîtrisées, set complet = 300 Potins +
+   1 aparté offert palier 25 + titre « Maître de <set> » affiché
+   dans le Classeur), Spéciaux (légendaires et keigo, obtenus et
+   maîtrisés ; « Sans faute » par catégorie = maîtriser une carte
+   de la catégorie sans l'avoir JAMAIS ratée — cardStats.ko === 0 ;
+   « Récupération » = cartes redevenues maîtrisées après une perte,
+   comptées par P.trophyRecoveries via cardStats[].lostMastery).
+   Les définitions sont GÉNÉRÉES depuis le catalogue du set
+   (totaux de catégories, légendaires et keigo lus dans les
+   données) : un set futur hérite de la même grille.
+   Déblocage : checkTrophies() est appelé à chaque changement
+   pertinent (recordCardResult, achat/ouverture de booster,
+   démarrage, synchro, ouverture du Classeur) — tout trophée
+   nouvellement atteint est daté dans P.trophies.unlocked, sa
+   récompense créditée UNE SEULE FOIS (le déblocage fait foi), et
+   une célébration s'affiche (file : une à la fois, différée
+   pendant les flux fragiles, retentée par le ticker).
+   RÉTROACTIVITÉ : au premier passage, les trophées déjà atteints
+   (collection des cartes actuelles, maîtrise prouvée par
+   cardStats) se débloquent et créditent normalement. */
+const TROPHY_CATS = ["vocabulaire", "grammaire", "kanji"];
+const TROPHY_CAT_LABEL = { vocabulaire: "Vocabulaire", grammaire: "Grammaire", kanji: "Kanji" };
+function trophySets() {
+  const cat = cardCatalogue();
+  if (!cat) return [];
+  return [...new Set(cat.map(c => c.set))].sort((a, b) => a - b);
+}
+function trophyMetrics(set) {
+  const cards = bcSetCards(set);
+  const ownedSet = cardsOwnedSet();
+  const oc = cards.filter(c => ownedSet.has(c.id));
+  const mc = oc.filter(c => cardIsMastered(c.id));
+  const byCat = cat => ({ all: cards.filter(c => c.cat === cat), owned: oc.filter(c => c.cat === cat), mastered: mc.filter(c => c.cat === cat) });
+  const cats = {};
+  for (const cat of TROPHY_CATS) cats[cat] = byCat(cat);
+  return {
+    total: cards.length, owned: oc.length, mastered: mc.length, cats,
+    legTotal: cards.filter(c => c.tier === "legendaire").length,
+    legOwned: oc.filter(c => c.tier === "legendaire").length,
+    legMastered: mc.filter(c => c.tier === "legendaire").length,
+    keigoTotal: cards.filter(c => !!c.keigo).length,
+    keigoOwned: oc.filter(c => !!c.keigo).length,
+    keigoMastered: mc.filter(c => !!c.keigo).length,
+    sansFaute: cat => mc.filter(c => c.cat === cat && !((cardStatsOf(c.id) || {}).ko)).length,
+    recup: (typeof P.trophyRecoveries === "number" ? P.trophyRecoveries : 0)
+  };
+}
+function trophyDefs(set) {
+  const M = trophyMetrics(set);
+  const defs = [];
+  const add = (id, fam, label, seuil, val, reward) => defs.push({ id: `s${set}-${id}`, set, fam, label, seuil, val, reward });
+  // — Collection (Baies) —
+  for (const [s, r] of [[10, 10], [25, 15], [50, 25], [80, 35], [120, 50]]) add(`col-total-${s}`, "Collection", `${s} cartes dans ta collection`, s, M.owned, { baies: r });
+  const colCat = { vocabulaire: [[15, 10], [35, 20], [55, 30]], grammaire: [[10, 10], [25, 20], [40, 30]], kanji: [[10, 10], [20, 20], [30, 30]] };
+  for (const cat of TROPHY_CATS) for (const [s, r] of colCat[cat]) add(`col-${cat}-${s}`, "Collection", `${s} cartes ${TROPHY_CAT_LABEL[cat]} en collection`, s, M.cats[cat].owned.length, { baies: r });
+  for (const cat of TROPHY_CATS) { const tot = M.cats[cat].all.length; if (tot) add(`col-${cat}-complet`, "Collection", `Catégorie ${TROPHY_CAT_LABEL[cat]} complète (${tot} cartes)`, tot, M.cats[cat].owned.length, { potins: 75, baies: 40 }); }
+  if (M.total) add("col-set-complet", "Collection", `Set complet — les ${M.total} cartes en collection`, M.total, M.owned, { potins: 150, baies: 80, freeBooster: 1 });
+  // — Maîtrise (Potins) —
+  for (const [s, rw] of [[1, { potins: 10 }], [5, { potins: 20 }], [15, { potins: 35 }], [40, { potins: 55, baies: 15 }], [80, { potins: 80, baies: 25 }]]) add(`mas-total-${s}`, "Maîtrise", `${s} carte${s > 1 ? "s" : ""} maîtrisée${s > 1 ? "s" : ""}`, s, M.mastered, rw);
+  for (const cat of TROPHY_CATS) {
+    add(`mas-${cat}-10`, "Maîtrise", `10 cartes ${TROPHY_CAT_LABEL[cat]} maîtrisées`, 10, M.cats[cat].mastered.length, { potins: 30 });
+    const tot = M.cats[cat].all.length;
+    if (tot) add(`mas-${cat}-complet`, "Maîtrise", `Catégorie ${TROPHY_CAT_LABEL[cat]} entièrement maîtrisée (${tot} cartes)`, tot, M.cats[cat].mastered.length, { potins: 60, baies: 20 });
+  }
+  if (M.total) add("mas-set-complet", "Maîtrise", `Set complet — les ${M.total} cartes maîtrisées`, M.total, M.mastered, { potins: 300, freeAparte: 1, titre: true });
+  // — Spéciaux —
+  for (const [s, rw] of [[1, { baies: 10 }], [5, { baies: 20 }], [10, { baies: 35 }], [13, { baies: 50, potins: 25 }]]) if (s <= M.legTotal) add(`leg-obt-${s}`, "Spéciaux", `${s} carte${s > 1 ? "s" : ""} légendaire${s > 1 ? "s" : ""} obtenue${s > 1 ? "s" : ""}`, s, M.legOwned, rw);
+  for (const [s, rw] of [[1, { potins: 20 }], [3, { potins: 35 }], [5, { potins: 50 }], [13, { potins: 100, baies: 40 }]]) if (s <= M.legTotal) add(`leg-mas-${s}`, "Spéciaux", `${s} carte${s > 1 ? "s" : ""} légendaire${s > 1 ? "s" : ""} maîtrisée${s > 1 ? "s" : ""}`, s, M.legMastered, rw);
+  for (const [s, rw] of [[1, { baies: 10 }], [12, { baies: 40, potins: 20 }]]) if (s <= M.keigoTotal) add(`keigo-obt-${s}`, "Spéciaux", `${s} carte${s > 1 ? "s" : ""} keigo obtenue${s > 1 ? "s" : ""}`, s, M.keigoOwned, rw);
+  for (const [s, rw] of [[1, { potins: 20 }], [5, { potins: 40 }], [12, { potins: 80, baies: 30 }]]) if (s <= M.keigoTotal) add(`keigo-mas-${s}`, "Spéciaux", `${s} carte${s > 1 ? "s" : ""} keigo maîtrisée${s > 1 ? "s" : ""}`, s, M.keigoMastered, rw);
+  for (const cat of TROPHY_CATS) add(`sansfaute-${cat}`, "Spéciaux", `Sans faute ${TROPHY_CAT_LABEL[cat]} — une carte maîtrisée sans l'avoir jamais ratée`, 1, M.sansFaute(cat), { potins: 25 });
+  if (set === trophySets()[0]) {
+    add("recup-1", "Spéciaux", "Récupération — une carte a regagné sa maîtrise perdue", 1, M.recup, { potins: 15 });
+    add("recup-5", "Spéciaux", "Récupération ×5 — cinq cartes ont regagné leur maîtrise perdue", 5, M.recup, { potins: 40 });
+  }
+  return defs;
+}
+function trophyRewardLines(def) {
+  const rw = (def && def.reward) || {};
+  const lines = [];
+  if (rw.potins) lines.push(`<strong>+${rw.potins} ${icon("potins")}</strong>`);
+  if (rw.baies) lines.push(`<strong>+${rw.baies} ${baiesIconHTML()}</strong>`);
+  if (rw.freeBooster) lines.push(`🎁 <strong>1 booster offert</strong> — il t'attend au Bazar (prix 0 à l'achat, consommé en priorité)`);
+  if (rw.freeAparte) lines.push(`🎭 <strong>1 aparté offert (palier 25)</strong> — aucun Potin débité à la demande`);
+  if (rw.titre) lines.push(`👑 <strong>Titre « Maître de ${bcEsc(bcSetName(def.set) || ("Set " + def.set))} »</strong> — affiché dans l'en-tête de ton Classeur`);
+  return lines;
+}
+const trophyRewardText = def => {
+  const rw = (def && def.reward) || {};
+  const p = [];
+  if (rw.potins) p.push(`+${rw.potins} Potins`);
+  if (rw.baies) p.push(`+${rw.baies} Baies`);
+  if (rw.freeBooster) p.push("1 booster offert");
+  if (rw.freeAparte) p.push("1 aparté offert (palier 25)");
+  if (rw.titre) p.push(`titre « Maître de ${bcSetName(def.set) || ("Set " + def.set)} »`);
+  return p.join(" · ");
+};
+let trophyQueue = [];       // définitions en attente de célébration (file, une à la fois)
+let trophyShowing = false;  // une célébration est à l'écran
+function checkTrophies() {
+  if (!P || !cardCatalogue()) return [];
+  if (!P.trophies || typeof P.trophies !== "object" || Array.isArray(P.trophies) || !P.trophies.unlocked || typeof P.trophies.unlocked !== "object") P.trophies = { unlocked: {} };
+  const newly = [];
+  for (const set of trophySets()) {
+    for (const def of trophyDefs(set)) {
+      if (P.trophies.unlocked[def.id]) continue;
+      if (def.val >= def.seuil) {
+        P.trophies.unlocked[def.id] = new Date().toISOString();
+        const rw = def.reward || {};
+        if (rw.potins) P.potins += rw.potins;
+        if (rw.baies) P.baies = (typeof P.baies === "number" ? P.baies : 0) + rw.baies;
+        if (rw.freeBooster) P.freeBoosters = (typeof P.freeBoosters === "number" ? P.freeBoosters : 0) + rw.freeBooster;
+        if (rw.freeAparte) P.freeAparte25 = (typeof P.freeAparte25 === "number" ? P.freeAparte25 : 0) + rw.freeAparte;
+        newly.push(def);
+      }
+    }
+  }
+  if (newly.length) {
+    save(); renderBandeau();
+    for (const d of newly) if (!trophyQueue.some(q => q.id === d.id)) trophyQueue.push(d);
+    showNextTrophyCeleb();
+  }
+  return newly;
+}
+function trophyCelebBlocked() {
+  if (missionStoryBlockedByOverlay()) return true; // VN / quiz / booster / aparté en cours
+  const ms = $("#mission-story-overlay");
+  if (ms && !ms.classList.contains("hidden")) return true; // pop-up d'histoire : elle passe d'abord
+  if (examRun && !examRun.done) return true; // examen en cours : la célébration attend la fin de la session
+  if (revisionRun && !revisionRun.over) return true; // révision libre en cours : idem
+  return false;
+}
+function showNextTrophyCeleb() {
+  if (trophyShowing) return;
+  const def = trophyQueue[0];
+  if (!def) return;
+  if (trophyCelebBlocked()) return; // différée : le ticker (2 s) retentera
+  trophyQueue.shift();
+  trophyShowing = true;
+  const box = $("#trophy-content");
+  if (!box) { trophyShowing = false; return; }
+  box.innerHTML = `
+    <p class="ms-kicker">🏆 Trophée débloqué !</p>
+    <h4 class="ms-title">${bcEsc(def.label)}</h4>
+    <p class="trophy-fam-line">${def.fam} — Set ${def.set}${bcSetName(def.set) ? ` « ${bcEsc(bcSetName(def.set))} »` : ""}</p>
+    <div class="ms-gains"><h4>🎁 Récompense</h4>${trophyRewardLines(def).map(l => `<p class="ms-gain-line">${l}</p>`).join("")}</div>
+    <div class="ms-actions"><button class="action-btn" id="btn-trophy-ok">Super !</button></div>`;
+  $("#trophy-overlay").classList.remove("hidden");
+  $("#btn-trophy-ok").addEventListener("click", closeTrophyCeleb);
+}
+function closeTrophyCeleb() {
+  $("#trophy-overlay").classList.add("hidden");
+  trophyShowing = false;
+  setTimeout(showNextTrophyCeleb, 150); // célébrations en file : la suivante aussitôt
 }
 /* Étoile de maîtrise, affichée dans un coin de la carte (album,
    révision, examen, quiz) : ★ pleine si maîtrisée, ☆ creuse si
@@ -5507,13 +6029,45 @@ function collectionMiniHTML(card) {
       : `<button class="col-mini owned" data-card-view="${bcEsc(card.id)}">${cardMiniSilhouetteHTML(card)}</button>`;
   }
   const c = BC_CATS[card.cat] || BC_CATS.vocabulaire;
+  // NON OBTENUE (changement du joueur, 2026-12-02 11:14) : plus de
+  // silhouette du Pokémon — la fenêtre d'illustration affiche un
+  // grand « ? », et NI le nom NI la notion n'apparaissent (leurs
+  // divs sont ABSENTES du DOM, pas seulement masquées). Restent,
+  // comme avant : le cadre et le bandeau de catégorie, et le
+  // numéro de la carte dans le set.
   return `<div class="col-mini locked" style="${bcCardVars(card)}">
     <div class="bc-mini-band">${c.label}</div>
-    <div class="bc-mini-window">${bcSilhouetteArtHTML(card)}</div>
-    <div class="bc-mini-name">???</div>
-    <div class="bc-mini-notion">? ? ?</div>
+    <div class="bc-mini-window"><span class="bc-unknown" aria-hidden="true">?</span></div>
     <div class="bc-mini-num">N° ${String(card.num || 0).padStart(3, "0")}</div>
   </div>`;
+}
+/* Section « Trophées » du Classeur, pour le set affiché : titre
+   « Maître de <set> » en en-tête si le set est entièrement
+   maîtrisé ; par famille (Collection / Maîtrise / Spéciaux),
+   débloqués en couleur avec leur date, verrouillés en gris avec
+   la progression réelle « x/seuil » recalculée à chaque rendu
+   depuis la collection et cardStats (les définitions portent la
+   valeur courante, voir trophyDefs). */
+function renderTrophiesSection(set) {
+  const el = $("#collection-trophies");
+  if (!el) return;
+  if (!cardCatalogue()) { el.innerHTML = ""; return; }
+  const defs = trophyDefs(set);
+  const unlocked = (P.trophies && P.trophies.unlocked) || {};
+  const titleLine = unlocked[`s${set}-mas-set-complet`] ? `<p class="trophy-title-line">👑 Maître de ${bcEsc(bcSetName(set) || ("Set " + set))}</p>` : "";
+  el.innerHTML = `<div class="card trophies-card"><h3>🏆 Trophées — Set ${set}${bcSetName(set) ? ` « ${bcEsc(bcSetName(set))} »` : ""}</h3>${titleLine}${["Collection", "Maîtrise", "Spéciaux"].map(fam => {
+    const rows = defs.filter(d => d.fam === fam);
+    if (!rows.length) return "";
+    return `<h4 class="trophy-fam-head">${fam}</h4>` + rows.map(d => {
+      const u = unlocked[d.id];
+      if (u) {
+        const dt = new Date(u);
+        const ds = isNaN(dt) ? "" : dt.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+        return `<div class="trophy-row unlocked"><span class="trophy-ico">🏆</span><span class="trophy-main"><strong>${bcEsc(d.label)}</strong><small>${bcEsc(trophyRewardText(d))}</small></span><span class="trophy-date">${ds}</span></div>`;
+      }
+      return `<div class="trophy-row locked"><span class="trophy-ico">🔒</span><span class="trophy-main"><strong>${bcEsc(d.label)}</strong><small>${bcEsc(trophyRewardText(d))}</small></span><span class="trophy-prog">${Math.min(d.val, d.seuil)}/${d.seuil}</span></div>`;
+    }).join("");
+  }).join("")}</div>`;
 }
 function renderCollection() {
   const countEl = $("#collection-count"), noteEl = $("#collection-note"), tabsEl = $("#collection-tabs"), gridEl = $("#collection-grid");
@@ -5523,6 +6077,7 @@ function renderCollection() {
     countEl.textContent = "Le classeur est encore vide";
     noteEl.textContent = "Le catalogue du Set 1 arrive bientôt — le MJ le prépare. Les boosters s'achèteront au Bazar du village.";
     tabsEl.innerHTML = ""; gridEl.innerHTML = "";
+    renderTrophiesSection(bcDisplaySet());
     return;
   }
   const set = bcDisplaySet();
@@ -5530,6 +6085,8 @@ function renderCollection() {
   const owned = cardsOwnedSet();
   const ownedCount = cards.filter(c => owned.has(c.id)).length;
   const masteredCount = cards.filter(c => owned.has(c.id) && cardIsMastered(c.id)).length;
+  checkTrophies(); // ouverture du Classeur : tout déblocage frais est daté et crédité avant l'affichage (rétroactivité comprise)
+  renderTrophiesSection(set);
   countEl.textContent = `Collection ${ownedCount} / ${cards.length} · Maîtrise ${masteredCount} / ${cards.length} — Set ${set}${bcSetName(set) ? ` « ${bcSetName(set)} »` : ""}`;
   noteEl.textContent = P.cards && P.cards.totalDrawn ? `${P.cards.totalDrawn} carte(s) tirée(s) depuis le début — aucun doublon, jamais.` : "Ouvre ton premier booster au Bazar du village !";
   const tabs = [{ id: "toutes", label: "Toutes" }, { id: "vocabulaire", label: "Vocabulaire" }, { id: "kanji", label: "Kanji" }, { id: "grammaire", label: "Grammaire" }];
@@ -5546,6 +6103,23 @@ function renderCollection() {
 function openCardView(cardId) {
   const card = bcCardById(cardId);
   if (!card) return;
+  if (!cardsOwnedSet().has(cardId)) {
+    // Carte NON obtenue (même règle que l'album, 2026-12-02) : la
+    // fiche plein écran — si elle est atteinte — ne révèle RIEN :
+    // un grand « ? » dans la fenêtre, bandeau de catégorie et
+    // numéro du set seulement ; aucun sprite/silhouette, aucun
+    // nom, aucune notion, aucun sens ni exemple dans le DOM.
+    const c = BC_CATS[card.cat] || BC_CATS.vocabulaire;
+    $("#cardview-content").innerHTML = `
+    <div class="cardview-wrap"><div class="col-mini locked cardview-unknown" style="${bcCardVars(card)}">
+      <div class="bc-mini-band">${c.label}</div>
+      <div class="bc-mini-window"><span class="bc-unknown" aria-hidden="true">?</span></div>
+      <div class="bc-mini-num">N° ${String(card.num || 0).padStart(3, "0")}</div>
+    </div>
+    <p class="bst-hint">Carte pas encore obtenue — elle se révélera quand tu la tireras dans un booster.</p></div>`;
+    $("#card-overlay").classList.remove("hidden");
+    return;
+  }
   $("#cardview-content").innerHTML = `
     <div class="cardview-wrap">${cardFlipHTML(card)}</div>
     <p class="bst-hint">Touche la carte pour la retourner — ${bcEsc(card.title)} · N° ${String(card.num || 0).padStart(3, "0")}</p>`;
@@ -5609,6 +6183,7 @@ function renderShop() {
         ${partners.map(r => `<button class="partner-chip ${r.id === sel ? "selected" : ""}" data-offer="${o.id}" data-partner="${r.id}"><img src="${villageSprite(r.dex)}" alt="">${r.name}</button>`).join("")}
       </div>
       ${badge}
+      ${o.price === 25 && (P.freeAparte25 || 0) > 0 && (st.etat === "demande" || st.etat === "stock") ? `<p class="trophy-credit-line">🎁 <strong>Aparté offert disponible</strong> (crédit de trophée, palier 25) — cette demande ne te coûtera aucun Potin.</p>` : ""}
       ${bouton}
     </div>`;
   }).join("");
@@ -5658,8 +6233,12 @@ function requestAparte(offerId) {
   if (st.etat === "vu") { toast("📖 Cette scène est déjà dans tes souvenirs — tu peux la revoir dans l'onglet Souvenirs du village."); return; }
   if (st.etat === "pret") { playReadyAparte(st.ready.id); return; }
   if (st.etat === "encours") { toast("⏳ Cette demande est déjà chez le MJ — encore un peu de patience."); return; }
-  if (P.potins < o.price) { toast(`🪙 Il te manque ${o.price - P.potins} Potins. Les missions et la salle sont tes amies…`); return; }
-  P.potins -= o.price; // débit immédiat, comme un achat
+  // Crédit « aparté offert » (trophée Set complet — maîtrise) :
+  // consommé à la demande d'un aparté de palier 25 — AUCUN débit.
+  const useFreeAparte = o.price === 25 && (typeof P.freeAparte25 === "number" ? P.freeAparte25 : 0) > 0;
+  if (!useFreeAparte && P.potins < o.price) { toast(`🪙 Il te manque ${o.price - P.potins} Potins. Les missions et la salle sont tes amies…`); return; }
+  if (useFreeAparte) P.freeAparte25 -= 1;
+  else P.potins -= o.price; // débit immédiat, comme un achat
   if (st.etat === "stock") {
     const sc = st.stock.script;
     P.readyApartes.push({
@@ -5670,9 +6249,11 @@ function requestAparte(offerId) {
     });
     // Pas de aparte_request : rien à écrire pour le MJ. L'achat est
     // journalisé comme avant (instant: true = livraison immédiate).
-    logInput("achat_aparte", { offer: offerId, scriptId: st.stock.scriptId, partner, price: o.price, instant: true });
+    logInput("achat_aparte", { offer: offerId, scriptId: st.stock.scriptId, partner, price: useFreeAparte ? 0 : o.price, instant: true, freeAparte: useFreeAparte });
     save(); renderBandeau(); renderShop(); renderHome();
-    toast("🎬 Livré tout de suite : cette scène était déjà écrite ! Elle t'attend dans les apartés prêts de la boutique.", 5000);
+    toast(useFreeAparte
+      ? "🎬 Livré tout de suite : cette scène était déjà écrite — et OFFERTE par ton trophée (aucun Potin débité) ! Elle t'attend dans les apartés prêts de la boutique."
+      : "🎬 Livré tout de suite : cette scène était déjà écrite ! Elle t'attend dans les apartés prêts de la boutique.", 5000);
     return;
   }
   const req = {
@@ -5681,9 +6262,11 @@ function requestAparte(offerId) {
     requestedAt: new Date().toISOString()
   };
   P.pendingApartes.push(req);
-  logInput("aparte_request", { firstId: req.firstId, secondId: req.secondId, tier: req.tier, title: req.title, requestedAt: req.requestedAt });
+  logInput("aparte_request", { firstId: req.firstId, secondId: req.secondId, tier: req.tier, title: req.title, requestedAt: req.requestedAt, freeAparte: useFreeAparte });
   save(); renderBandeau(); renderShop(); renderHome();
-  toast("🎭 Demande transmise à Okuba ! Le MJ écrira la scène de son côté, à son rythme — tu seras prévenu quand elle sera prête.", 5200);
+  toast(useFreeAparte
+    ? "🎭 Demande transmise à Okuba — aparté OFFERT par ton trophée : aucun Potin débité ! Le MJ écrira la scène de son côté."
+    : "🎭 Demande transmise à Okuba ! Le MJ écrira la scène de son côté, à son rythme — tu seras prévenu quand elle sera prête.", 5200);
 }
 $("#btn-reroll").addEventListener("click", () => {
   const cost = MJ.shop.rerollCost;
@@ -5881,8 +6464,36 @@ const apPlayer = makePlayer("ap", () => {
       save(); renderHome();
     }
   }
+  /* Scènes d'événement INMANQUABLES (2026-12-02) : la lecture
+     complète pose le drapeau « vu » (P.eventSeen) — pour les scènes
+     PRIORITAIRES (event-auto-*), on libère en outre la priorité et
+     on enchaîne : la scène due suivante éventuelle, puis la pop-up
+     d'histoire de mission qui attendait. La relecture manuelle de
+     l'introduction (event-intro) et de la résolution (event-finale)
+     depuis l'écran Événement pose le même drapeau : une scène lue
+     jusqu'au bout n'est jamais imposée ensuite. */
+  if (currentPlay && currentPlay.kind === "event-intro" && currentPlay.eventId) {
+    eventSeenAll().intro[currentPlay.eventId] = true;
+    save();
+  }
+  if (currentPlay && (currentPlay.kind === "event-auto-intro" || currentPlay.kind === "event-auto-finale" || currentPlay.kind === "event-finale")) {
+    const seen = eventSeenAll();
+    if (currentPlay.kind === "event-auto-intro") seen.intro[currentPlay.eventId] = true;
+    else seen.finale[currentPlay.eventId] = true;
+    save();
+    if (!$("#screen-event").classList.contains("hidden")) renderEvent();
+    if (!$("#screen-galerie").classList.contains("hidden")) renderGalerie(); // la photo de la finale peut se révéler
+    if (currentPlay.kind !== "event-finale") {
+      eventAutoPlaying = false;
+      $("#aparte-overlay").classList.remove("event-priority");
+      setTimeout(() => { checkEventScenes(); checkMissionStoryPopups(); }, 60);
+    }
+  }
   setAparteEventMode(false);
   currentPlay = null;
+  /* Une scène d'événement différée par CE lecteur (ou par la
+     lecture qui vient de finir) part aussitôt qu'il se referme. */
+  setTimeout(() => checkEventScenes(), 60);
 }, { okubaPoses: true }); // apartés + événements : poses animées, comme l'ouverture (purge du rendu 3D, 2026-12-01)
 function playScriptObject(sc, fallbackTitle) {
   const sides = {}; if (Array.isArray(sc.pair)) { sides[sc.pair[0]] = "left"; sides[sc.pair[1]] = "right"; }
@@ -5905,7 +6516,17 @@ function playReadyAparte(id) {
   playScriptObject(entry.script, entry.title);
 }
 $("#ap-box").addEventListener("click", () => apPlayer.next());
-$("#ap-close").addEventListener("click", () => { $("#aparte-overlay").classList.add("hidden"); setAparteEventMode(false); currentPlay = null; });
+$("#ap-close").addEventListener("click", () => {
+  /* Scène d'événement PRIORITAIRE en cours : pas de fermeture —
+     elle se lit jusqu'au bout (le bouton est d'ailleurs masqué par
+     la classe event-priority ; ceci est le filet de sécurité). */
+  if (currentPlay && (currentPlay.kind === "event-auto-intro" || currentPlay.kind === "event-auto-finale")) {
+    toast("★ C'est la scène d'un événement : elle se lit jusqu'au bout, une seule fois.", 2600);
+    return;
+  }
+  $("#aparte-overlay").classList.add("hidden"); setAparteEventMode(false); currentPlay = null;
+  setTimeout(() => checkEventScenes(), 60); // une scène différée par ce lecteur peut partir
+});
 
 /* ═══════════════ DÉMARRAGE ═══════════════ */
 /* ── Poses de l'écran de chargement (demande du joueur, 2026-12-01) ──
@@ -6024,7 +6645,9 @@ async function boot() {
   renderBandeau(); renderHome(); renderDayLog(); renderSyncNote(); renderSaisiesDay();
   ensureOkubaDay(); // pré-chauffe les phrases d'Okuba (tirage du jour) sans bloquer l'ouverture
   showScreen("home");
+  checkEventScenes(); // scènes d'événement inmanquables : l'introduction non vue s'impose AVANT tout accès au village ou à la Pointeuse (et avant les pop-ups d'histoire)
   checkMissionStoryPopups(); // pop-ups d'histoire des missions déjà terminées (récits écrits par le MJ dès leur départ) ; celles qui basculent au ticker du boot suivront par le même chemin
+  checkTrophies(); // TROPHÉES : premier passage = RÉTROACTIVITÉ (les paliers déjà atteints par la collection et les cardStats existants se débloquent et créditent ici, une seule fois)
   if (!P.openingSeen) setTimeout(() => toast("🎬 Bienvenue ! Commence par la scène d'ouverture : Okuba t'attend devant la pointeuse."), 400);
   // Boucle MJ : retenter les écritures en attente et pousser l'état joueur.
   flushSbQueue(); pushPlayerState();
@@ -6049,5 +6672,7 @@ document.addEventListener("visibilitychange", async () => {
   renderBandeau(); renderDayLog(); renderSaisieLocks(); renderSyncNote();
   if (!$("#screen-home").classList.contains("hidden")) renderHome();
   if (!$("#screen-village").classList.contains("hidden")) renderVillagePanels();
+  checkEventScenes(); // une scène d'événement a pu arriver par l'adoption pendant l'arrière-plan : elle s'impose aussitôt
   checkMissionStoryPopups(); // un récit de mission a pu arriver par l'adoption pendant l'arrière-plan
+  checkTrophies(); // la collection / les maîtrises ont pu changer par l'adoption : déblocages éventuels
 });

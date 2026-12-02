@@ -1760,3 +1760,74 @@ button.colis-card:active{transform:translateY(2px);box-shadow:none}
 /* Boutons « Relire l'histoire » (cartes des missions terminées,
    cartes de célébration de l'accueil, modale « Missions en cours ») */
 .mission-story-btn,.celeb-story,.mh-story-btn{margin-top:8px}
+
+/* ═══ PASSE « POINTEUSE DIRECTE + ÉVÉNEMENTS INMANQUABLES » (2026-12-02) ═══
+   Ajouts chirurgicaux, en fin de fichier uniquement.
+   — Scène d'événement PRIORITAIRE : le lecteur d'apartés passe
+     au-dessus de TOUTES les autres modales (pop-up d'histoire 70,
+     lecteur VN 80) — seuls les toasts (100) et le chargement (200)
+     restent au-dessus — et son bouton « Fermer ✕ » disparaît : la
+     scène se lit jusqu'au bout, une seule fois. */
+#aparte-overlay.event-priority{z-index:90}
+#aparte-overlay.event-priority #ap-close{display:none}
+/* — Puce Okuba de l'en-tête des saisies : même pastille que les
+     puces de présence des lieux, en bouton ; badge « ! » rouge du
+     quiz prêt, calqué sur celui du village (.okuba-quiz-badge). */
+.saisies-okuba-row{position:relative;margin:2px 0 14px}
+.saisies-okuba-chip{cursor:pointer;font:inherit;position:relative}
+.saisies-okuba-chip:active{transform:scale(.97)}
+.okuba-chip-badge{
+  position:absolute;top:-9px;right:-9px;
+  width:22px;height:22px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#FF7A6B,#D92323 70%);
+  border:2.5px solid #FAF5E9;box-shadow:0 2px 6px rgba(20,10,10,.45);
+  color:#fff;font-family:var(--font-jeu);font-size:.95rem;line-height:17px;text-align:center;
+  animation:quiz-bounce .7s ease-in-out infinite alternate;
+}
+/* — Bulle de phrase d'Okuba DANS l'écran des saisies : la bulle du
+     village (.okuba-bubble) est absolue et ancrée au canvas ; ici
+     elle coule dans la page, sous la puce, sans transformation. */
+.saisies-bubble{
+  position:relative;transform:none;pointer-events:none;
+  max-width:340px;margin-top:16px;
+}
+/* — Carte NON obtenue (2026-12-02) : grand « ? » dans la fenêtre
+     d'illustration de l'album, à la place de l'ancienne silhouette ;
+     fiche plein écran d'une carte non obtenue : même « ? » en grand
+     format, aucun autre contenu. */
+.bc-unknown{font-size:36px;font-weight:900;line-height:1;color:#fff;text-shadow:0 2px 0 rgba(20,24,50,.45),0 0 10px rgba(255,217,77,.55)}
+.cardview-unknown .bc-mini-window{height:190px}
+.cardview-unknown .bc-unknown{font-size:96px}
+/* — Pastilles « chiffres XXL » AUTO-ADAPTATIVES (2026-12-02) :
+     la récompense est rendue en segments par monnaie (.mf-seg,
+     insécables) dans un .mf-num en flex-wrap : quand la combinaison
+     est large (gros Potins + Baies), les segments passent à la ligne
+     DANS la pastille au lieu de déborder à droite ; le libellé peut
+     aussi passer à la ligne. Si un segment dépasse malgré tout,
+     fitMissionFigures() (app.js) réduit la taille des chiffres
+     après rendu. Aucun réglage au cas par cas. */
+.mf-num-reward{display:flex;flex-wrap:wrap;align-items:center;column-gap:.3em;row-gap:1px;white-space:normal}
+.mf-seg{display:inline-flex;align-items:center;gap:.16em;white-space:nowrap}
+.mf-sep{opacity:.6}
+.mf-label{white-space:normal;line-height:1.3}
+.mf-txt{flex:1 1 auto}
+/* — TROPHÉES PAR SET (2026-12-02) : célébration (modale en file,
+     z-index 66 : sous la pop-up d'histoire 70 et le lecteur VN 80,
+     au-dessus des modales ordinaires 60) et section du Classeur
+     (débloqués en couleur + date, verrouillés en gris + progression). */
+#trophy-overlay{z-index:66}
+.trophy-fam-line{text-align:center;color:var(--texte-doux);font-weight:700;margin:2px 0 8px}
+.trophy-credit{color:var(--dore-fonce)}
+.trophy-credit-line{background:#fdf6dc;border:2px solid var(--dore);border-radius:10px;padding:7px 10px;font-size:.88rem}
+.trophies-card h3{margin-bottom:4px}
+.trophy-title-line{font-family:var(--font-jeu);font-size:1.05rem;color:var(--dore-fonce);text-align:center;margin:6px 0 2px}
+.trophy-fam-head{font-size:.8rem;font-weight:900;letter-spacing:.8px;text-transform:uppercase;color:var(--texte-doux);margin:12px 0 5px}
+.trophy-row{display:flex;align-items:center;gap:9px;padding:6px 9px;border-radius:10px;margin:4px 0;background:#fffdf4;border:2px solid #e8dfc8}
+.trophy-row.unlocked{border-color:var(--dore);background:linear-gradient(180deg,#fffbe9,#fdf3d0)}
+.trophy-row.locked{opacity:.62;filter:grayscale(.7)}
+.trophy-ico{font-size:1.05rem;flex:none}
+.trophy-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}
+.trophy-main strong{font-size:.9rem;line-height:1.25}
+.trophy-main small{color:var(--texte-doux);font-weight:700}
+.trophy-date{font-size:.78rem;font-weight:800;color:var(--dore-fonce);white-space:nowrap}
+.trophy-prog{font-size:.85rem;font-weight:900;color:var(--texte-doux);white-space:nowrap}

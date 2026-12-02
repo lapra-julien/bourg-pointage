@@ -176,6 +176,18 @@
     <h2>Mes saisies du jour</h2>
     <p class="saisies-day" id="saisies-day-line"></p>
     <p class="screen-sub">Chaque saisie est tamponnée par Okuba : elle nourrit une jauge et rapporte des Potins. Aucun texte à écrire.</p>
+    <!-- Puce Okuba (POINTEUSE DIRECTE, 2026-12-02) : l'accès à Okuba
+         « depuis la Pointeuse » vit ici, en en-tête des saisies —
+         même comportement que le toucher d'Okuba au village : le
+         quiz s'il est prêt (badge « ! »), sinon sa phrase du jour
+         dans la bulle ci-dessous. -->
+    <div class="saisies-okuba-row">
+      <button type="button" class="lieu-pres-chip saisies-okuba-chip" id="saisies-okuba-chip" aria-label="Parler à Okuba, le gardien de la Pointeuse">
+        <img src="assets/okuba-walker.png" alt=""> Okuba <small>le gardien</small>
+        <span class="okuba-chip-badge hidden" id="saisies-okuba-badge" aria-hidden="true">!</span>
+      </button>
+      <div id="saisies-okuba-bubble" class="okuba-bubble saisies-bubble hidden" role="status"><span class="okuba-bubble-name">Okuba</span><p id="saisies-okuba-text"></p></div>
+    </div>
 
     <!-- PLANTE : curseur portions + photo -->
     <div class="card saisie-card" id="card-plante">
@@ -341,19 +353,27 @@
 
   <!-- ══════════ ÉCRAN CLASSEUR DE CARTES (Boosters de cartes japonaises, 2026-12-02) ══════════
        La collection du joueur : une page par catégorie (onglets),
-       grille des cartes du set en cours — possédées en couleur,
-       manquantes en silhouette « ??? » avec leur numéro. Toucher une
-       carte possédée l'ouvre en plein écran (recto/verso au toucher).
+       grille des cartes du set en cours — possédées : silhouette
+       tant qu'elles ne sont pas maîtrisées, couleur + étoile une
+       fois maîtrisées ; manquantes : un grand « ? » dans la fenêtre
+       (ni silhouette, ni nom, ni notion), numéro conservé. Toucher
+       une carte possédée l'ouvre en plein écran (recto/verso).
        Données : MJ.cardCatalogue (game_state) + P.cards (état joueur). -->
   <section id="screen-collection" class="screen hidden">
     <button class="back-btn" data-back="village">← Village</button>
     <img class="okuba-deco" src="assets/okuba/okuba-04.png" alt="" aria-hidden="true">
     <h2>Classeur de cartes</h2>
-    <p class="screen-sub">Tes cartes de japonais N2, gagnées booster après booster. Les cartes manquantes restent en silhouette — leur numéro, lui, est bien là.</p>
+    <p class="screen-sub">Tes cartes de japonais N2, gagnées booster après booster. Les cartes manquantes affichent un grand « ? » — leur numéro, lui, est bien là.</p>
     <div class="card collection-head">
       <p class="collection-count" id="collection-count">0 / 0 cartes</p>
       <p class="card-note" id="collection-note"></p>
     </div>
+    <!-- TROPHÉES PAR SET (2026-12-02) : bloc rendu par renderCollection
+         sous les compteurs Collection/Maîtrise du set affiché —
+         débloqués en couleur avec leur date, verrouillés en gris
+         avec la progression réelle « x/seuil ». Le titre « Maître
+         de <set> » y apparaît quand le set est entièrement maîtrisé. -->
+    <div id="collection-trophies"></div>
     <div id="collection-tabs" class="collection-tabs"></div>
     <div id="collection-grid" class="collection-grid"></div>
     <button class="back-btn bottom-back" data-back="village">← Retour au village</button>
@@ -524,6 +544,21 @@
         <button class="close-btn" id="btn-close-mission-story">✕</button>
       </div>
       <div id="mission-story-content"></div>
+    </div>
+  </div>
+
+  <!-- ══════════ CÉLÉBRATION DE TROPHÉE (2026-12-02) ══════════
+       Modale de célébration des trophées par set : affichée par
+       showNextTrophyCeleb (app.js) à chaque déblocage, en file
+       (une à la fois), différée pendant les flux fragiles (VN,
+       quiz, booster, pop-up d'histoire). Aucun bouton de fermeture :
+       le bouton « Super ! » du contenu enchaîne la file. -->
+  <div id="trophy-overlay" class="overlay center hidden">
+    <div class="overlay-box fiche-box trophy-box">
+      <div class="overlay-head">
+        <h3>🏆 Trophée</h3>
+      </div>
+      <div id="trophy-content"></div>
     </div>
   </div>
 
