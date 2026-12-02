@@ -194,8 +194,11 @@
         <button class="action-btn" id="btn-meal-slider">Tamponner ce repas</button>
         <label class="action-btn photo" for="meal-photo"><img class="pix-icon" src="assets/icons/camera.png" alt="" aria-hidden="true"> Photo du repas</label>
         <input type="file" id="meal-photo" accept="image/*" capture="environment" class="hidden-file">
+        <label class="action-btn ticket" for="meal-ticket-photo">🧾 Envoyer un ticket de caisse</label>
+        <input type="file" id="meal-ticket-photo" accept="image/*" class="hidden-file">
       </div>
       <p class="card-note" id="meal-note">Les repas du jour s'accumulent au journal ci-dessous : le score Plante est calculé sur l'ensemble de la journée, jugé le soir — résultat demain matin. Une photo vaut réponse complète.</p>
+      <div id="ticket-zone"></div>
     </div>
 
     <!-- JOURNAL DES REPAS DU JOUR + SCORE PROVISOIRE -->
