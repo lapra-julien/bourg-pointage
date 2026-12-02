@@ -1153,6 +1153,10 @@ img{image-rendering:auto}
   box-shadow:0 0 0 2px var(--ds-paper), 0 2px 5px rgba(0,0,0,.3);
 }
 .okuba-bubble p{margin:0}
+/* Bulle de relation (2026-12-02) : même boîte DS que celle d'Okuba
+   (classe .okuba-bubble), simplement au-dessus d'elle en z-order
+   si les deux devaient coexister brièvement. */
+.relation-bubble{z-index:5}
 
 /* ── Événements à paliers (2026-12-01) ───────────────────
    Le doré est la couleur signature des événements : bandeau

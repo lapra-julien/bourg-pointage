@@ -622,7 +622,13 @@ async function loadMJFromSupabase() {
     // MJ — LECTURE SEULE côté appli (noms affichés : boutique,
     // albums, trophées, révision) ; absent = repli « Set N » et nom
     // historique codé pour le Set 1 (voir bcSetName).
-    cardSets: Array.isArray(core.cardSets) ? core.cardSets : null
+    cardSets: Array.isArray(core.cardSets) ? core.cardSets : null,
+    // RELATIONS ENTRE RÉSIDENTS (2026-12-02) : game_state.data.
+    // relations = { "idA|idB": 1..8 } écrit par le MJ — lu par les
+    // bulles de l'overworld (voir RELATION_PHRASES plus bas) ; la
+    // valeur ne doit JAMAIS être affichée. Absent = null (repli :
+    // niveau 5 pour toutes les paires).
+    relations: (core.relations && typeof core.relations === "object" && !Array.isArray(core.relations)) ? core.relations : null
   };
 }
 /* ── Mention de synchro (correctif validé par le joueur, 2026-12-01) ──
@@ -3644,6 +3650,135 @@ async function showOkubaBubble() {
   clearTimeout(okubaBubbleTimer);
   okubaBubbleTimer = setTimeout(() => b.classList.add("hidden"), 5200);
 }
+/* ── Bulles de relations (fonctionnalité validée par le joueur,
+   2026-12-02) ───────────────────────────────────────────────────
+   Toucher un Pokémon RÉSIDENT du village (pas Okuba, qui garde ses
+   phrases et son quiz) fait apparaître, AVANT sa fiche, une bulle
+   façon BD au-dessus de lui pendant 3 secondes : un commentaire sur
+   un AUTRE résident — sa « cible du jour ». La bulle se ferme toute
+   seule, puis la fiche de stats s'ouvre (comportement historique du
+   clic). Pendant la séquence, les autres clics sur les marcheurs
+   sont ignorés (pas d'empilement de bulles).
+   CIBLE DU JOUR : unique par journée de jeu et par Pokémon,
+   déterministe (hash FNV-1a — le même que les costumes d'Okuba —
+   de « relations:<date de jeu>:<id du cliqué> »), choisie parmi les
+   autres résidents actuels du village (fiche au statut « resident »,
+   y compris ceux partis en mission : on peut parler d'un absent).
+   Elle change au changement de journée de jeu.
+   PHRASE : tirée au hasard À CHAQUE CLIC parmi les 4 phrases du
+   niveau d'entente SECRET de la paire (cliqué ↔ cible), lu dans
+   game_state.data.relations (clé = ids triés joints par « | »,
+   valeur 1–8). AUCUN nombre n'est jamais affiché : la bulle ne
+   révèle l'entente que qualitativement, par le ton de la phrase —
+   c'est voulu et validé par le joueur. Replis : matrice absente ou
+   paire introuvable → niveau 5 ; village à un seul résident (ou
+   cible introuvable) → pas de bulle, la fiche s'ouvre directement.
+   Les 32 phrases ci-dessous sont le texte EXACT validé par le
+   joueur (work/relations/phrases-bulles-validees.md) — « XXX » est
+   remplacé par le nom affiché de la cible. Ne pas retoucher. */
+const RELATION_PHRASES = {
+  1: [
+    "Il me tarde que XXX quitte le village.",
+    "Si XXX pouvait déménager très loin, genre… un autre village ?",
+    "Je change de route quand je croise XXX. Toujours.",
+    "XXX ? Connais pas. Et je tiens à ce que ça reste comme ça."
+  ],
+  2: [
+    "Entre XXX et moi, c'est simple : on ne se parle pas.",
+    "XXX m'a encore regardé de travers. Enfin, je crois. Ça suffit.",
+    "Je préfère travailler seul. Surtout quand XXX est dans le coin.",
+    "Un jour sans croiser XXX est un bon jour."
+  ],
+  3: [
+    "XXX ? On se dit bonjour. De loin. Parfois.",
+    "Je n'ai rien contre XXX. Rien pour, non plus.",
+    "XXX fait sa vie, je fais la mienne. Ça nous va très bien.",
+    "Si XXX me demande un service, je regarderai mon emploi du temps. Longtemps."
+  ],
+  4: [
+    "XXX me laisse indifférent.",
+    "XXX ? Ah oui, il habite ici, lui aussi.",
+    "Ni chaud ni froid, XXX. Juste… là.",
+    "Je pourrais décrire XXX en un mot : présent."
+  ],
+  5: [
+    "XXX est correct. On s'entend normalement, quoi.",
+    "Travailler avec XXX, ça se fait sans souci.",
+    "XXX n'est pas désagréable. C'est déjà ça.",
+    "On se croise, on se salue, tout va bien avec XXX."
+  ],
+  6: [
+    "XXX est sympa, je suis toujours content de le croiser.",
+    "Avec XXX, le travail passe plus vite.",
+    "J'aime bien XXX. Il a quelque chose, ce Pokémon.",
+    "Si je dois choisir une équipe, XXX ne me dérangerait pas du tout."
+  ],
+  7: [
+    "XXX, c'est un vrai copain. Le village serait moins drôle sans lui.",
+    "Je peux compter sur XXX, et ça, ça n'a pas de prix.",
+    "Les journées sont meilleures quand XXX est dans le coin.",
+    "XXX et moi, on se comprend sans se parler."
+  ],
+  8: [
+    "J'adore XXX !",
+    "XXX, c'est mon Pokémon préféré du village. Ne le répète pas aux autres.",
+    "Si XXX partait, je partirais le chercher. Aussi simple que ça.",
+    "Tout est plus beau quand XXX est là. Même les lundis."
+  ]
+};
+/* Niveau d'entente secret d'une paire (1–8) ; 5 si la matrice est
+   absente, la paire introuvable ou la valeur hors bornes. */
+function relationLevel(aId, bId) {
+  const rel = (MJ && MJ.relations && typeof MJ.relations === "object" && !Array.isArray(MJ.relations)) ? MJ.relations : null;
+  if (!rel) return 5;
+  const v = rel[[aId, bId].sort().join("|")];
+  return (Number.isInteger(v) && v >= 1 && v <= 8) ? v : 5;
+}
+/* Cible du jour d'un résident : déterministe par (date de jeu, id).
+   Le paramètre dateStr ne sert qu'aux tests ; en jeu, la journée
+   courante fait foi. Renvoie null s'il n'y a aucun autre résident. */
+function relationDailyTarget(clickedId, dateStr) {
+  const cands = (MJ.residents || []).filter(r => r.id !== clickedId && r.status === "resident").map(r => r.id).sort();
+  if (!cands.length) return null;
+  const h = costumeHash("relations:" + (dateStr || todayStr()) + ":" + clickedId);
+  return cands[h % cands.length];
+}
+/* Phrase de bulle pour un clic : { targetId, level, text } ou null
+   (pas de bulle : village à un résident, cible introuvable…). Le
+   niveau n'est exposé QUE pour les tests — jamais affiché. */
+function relationPhraseFor(clickedId) {
+  const targetId = relationDailyTarget(clickedId);
+  if (!targetId) return null;
+  const target = residentById(targetId);
+  if (!target) return null;
+  const level = relationLevel(clickedId, targetId);
+  const pool = RELATION_PHRASES[level];
+  const raw = pool[Math.floor(Math.random() * pool.length)];
+  return { targetId, level, text: raw.split("XXX").join(target.name) };
+}
+let relationBubbleTimer = null, relationSeqBusy = false;
+/* Séquence au clic sur un marcheur : bulle 3 s, puis la fiche.
+   Un clic pendant la séquence est ignoré (choix le plus simple :
+   pas d'empilement, pas de redémarrage). */
+function onWalkerClick(w) {
+  if (relationSeqBusy) return;
+  const info = relationPhraseFor(w.id);
+  const b = $("#relation-bubble");
+  if (!info || !b) { openFiche(w.id); return; }
+  relationSeqBusy = true;
+  $("#relation-bubble-name").textContent = w.name;
+  $("#relation-bubble-text").textContent = info.text;
+  const g = walkerGeom(w);
+  b.style.left = (g.cx / (COLS * TILE) * 100) + "%";
+  b.style.top = ((g.y0 - 8) / (ROWS * TILE) * 100) + "%";
+  b.classList.remove("hidden");
+  clearTimeout(relationBubbleTimer);
+  relationBubbleTimer = setTimeout(() => {
+    b.classList.add("hidden");
+    relationSeqBusy = false;
+    openFiche(w.id);
+  }, 3000);
+}
 /* ── Bâtiments cliquables de la scène (demande du joueur, 2026-12-01 :
    retour aux bâtiments cliquables, le village vertical étant devenu
    assez grand pour des zones tactiles confortables — cela annule le
@@ -4603,7 +4738,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   cv.addEventListener("click", e => {
     const w = walkerAt(e.clientX, e.clientY);
-    if (w) { openFiche(w.id); return; }
+    if (w) { onWalkerClick(w); return; } // bulle de relation (3 s), puis la fiche — voir onWalkerClick
     if (okubaAt(e.clientX, e.clientY)) { if (quizReady()) openQuiz(); else showOkubaBubble(); return; } // quiz prêt → le quiz ; sinon, sa phrase du jour
     const { px, py } = canvasPoint(e.clientX, e.clientY);
     const z = zoneAt(px, py);

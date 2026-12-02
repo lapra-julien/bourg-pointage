@@ -511,6 +511,11 @@
     <div class="village-frame">
       <canvas id="village-canvas" width="720" height="2160"></canvas>
       <div id="okuba-bubble" class="okuba-bubble hidden" role="status"><span class="okuba-bubble-name">Okuba</span><p id="okuba-bubble-text"></p></div>
+      <!-- Bulle de relation (2026-12-02) : au toucher d'un résident,
+           son commentaire sur sa cible du jour, 3 s, puis sa fiche.
+           Même style DS que la bulle d'Okuba ; la puce porte le nom
+           du Pokémon qui parle. Voir onWalkerClick dans app.js. -->
+      <div id="relation-bubble" class="okuba-bubble relation-bubble hidden" role="status"><span class="okuba-bubble-name" id="relation-bubble-name"></span><p id="relation-bubble-text"></p></div>
       <!-- Badge « ! » rouge du quiz d'Okuba (mécanique validée par le
            joueur, 2026-12-01) : positionné au-dessus du marcheur
            d'Okuba par drawVillage, visible uniquement quand un quiz
