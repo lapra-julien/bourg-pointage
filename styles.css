@@ -586,6 +586,17 @@ img{image-rendering:auto}
 .nav-source{--nav-c1:#55A9E8;--nav-c2:#2B83CC;--nav-c3:#1B5E99}
 .nav-bibliotheque{--nav-c1:#A98FD6;--nav-c2:#7E5FB8;--nav-c3:#573F8C}
 .nav-moulin{--nav-c1:#F0B95A;--nav-c2:#DE9A33;--nav-c3:#B5761D}
+/* Cartes des PIÈCES de la maison dans la grille des lieux (lot D,
+   2026-12-02) : teintes des axes des pièces (reprises des accents
+   de LIEU_META), illustration maison plein cadre via .nav-motif,
+   plaque crème en deux lignes : nom de la pièce + sous-titre. */
+.nav-piece-sol{--nav-c1:#D29A63;--nav-c2:#B57A44;--nav-c3:#8F5E2F}
+.nav-piece-spectre{--nav-c1:#8577B8;--nav-c2:#6C5B9E;--nav-c3:#4E3F73}
+.nav-piece-normal{--nav-c1:#BDB4A2;--nav-c2:#A39A86;--nav-c3:#7C7462}
+.nav-piece-feu{--nav-c1:#F79A63;--nav-c2:#E56F31;--nav-c3:#B34E1D}
+.lieu-chip-room .nav-label{flex-direction:column;gap:1px}
+.lieu-chip-room .nav-label-name{font-weight:700}
+.lieu-chip-room .nav-label-sub{font-size:.58rem;line-height:1.15;opacity:.72}
 .nav-registre{--nav-c1:#C08B4E;--nav-c2:#9C6B32;--nav-c3:#75501F}
 .nav-absents{--nav-c1:#7E97B5;--nav-c2:#55708F;--nav-c3:#3A5470}
 .nav-souvenirs{--nav-c1:#E58AA5;--nav-c2:#BC4A70;--nav-c3:#A83E63}
@@ -1136,6 +1147,19 @@ img{image-rendering:auto}
   border:var(--ds-frame);border-radius:var(--radius);
   box-shadow:var(--ds-lisere), 0 0 0 3px rgba(201,162,39,.40), 0 6px 18px rgba(138,109,47,.40);padding:13px 14px;
 }
+/* — Mode pause (2026-12-02) : bandeau d'accueil discret + carte et
+   interrupteur de l'écran des saisies. — */
+.home-pause-banner{display:flex;align-items:center;gap:10px;margin-top:14px;background:linear-gradient(150deg,#2c3a5e,#1E2A44);color:#FAF5E9;border:2px solid #7FB3C8;border-radius:var(--radius);padding:11px 14px;font-size:.95rem}
+.home-pause-banner .hpb-ico{font-size:1.4rem}
+.pause-card{border:2px solid #7FB3C8}
+.pause-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:8px}
+.pause-switch{display:inline-flex;align-items:center;gap:10px;border:2px solid var(--nuit);background:#fff;color:var(--nuit);border-radius:999px;padding:7px 14px 7px 8px;font-weight:800;font-size:.95rem;cursor:pointer}
+.pause-switch-knob{width:34px;height:20px;border-radius:999px;background:#c8cede;position:relative;flex:none;transition:background .2s}
+.pause-switch-knob::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:left .2s}
+.pause-switch.on{background:var(--nuit);color:#fff}
+.pause-switch.on .pause-switch-knob{background:#7FB3C8}
+.pause-switch.on .pause-switch-knob::after{left:16px}
+.pause-state{margin:0;font-size:.9rem;color:var(--nuit)}
 .home-event-banner .aa-emoji{font-size:1.7rem}
 .home-event-banner .aa-text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
 .home-event-banner .aa-text strong{font-family:var(--font-jeu);font-weight:400;font-size:1.15rem;letter-spacing:.4px}
@@ -1697,6 +1721,22 @@ button.colis-card:active{transform:translateY(2px);box-shadow:none}
 .col-tab.active{background:var(--nuit);color:#fff}
 .col-tab-count{font-size:.75rem;background:rgba(127,127,127,.25);border-radius:999px;padding:1px 7px}
 .collection-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}
+/* — Albums par set (passage de set, 2026-12-02) : sections
+   repliables du Classeur et panneaux de l'écran Trophées. — */
+.album-block{margin:14px 0}
+.album-head{display:flex;width:100%;align-items:center;gap:10px;text-align:left;border:2px solid var(--nuit);background:var(--nuit);color:#fff;border-radius:14px;padding:11px 14px;cursor:pointer;box-shadow:0 3px 8px rgba(20,24,50,.22)}
+.album-head-title{font-weight:800;font-size:1.02rem}
+.album-current-tag{background:var(--or,#C9A227);color:#231a00;border-radius:999px;padding:1px 8px;font-size:.72rem;font-weight:800;vertical-align:2px}
+.album-head-prog{margin-left:auto;font-size:.85rem;font-weight:700;opacity:.92;white-space:nowrap}
+.album-chevron{font-size:1rem}
+.album-body{padding:2px 2px 6px}
+.trophy-set-block{margin:14px 0}
+.trophy-set-body{padding-top:4px}
+/* — Sélecteur de sets de la révision libre (passage de set) — */
+.rev-sets-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0 4px}
+.rev-sets-label{font-weight:700;font-size:.88rem;color:var(--nuit)}
+.rev-set-chip{display:inline-flex;align-items:center;gap:6px;border:2px solid var(--nuit-clair);background:#fff;color:var(--nuit);border-radius:999px;padding:5px 11px;font-weight:700;font-size:.85rem;cursor:pointer}
+.rev-set-chip input{accent-color:var(--nuit);width:16px;height:16px;margin:0;cursor:pointer}
 .col-mini{background:none;border:none;padding:0;width:100%;cursor:pointer;text-align:inherit}
 .col-mini.locked{border-radius:10px;padding:5px;background:linear-gradient(150deg,var(--mid) 0%,var(--c) 38%,var(--dark) 78%,var(--deep) 100%);color:#fff;text-align:center;box-shadow:0 4px 10px rgba(20,24,50,.25);cursor:default}
 .col-mini.locked .bc-mini-notion,.col-mini.locked .bc-mini-num{color:#fff}

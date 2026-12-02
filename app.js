@@ -68,8 +68,10 @@ function defaultPlayer() {
     missionStorySeen: [], // ids des missions dont la pop-up d'histoire a déjà été montrée — champ propre au joueur, le MJ ne le touche pas ; filet d'adoption par union dans syncPlayerFromMJ (une pop-up montrée ne réapparaît jamais ; l'histoire reste relisible tant que la récompense n'est pas récupérée)
     quiz: { nextAt: null, reserve: [] }, // QUIZ D'OKUBA (2026-12-01) — champ propre au joueur : nextAt = fin du délai d'1 h entre deux quiz (null = prêt) ; reserve = colis gagnés sans équipe éligible, en attente d'envoi [{id}] (max 2)
     cards: { owned: [], totalDrawn: 0 }, // BOOSTERS DE CARTES JAPONAISES (2026-12-02) — champ propre au joueur : owned = ids des cartes du catalogue MJ possédées (jamais de doublon, par construction du tirage) ; totalDrawn = nombre total de cartes tirées
+    currentSet: 1,         // PASSAGE DE SET (2026-12-02) — pointeur du set EN COURS : les boosters de la boutique et les colis cartes (egaree/duo) ne tirent QUE dans ce set ; écrit par le MJ (guetteur, à la récupération de la mission d'ouverture du set suivant) ; l'appli ne le modifie jamais. Défaut 1 ; filet d'adoption : le maximum gagne (le pointeur n'avance jamais en arrière)
+    pauseMode: { active: false, since: null }, // MODE PAUSE / ABSENCE (2026-12-02) — interrupteur de l'écran des saisies : { active, since (ISO de l'activation, null si inactif) } ; filet d'adoption : absent → inactif. Quand il est actif, le GUETTEUR fige les horloges de conséquences et les événements (voir INFRA) ; côté appli : bandeau d'accueil, pointages toujours possibles. Chaque bascule est journalisée (input mode_pause)
     cardStats: {},         // MAÎTRISE PAR CARTE (2026-12-02) — champ propre au joueur, le MJ ne l'écrit jamais : id de carte -> { seen, ok, ko, streak, dirs:[directions réussies dans la série], mastered, fragile, everMastered, lostMastery } ; alimenté EN DIRECT par la révision libre, l'examen et le quiz (voir recordCardResult) ; filet d'adoption dans syncPlayerFromMJ (l'entrée la plus avancée gagne, par carte)
-    trophies: { unlocked: {} }, // TROPHÉES PAR SET (2026-12-02, validés par le joueur) — champ propre au joueur : { unlocked: { [trophyId]: dateISO } } ; déblocage + crédit de récompense UNE seule fois par checkTrophies() ; filet d'adoption par UNION dans syncPlayerFromMJ (un trophée débloqué ne se reperd ni ne se recrédite jamais)
+    trophies: { sets: {} }, // TROPHÉES PAR SET (2026-12-02, validés par le joueur ; structure PAR SET depuis le passage de set) — champ propre au joueur : { sets: { [set]: { unlocked: { [trophyId]: dateISO } } } } ; l'ancien format plat { unlocked: {...} } (les trophées du Set 1) est MIGRÉ sous le set 1 par normTrophies() ; déblocage + crédit de récompense UNE seule fois par checkTrophies() ; filet d'adoption par UNION PAR SET dans syncPlayerFromMJ (un trophée débloqué ne se reperd ni ne se recrédite jamais)
     freeBoosters: 0,       // boosters OFFERTS en attente (récompense du trophée « Set complet — collection ») : consommés EN PRIORITÉ à l'achat d'un booster (prix 0 Baie) ; filet d'adoption : le maximum gagne
     freeAparte25: 0,       // apartés OFFERTS au palier 25 en attente (récompense du trophée « Set complet — maîtrise ») : consommés à la demande d'un aparté de palier 25 (aucun débit de Potins) ; filet d'adoption : le maximum gagne
     trophyRecoveries: 0,   // RÉCUPÉRATIONS de maîtrise (trophées spéciaux) : nombre de cartes redevenues maîtrisées après avoir PERDU leur maîtrise (suivi par carte via cardStats[].lostMastery, compté ici au regain) ; filet d'adoption : le maximum gagne
@@ -101,22 +103,31 @@ function defaultPlayer() {
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; if (!P.trophies || typeof P.trophies !== "object" || Array.isArray(P.trophies) || !P.trophies.unlocked || typeof P.trophies.unlocked !== "object" || Array.isArray(P.trophies.unlocked)) P.trophies = { unlocked: {} }; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
 /* Frontière de journée de jeu : 04:00 JST (règle du joueur, 2026-12-01).
    La « date de jeu » d'un instant = la date civile de Tokyo MOINS
    4 heures : le 1er déc. à 01:30 JST appartient encore à la journée
-   du 30 nov. ; à 04:30, à celle du 1er déc. Tokyo vaut UTC+9, donc la
-   date de jeu se lit en décalant l'horloge UTC de +5 h (+9 − 4).
-   TOUS les raisonnements en jours passent par todayStr() : verrous
-   quotidiens des pointages (stamps), dayLog (entrées et affichages
-   « aujourd'hui »), tampon de salle (lastGymDate). Les durées de
-   missions, elles, restent en temps réel (horodatages absolus). */
-const gameDateOf = ms => new Date(ms + 5 * 3600 * 1000).toISOString().slice(0, 10);
+   du 30 nov. ; à 04:30, à celle du 1er déc.
+   FUSEAU FORCÉ ASIA/TOKYO (lot C1, 2026-12-02) : TOUTES les dates de
+   jeu sont calculées en heure de Tokyo via Intl.DateTimeFormat,
+   QUEL QUE SOIT le fuseau du téléphone (le joueur voyagera — ex. La
+   Réunion, UTC+4 — et l'appli doit rester d'accord avec le guetteur,
+   qui raisonne en JST). Helper unique : gameDateOf() ci-dessous, dont
+   dérivent todayStr(), le tirage du costume et des phrases d'Okuba
+   (graines sur todayStr), l'examen du jour, le provisoire, les stamps.
+   Les horodatages absolus (missions : endsAt, minuteurs) restent en
+   temps réel et ne changent pas ; seuls les calculs de DATE DE JEU
+   et les dates affichées liées à la journée sont forcés à Tokyo. */
+const TOKYO_DATE_FMT = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit" });
+const TOKYO_HOUR_FMT = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Tokyo", hour: "2-digit", hourCycle: "h23" });
+const gameDateOf = ms => TOKYO_DATE_FMT.format(new Date(ms - 4 * 3600 * 1000)); // date civile de Tokyo de l'instant décalé de −4 h (frontière 04:00)
 const todayStr = () => gameDateOf(Date.now());
 const prevGameDateStr = () => gameDateOf(Date.now() - 86400 * 1000); // journée de jeu précédente
+const tokyoHourNow = () => Number(TOKYO_HOUR_FMT.format(new Date())); // heure civile de Tokyo (0–23), pour l'ambiance jour/nuit du village
+const frDateTokyo = ts => new Date(ts).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" }); // date affichée, toujours en heure de Tokyo
 
 /* ── Supabase : boucle MJ bidirectionnelle ────────────────────────
    Lecture MJ : loadMJState() (plus bas, au démarrage) lit la base
@@ -271,7 +282,9 @@ async function syncPlayerFromMJ() {
     const prevCards = (P && P.cards && typeof P.cards === "object") ? P.cards : { owned: [], totalDrawn: 0 };
     const prevCardStats = (P && P.cardStats && typeof P.cardStats === "object" && !Array.isArray(P.cardStats)) ? P.cardStats : {};
     const prevTickets = (P && Array.isArray(P.tickets)) ? P.tickets : [];
-    const prevTrophies = (P && P.trophies && typeof P.trophies === "object" && !Array.isArray(P.trophies) && P.trophies.unlocked && typeof P.trophies.unlocked === "object") ? P.trophies : { unlocked: {} };
+    const prevTrophies = (P && P.trophies && typeof P.trophies === "object" && !Array.isArray(P.trophies)) ? P.trophies : { sets: {} };
+    const prevCurrentSet = (P && typeof P.currentSet === "number" && Number.isFinite(P.currentSet) && P.currentSet >= 1) ? P.currentSet : 1;
+    const prevPauseMode = (P && P.pauseMode && typeof P.pauseMode === "object" && !Array.isArray(P.pauseMode)) ? P.pauseMode : null;
     const prevFreeBoosters = (P && typeof P.freeBoosters === "number") ? P.freeBoosters : 0;
     const prevFreeAparte25 = (P && typeof P.freeAparte25 === "number") ? P.freeAparte25 : 0;
     const prevTrophyRecoveries = (P && typeof P.trophyRecoveries === "number") ? P.trophyRecoveries : 0;
@@ -305,7 +318,11 @@ async function syncPlayerFromMJ() {
     if (!Array.isArray(P.cards.owned)) P.cards.owned = [];
     if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length;
     if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {};
-    if (!P.trophies || typeof P.trophies !== "object" || Array.isArray(P.trophies) || !P.trophies.unlocked || typeof P.trophies.unlocked !== "object" || Array.isArray(P.trophies.unlocked)) P.trophies = { unlocked: {} };
+    P.trophies = normTrophies(P.trophies);
+    // pauseMode : null si l'état adopté ne le porte PAS (le filet
+    // « mode pause » plus bas fera alors foi de l'état local).
+    P.pauseMode = (P.pauseMode && typeof P.pauseMode === "object" && !Array.isArray(P.pauseMode)) ? normPauseMode(P.pauseMode) : null;
+    if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1;
     if (typeof P.freeBoosters !== "number") P.freeBoosters = 0;
     if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0;
     if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0;
@@ -421,17 +438,38 @@ async function syncPlayerFromMJ() {
        instantané antérieur à un gain ne fait jamais reculer un
        crédit ni le compteur. */
     {
-      const mergedUnlocked = {};
-      for (const src of [prevTrophies.unlocked, P.trophies.unlocked]) {
-        for (const [tid, d] of Object.entries(src || {})) {
-          if (!(tid in mergedUnlocked) || String(d || "") < String(mergedUnlocked[tid] || "")) mergedUnlocked[tid] = d;
+      /* Trophées PAR SET (passage de set, 2026-12-02) : les deux
+         côtés sont d'abord normalisés par normTrophies (l'ancien
+         format plat { unlocked } migre sous le set 1), puis UNION
+         des déblocages SET PAR SET — pour un id présent des deux
+         côtés, la date la plus ANCIENNE gagne. */
+      const prevN = normTrophies(prevTrophies);
+      const newN = normTrophies(P.trophies);
+      const mergedSets = {};
+      for (const src of [prevN, newN]) {
+        for (const [sk, sv] of Object.entries(src.sets || {})) {
+          const dst = mergedSets[sk] || (mergedSets[sk] = { unlocked: {} });
+          for (const [tid, d] of Object.entries((sv && sv.unlocked) || {})) {
+            if (!(tid in dst.unlocked) || String(d || "") < String(dst.unlocked[tid] || "")) dst.unlocked[tid] = d;
+          }
         }
       }
-      P.trophies = { unlocked: mergedUnlocked };
+      P.trophies = { sets: mergedSets };
       P.freeBoosters = Math.max(P.freeBoosters || 0, prevFreeBoosters || 0);
       P.freeAparte25 = Math.max(P.freeAparte25 || 0, prevFreeAparte25 || 0);
       P.trophyRecoveries = Math.max(P.trophyRecoveries || 0, prevTrophyRecoveries || 0);
     }
+    /* Filet « pointeur de set » (passage de set, 2026-12-02) :
+       P.currentSet est écrit par le MJ à l'activation d'un nouveau
+       set ; le MAXIMUM gagne — une adoption basée sur un instantané
+       antérieur à l'activation ne ramène jamais la boutique sur
+       l'ancien set. */
+    P.currentSet = Math.max(prevCurrentSet, P.currentSet);
+    /* Filet « mode pause » (2026-12-02) : champ propre au joueur —
+       si l'état adopté ne le porte pas encore (instantané antérieur
+       à la fonction), l'état local fait foi ; sinon l'état adopté
+       (qui est l'écho des pousses de l'appli) fait foi. */
+    if (!P.pauseMode) P.pauseMode = normPauseMode(prevPauseMode);
     /* Filet « tickets de caisse » (2026-12-02) : union par id — un
        ticket envoyé localement après le dernier instantané lu par le
        MJ (donc absent de l'état adopté) est conservé avec son statut
@@ -561,7 +599,13 @@ async function loadMJFromSupabase() {
     // BOOSTERS (2026-12-02) : le catalogue de cartes vit dans
     // game_state.data.cardCatalogue (écrit par le MJ) ; absent = null,
     // la section boosters de la boutique s'affiche alors « bientôt ».
-    cardCatalogue: Array.isArray(core.cardCatalogue) ? core.cardCatalogue : null
+    cardCatalogue: Array.isArray(core.cardCatalogue) ? core.cardCatalogue : null,
+    // REGISTRE DES SETS (passage de set, 2026-12-02) :
+    // game_state.data.cardSets = [{ set, name, total }] écrit par le
+    // MJ — LECTURE SEULE côté appli (noms affichés : boutique,
+    // albums, trophées, révision) ; absent = repli « Set N » et nom
+    // historique codé pour le Set 1 (voir bcSetName).
+    cardSets: Array.isArray(core.cardSets) ? core.cardSets : null
   };
 }
 /* ── Mention de synchro (correctif validé par le joueur, 2026-12-01) ──
@@ -607,6 +651,53 @@ function renderSaisiesDay() {
   const [, m, d] = todayStr().split("-").map(Number);
   el.textContent = `Journée du ${d === 1 ? "1er" : d} ${MOIS_FR[m - 1]} — se termine à 4 h 00`;
   renderSaisiesOkubaChip(); // le badge « ! » de la puce Okuba suit l'état du quiz
+  renderPauseUI();
+}
+
+/* ── MODE PAUSE / ABSENCE (validé par le joueur, 2026-12-02) ──────
+   Interrupteur dans l'écran des saisies : le joueur part quelques
+   jours → le village se met en pause. Côté appli, presque rien ne
+   change : les pointages restent possibles, un bandeau discret
+   signale la pause sur l'accueil. C'est le GUETTEUR qui change de
+   comportement (horloges de conséquences figées, événements
+   suspendus — voir INFRA et l'étape 0bis du guetteur). État :
+   P.pauseMode = { active, since } ; absent → inactif. */
+function normPauseMode(v) {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return { active: false, since: null };
+  return { active: v.active === true, since: (v.active === true && typeof v.since === "string") ? v.since : null };
+}
+const pauseActive = () => !!(P && P.pauseMode && P.pauseMode.active === true);
+function renderPauseUI() {
+  const on = pauseActive();
+  const btn = $("#btn-pause-toggle");
+  if (btn) {
+    btn.classList.toggle("on", on);
+    btn.setAttribute("aria-checked", String(on));
+    const lab = btn.querySelector(".pause-switch-label");
+    if (lab) lab.textContent = on ? "Village en pause" : "Village actif";
+  }
+  const state = $("#pause-state-line");
+  if (state) {
+    if (on && P.pauseMode.since) {
+      const dt = new Date(P.pauseMode.since);
+      state.textContent = `En pause depuis le ${isNaN(dt) ? "" : dt.toLocaleDateString("fr-FR", { day: "numeric", month: "long", timeZone: "Asia/Tokyo" })} — rien ne se dégrade, le village t'attend.`;
+    } else if (on) state.textContent = "Le village est en pause — rien ne se dégrade, il t'attend.";
+    else state.textContent = "Le village vit normalement.";
+  }
+  const banner = $("#home-pause-banner");
+  if (banner) {
+    banner.classList.toggle("hidden", !on);
+    if (on) banner.innerHTML = `<span class="hpb-ico">🌙</span><span><strong>Village en pause</strong> — bon repos ! Rien ne se dégrade pendant ton absence.</span>`;
+  }
+}
+function togglePauseMode() {
+  if (!P) return;
+  const on = !pauseActive();
+  P.pauseMode = { active: on, since: on ? new Date().toISOString() : null };
+  logInput("mode_pause", { active: on });
+  save();
+  renderPauseUI();
+  toast(on ? "🌙 Village en pause — bon repos ! Rien ne se dégradera pendant ton absence." : "☀️ Le village se réveille — bon retour !", 4200);
 }
 
 /* ── Utilitaires ──────────────────────────────────────────────── */
@@ -791,6 +882,7 @@ const AXIS_REAL = {
 };
 function renderHome() {
   $("#home-opening-cta").classList.toggle("hidden", P.openingSeen);
+  renderPauseUI(); // bandeau « Village en pause » de l'accueil (mode pause)
   renderAparteAlert();
   renderReturnCard();
   renderReserveCard();
@@ -2248,7 +2340,46 @@ function revisionFlipHTML(card, mode) {
     <div class="bc-face bc-back">${back}</div>
   </div></div>`;
 }
+/* ── Sélection des sets à réviser (passage de set, 2026-12-02) ────
+   Avant une session, le joueur coche le ou les sets à réviser
+   (cases dans l'entrée de révision et dans la modale des modes).
+   PAR DÉFAUT, seul le set EN COURS est coché. État de session
+   (non persisté) : revisionSetsSel = Set de clés de sets, ou null
+   tant que le joueur n'a rien touché (défaut appliqué). */
+let revisionSetsSel = null;
+function revisionSelectedSets() {
+  const list = bcSetList();
+  if (!list.length) return [];
+  if (!revisionSetsSel) revisionSetsSel = new Set([String(bcDisplaySet())]);
+  return list.filter(s => revisionSetsSel.has(String(s)));
+}
+function revisionSetsHTML() {
+  const list = bcSetList();
+  if (list.length <= 1) return ""; // un seul set au catalogue : pas de sélecteur
+  const sel = new Set(revisionSelectedSets().map(String));
+  return `<div class="rev-sets-row" role="group" aria-label="Sets à réviser">
+    <span class="rev-sets-label">Sets à réviser :</span>
+    ${list.map(s => `<label class="rev-set-chip"><input type="checkbox" data-revset="${bcEsc(s)}" ${sel.has(String(s)) ? "checked" : ""}> ${bcEsc(bcSetLabel(s))}</label>`).join("")}
+  </div>`;
+}
+function bindRevisionSets(root, rerender) {
+  if (!root) return;
+  root.querySelectorAll("[data-revset]").forEach(cb => cb.addEventListener("change", () => {
+    if (!revisionSetsSel) revisionSetsSel = new Set([String(bcDisplaySet())]);
+    if (cb.checked) revisionSetsSel.add(String(cb.dataset.revset));
+    else revisionSetsSel.delete(String(cb.dataset.revset));
+    if (rerender) rerender();
+  }));
+}
 function revisionPool() {
+  const cat = cardCatalogue(); if (!cat) return [];
+  const owned = cardsOwnedSet();
+  const sel = new Set(revisionSelectedSets().map(String));
+  return cat.filter(c => owned.has(c.id) && sel.has(String(c.set)));
+}
+/* Toutes les cartes possédées, tous sets confondus (pour distinguer
+   « collection vide » de « aucun set coché » dans les messages). */
+function revisionOwnedAll() {
   const cat = cardCatalogue(); if (!cat) return [];
   const owned = cardsOwnedSet();
   return cat.filter(c => owned.has(c.id));
@@ -2257,7 +2388,7 @@ function renderRevisionEntry() {
   const slot = $("#revision-slot");
   if (!slot) return;
   const pool = revisionPool();
-  if (!pool.length) {
+  if (!revisionOwnedAll().length) {
     slot.innerHTML = `<div class="lieu-action-card revision-entry">
       <p>🔁 <strong>Révision libre</strong> — entraîne-toi sur tes cartes quand tu veux, façon Anki, sans enjeu.</p>
       <p class="exam-note">Ta collection est encore vide : ouvre des boosters au ${SHOP_NAME} pour récolter des cartes, puis reviens t'entraîner ici librement.</p>
@@ -2267,13 +2398,17 @@ function renderRevisionEntry() {
   const curMode = REV_MODES.find(m => m.id === revisionMode) || REV_MODES[0];
   slot.innerHTML = `<div class="lieu-action-card revision-entry">
     <p>🔁 <strong>Révision libre</strong> — entraînement sans enjeu, illimité : aucune récompense, juste pour le plaisir de réviser.</p>
-    <p class="exam-note">Des cartes de <strong>ta collection (${pool.length})</strong> sortent au hasard. Retourne chaque carte, dis si tu savais : les « À revoir » reviennent jusqu'à ce que tu les saches — et elles deviendront prioritaires dans tes prochains tests.</p>
+    ${revisionSetsHTML()}
+    ${pool.length
+      ? `<p class="exam-note">Des cartes des sets cochés de ta collection (<strong>${pool.length}</strong>) sortent au hasard. Retourne chaque carte, dis si tu savais : les « À revoir » reviennent jusqu'à ce que tu les saches — et elles deviendront prioritaires dans tes prochains tests.</p>`
+      : `<p class="exam-note"><strong>Aucun set coché</strong> (ou aucune carte possédée dans les sets cochés) : coche au moins un set ci-dessus pour pouvoir réviser.</p>`}
     <div class="rev-mode-row" role="group" aria-label="Mode de révision">
       ${REV_MODES.map(m => `<button class="rev-mode-chip${revisionMode === m.id ? " active" : ""}" data-revmode="${m.id}">${m.label}</button>`).join("")}
     </div>
     <p class="exam-note rev-mode-desc">${curMode.desc}</p>
     <button class="action-btn" id="revision-start-btn">Commencer la révision</button>
   </div>`;
+  bindRevisionSets(slot, renderRevisionEntry);
   slot.querySelectorAll("[data-revmode]").forEach(b => b.addEventListener("click", () => { revisionMode = b.dataset.revmode; renderRevisionEntry(); }));
   slot.querySelector("#revision-start-btn").addEventListener("click", startRevision);
 }
@@ -2283,8 +2418,14 @@ function shuffleIds(ids) {
   return a;
 }
 function startRevision() {
+  // Aucun set coché : lancement EMPÊCHÉ, message clair (passage de set).
+  if (bcSetList().length > 1 && revisionSelectedSets().length === 0) { toast("🗂️ Coche au moins un set à réviser avant de commencer !"); return; }
   const pool = revisionPool();
-  if (!pool.length) { toast("🔁 Ta collection est encore vide — ouvre des boosters au " + SHOP_NAME + " !"); return; }
+  if (!pool.length) {
+    if (!revisionOwnedAll().length) { toast("🔁 Ta collection est encore vide — ouvre des boosters au " + SHOP_NAME + " !"); return; }
+    toast("🗂️ Aucune carte possédée dans les sets cochés — coche un set où tu as des cartes !");
+    return;
+  }
   revisionRun = { queue: revisionWeightedQueue(pool), pos: 0, flipped: false, seen: 0, known: 0, failedIds: [], failedSet: new Set(), over: false, logged: false, curMode: null, curDir: "sens", curFor: null };
   $("#revision-overlay").classList.remove("hidden");
   renderRevision();
@@ -3477,7 +3618,7 @@ function forcedAmbiance() {
   return null;
 }
 function ambianceForHour(h) { return h >= 6 && h < 17 ? "jour" : (h >= 17 && h < 20 ? "crepuscule" : "nuit"); }
-function currentAmbiance() { return forcedAmbiance() || ambianceForHour(new Date().getHours()); }
+function currentAmbiance() { return forcedAmbiance() || ambianceForHour(tokyoHourNow()); } // heure de Tokyo (lot C1), pas l’heure du téléphone
 function setAmbiance(name) { if (AMBIANCES[name]) ambianceOverride = name; }
 let bgShown = null, bgFade = null; // bgShown : ambiance affichée ; bgFade : {to, start} pendant le fondu
 function updateBanner() {
@@ -3967,6 +4108,36 @@ function refreshBuildingStates() {
     const tag = chip.querySelector(".nav-tag");
     if (tag) tag.style.display = on ? "none" : "";
   }
+  renderRoomChips();
+}
+/* PIÈCES DÉBLOQUÉES DANS LA GRILLE DES LIEUX (lot D, 2026-12-02) :
+   la grille #lieux-chips gagne une carte par pièce de la maison DÈS
+   QUE son axe est débloqué (axisUnlocked — présence de la jauge) :
+   même format visuel que les autres lieux (zone d'art + plaque
+   crème), illustration = celle du menu maison (assets/maison/<id>.jpg),
+   libellé = nom de la pièce + son sous-titre (ceux de MAISON_ROOMS).
+   Le toucher ouvre l'écran de lieu de la pièce — le même que via le
+   hub de la maison (openLieu). Les pièces VERROUILLÉES n'apparaissent
+   PAS ici (elles restent dans le hub, en « Pièce à aménager »).
+   Apparition purement pilotée par les données : les cartes sont
+   reconstruites à chaque refreshBuildingStates (rendu des panneaux
+   du village) — axe débloqué ⇒ carte présente, sans autre code.
+   Ordre : à la suite des lieux principaux (après le Moulin). */
+function renderRoomChips() {
+  const grid = $("#lieux-chips");
+  if (!grid) return;
+  grid.querySelectorAll(".lieu-chip-room").forEach(ch => ch.remove());
+  for (const r of MAISON_ROOMS) {
+    if (!axisUnlocked(r.axis)) continue;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `lieu-chip lieu-chip-room nav-piece-${r.axis}`;
+    btn.dataset.lieu = r.id;
+    btn.dataset.roomChip = r.id;
+    btn.innerHTML = `<span class="nav-art"><img class="nav-motif" src="assets/maison/${r.id}.jpg" alt="" aria-hidden="true"></span><span class="nav-label"><span class="nav-label-name">${bcEsc(r.nom)}</span><span class="nav-label-sub">${bcEsc(r.desc)}</span></span>`;
+    btn.addEventListener("click", () => openLieu(r.id));
+    grid.appendChild(btn);
+  }
 }
 /* Bouton « Pokédex » des écrans de lieu (amendement du joueur,
    2026-12-01) : chaque lieu À AXE ouvre directement le Pokédex de
@@ -4174,7 +4345,7 @@ function openLieu(id) {
   }
   // Sprite décoratif du lieu (planche Okuba) ; aux Jardins, l'arrosage
   // (06) et le râteau d'automne (22) alternent selon le jour du mois.
-  const decoFile = id === "jardins" ? (new Date().getDate() % 2 ? "okuba-06.png" : "okuba-22.png") : meta.deco;
+  const decoFile = id === "jardins" ? (Number(todayStr().slice(8, 10)) % 2 ? "okuba-06.png" : "okuba-22.png") : meta.deco; // jour du mois de la DATE DE JEU (Tokyo, lot C1)
   $("#lieu-body").innerHTML = `
     <div class="lieu-hero" style="--lieu-accent:${meta.accent}">
       ${meta.noHero ? "" : `<img class="lieu-hero-img" src="assets/lieux/${id}.png" alt="Illustration : ${nom}" onerror="this.style.display='none'">`}
@@ -4322,6 +4493,9 @@ async function showSaisiesOkubaLine() {
   saisiesOkubaTimer = setTimeout(() => b.classList.add("hidden"), 5200);
 }
 $("#saisies-okuba-chip").addEventListener("click", () => { if (quizReady()) openQuiz(); else showSaisiesOkubaLine(); });
+/* Interrupteur du MODE PAUSE (écran des saisies) : bascule l'état,
+   journalise l'input mode_pause et rafraîchit bandeau + libellés. */
+$("#btn-pause-toggle").addEventListener("click", togglePauseMode);
 $$(".lieu-back").forEach(b => b.addEventListener("click", () => showScreen("village")));
 document.addEventListener("DOMContentLoaded", () => {
   const cv = $("#village-canvas");
@@ -4762,7 +4936,7 @@ function missionCardHTML(m) {
       <div class="mission-vignette">${m.emoji}</div>
       <div class="mission-body"><h4>${icon("check")} ${m.title}${missionEventBadge(m)}${missionQuestBadge(m)}</h4>
       <p class="mission-obj">${m.desc}</p>
-      <p class="mission-done-note">Terminée le ${st.doneAt ? new Date(st.doneAt).toLocaleDateString("fr-FR") : ""} par ${teamNames(missionTeam(st))}</p>
+      <p class="mission-done-note">Terminée le ${st.doneAt ? new Date(st.doneAt).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" }) : ""} par ${teamNames(missionTeam(st))}</p>
       ${missionFiguresHTML(m, "Durée", "Récompense versée")}
       ${st.recapPending && missionStory(m.id) ? `<button class="buy-btn mission-story-btn" data-story-read="${m.id}">📖 Relire l'histoire</button>` : ""}</div></div>`;
     if (eventMissionClosed(m)) {
@@ -5538,7 +5712,7 @@ function renderGalerie() {
     <button class="galerie-card" data-gallery="${ph.id}">
       <img src="${ph.img}" alt="${ph.title || "Photo de mission"}" loading="lazy">
       <span class="galerie-title">${ph.title || "Mission"}</span>
-      <span class="galerie-meta">${(ph.team || []).join(", ")}${ph.date ? ` · ${new Date(ph.date).toLocaleDateString("fr-FR")}` : ""}</span>
+      <span class="galerie-meta">${(ph.team || []).join(", ")}${ph.date ? ` · ${new Date(ph.date).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}` : ""}</span>
     </button>`).join("")}</div>`;
   box.querySelectorAll("[data-gallery]").forEach(b => b.addEventListener("click", () => openGalleryPhoto(b.dataset.gallery)));
 }
@@ -5547,7 +5721,7 @@ function openGalleryPhoto(id) {
   if (!ph) return;
   $("#gallery-content").innerHTML = `
     <img class="gallery-full" src="${ph.img}" alt="${ph.title || "Photo de mission"}">
-    <p class="gallery-caption"><strong>${ph.title || "Mission"}</strong>${ph.lieu ? ` — ${ph.lieu}` : ""}<br>${(ph.team || []).join(", ")}${ph.date ? ` · ${new Date(ph.date).toLocaleDateString("fr-FR")}` : ""}</p>`;
+    <p class="gallery-caption"><strong>${ph.title || "Mission"}</strong>${ph.lieu ? ` — ${ph.lieu}` : ""}<br>${(ph.team || []).join(", ")}${ph.date ? ` · ${new Date(ph.date).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}` : ""}</p>`;
   $("#gallery-overlay").classList.remove("hidden");
 }
 function closeGallery() { $("#gallery-overlay").classList.add("hidden"); }
@@ -5825,12 +5999,28 @@ function bcSetList() {
   for (const c of cat) if (!seen.has(String(c.set))) seen.set(String(c.set), c.set);
   return [...seen.values()].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
 }
-/* Set en cours : le premier set (ordre croissant) dont il reste des
-   cartes à découvrir ; null si tout est possédé (ou pas de catalogue). */
+/* Set en cours : le POINTEUR player_state.data.currentSet (défaut 1),
+   écrit par le MJ quand la mission d'ouverture du set suivant est
+   récupérée (voir INFRA, « Passage de set »). L'appli ne l'avance
+   JAMAIS toute seule : un set terminé reste le set en cours tant
+   que le MJ n'a pas activé le suivant. Renvoie la valeur du set
+   telle qu'elle figure au catalogue, ou null si le set pointé n'y
+   figure pas (ou pas de catalogue). */
 function bcCurrentSet() {
+  const list = bcSetList();
+  if (!list.length) return null;
+  const ptr = (P && typeof P.currentSet === "number" && Number.isFinite(P.currentSet) && P.currentSet >= 1) ? P.currentSet : 1;
+  const found = list.find(s => String(s) === String(ptr));
+  return found !== undefined ? found : null;
+}
+/* Le set pointé est-il entièrement possédé ? (boutique « Set
+   terminé » : la mission d'ouverture du set suivant fait le reste). */
+function bcCurrentSetComplete() {
+  const set = bcCurrentSet();
+  if (set === null || set === undefined) return false;
   const owned = cardsOwnedSet();
-  for (const s of bcSetList()) if (bcSetCards(s).some(c => !owned.has(c.id))) return s;
-  return null;
+  const cards = bcSetCards(set);
+  return cards.length > 0 && cards.every(c => owned.has(c.id));
 }
 /* Set affiché au classeur : le set en cours, sinon le dernier set. */
 function bcDisplaySet() {
@@ -5839,7 +6029,18 @@ function bcDisplaySet() {
   const l = bcSetList();
   return l.length ? l[l.length - 1] : null;
 }
-const bcSetName = set => BC_SET_NAMES[String(set)] || "";
+/* Nom d'un set : le REGISTRE MJ (game_state.data.cardSets,
+   [{ set, name, total }], lecture seule) prime ; repli sur le nom
+   historique codé (Set 1), sinon "" (les affichages retombent alors
+   sur « Set N »). */
+function bcSetName(set) {
+  const reg = (MJ && Array.isArray(MJ.cardSets)) ? MJ.cardSets.find(r => r && String(r.set) === String(set)) : null;
+  if (reg && reg.name) return String(reg.name);
+  return BC_SET_NAMES[String(set)] || "";
+}
+/* Libellé complet d'un set : « Set 2 « Plein Emploi » », ou « Set 2 »
+   si le registre ne le nomme pas. */
+const bcSetLabel = set => `Set ${set}${bcSetName(set) ? ` « ${bcSetName(set)} »` : ""}`;
 const bcCardById = id => (cardCatalogue() || []).find(c => c.id === id) || null;
 
 /* ── Tirage ───────────────────────────────────────────────────────
@@ -5987,11 +6188,14 @@ function renderBoosters() {
   const setCardsAll = bcSetCards(set);
   const owned = cardsOwnedSet();
   const ownedCount = setCardsAll.filter(c => owned.has(c.id)).length;
-  const complete = bcCurrentSet() === null;
+  // « Set terminé » = le set EN COURS (pointeur) est entièrement
+  // possédé : la boutique attend alors la mission d'ouverture du
+  // set suivant (le MJ l'active, l'appli n'avance jamais seule).
+  const complete = setCardsAll.length > 0 && ownedCount >= setCardsAll.length;
   box.innerHTML = `
     <div class="bst-head">
-      <h4 class="shop-section-title">🃏 Boosters de cartes japonaises — Set ${bcEsc(set)}${bcSetName(set) ? ` « ${bcSetName(set)} »` : ""}</h4>
-      <p class="bst-intro">Chaque paquet : <strong>${BOOSTER_SIZE} cartes nouvelles</strong> (jamais de doublon), ${BOOSTER_PRICE} Baies — la monnaie de l'étude, gagnée avec ton japonais et tes missions. Les tests de la Bibliothèque et le quiz d'Okuba puisent dans <strong>ta collection</strong> — plus elle grandit, plus ils deviennent complets.</p>
+      <h4 class="shop-section-title">🃏 Boosters de cartes japonaises — ${bcEsc(bcSetLabel(set))} (set en cours)</h4>
+      <p class="bst-intro">Chaque paquet : <strong>${BOOSTER_SIZE} cartes nouvelles</strong> (jamais de doublon), ${BOOSTER_PRICE} Baies — la monnaie de l'étude, gagnée avec ton japonais et tes missions. La boutique ne vend que le <strong>set en cours</strong> ; l'examen de la Bibliothèque pioche dans <strong>toute ta collection</strong>, le quiz d'Okuba dans le <strong>set en cours</strong> seulement.</p>
       <div class="bst-head-row">
         <span class="bst-counter">Ta collection : <strong>${ownedCount} / ${setCardsAll.length}</strong> cartes</span>
         ${(P.freeBoosters || 0) > 0 ? `<span class="bst-counter trophy-credit">🎁 <strong>${P.freeBoosters} booster${P.freeBoosters > 1 ? "s" : ""} offert${P.freeBoosters > 1 ? "s" : ""}</strong> — le prochain achat coûte 0 Baie (crédit de trophée, consommé en priorité)</span>` : ""}
@@ -6002,7 +6206,7 @@ function renderBoosters() {
       ${BC_PACK_ORDER.map(catId => {
         const remain = bcRemainingIn(catId);
         let btn, note;
-        if (complete) { btn = `<button class="buy-btn bst-buy" data-booster="${catId}" disabled>Set terminé ! 🎉</button>`; note = "Tu as toutes les cartes de ce set."; }
+        if (complete) { btn = `<button class="buy-btn bst-buy" data-booster="${catId}" disabled>Collection complète ! 🎉</button>`; note = "Collection complète ! La mission d'ouverture du prochain set t'attend à la Maison Commune."; }
         else if ((P.freeBoosters || 0) > 0) { btn = `<button class="buy-btn bst-buy" data-booster="${catId}">Ouvrir — 🎁 offert (crédit trophée)</button>`; note = catId === "mixte" ? "Au moins une carte de chaque catégorie." : `Plus que ${remain} carte(s) à découvrir dans cette catégorie.`; }
         else if ((P.baies || 0) < BOOSTER_PRICE) { btn = `<button class="buy-btn bst-buy" data-booster="${catId}" disabled>Il te manque ${BOOSTER_PRICE - (P.baies || 0)} Baies</button>`; note = catId === "mixte" ? "Au moins une carte de chaque catégorie." : `Plus que ${remain} carte(s) à découvrir dans cette catégorie.`; }
         else { btn = `<button class="buy-btn bst-buy" data-booster="${catId}">Ouvrir — ${BOOSTER_PRICE} Baies</button>`; note = catId === "mixte" ? "Au moins une carte de chaque catégorie." : (remain > 0 ? `Plus que ${remain} carte(s) à découvrir dans cette catégorie.` : "Catégorie complétée : ce paquet piochera dans les autres catégories du set."); }
@@ -6022,7 +6226,7 @@ function buyBooster(catId) {
   // un achat (un double-tap ne débite jamais deux fois).
   if (boosterBusy || Date.now() - boosterLastBuyAt < 800) return;
   if (!cardCatalogue()) { toast("🃏 Les boosters arrivent bientôt — le MJ prépare le set."); return; }
-  if (bcCurrentSet() === null) { toast("🎉 Set terminé ! Tu as toutes les cartes de ce set."); renderBoosters(); return; }
+  if (bcCurrentSet() === null || bcCurrentSetComplete()) { toast("🎉 Set terminé ! Tu as toutes les cartes de ce set — le prochain set s'ouvrira par une grande mission à la Maison Commune."); renderBoosters(); return; }
   // Crédit « booster offert » (trophée) : consommé EN PRIORITÉ — prix 0 Baie tant qu'il en reste.
   const useFreeBooster = (typeof P.freeBoosters === "number" ? P.freeBoosters : 0) > 0;
   if (!useFreeBooster && (P.baies || 0) < BOOSTER_PRICE) { toast(`🫐 Il te manque ${BOOSTER_PRICE - (P.baies || 0)} Baies pour ouvrir un booster — elles se gagnent avec ton japonais et tes missions.`); return; }
@@ -6129,7 +6333,7 @@ function recordCardResult(cardId, ok, dir) {
    Déblocage : checkTrophies() est appelé à chaque changement
    pertinent (recordCardResult, achat/ouverture de booster,
    démarrage, synchro, ouverture du Classeur) — tout trophée
-   nouvellement atteint est daté dans P.trophies.unlocked, sa
+   nouvellement atteint est daté dans P.trophies.sets[set].unlocked, sa
    récompense créditée UNE SEULE FOIS (le déblocage fait foi), et
    une célébration s'affiche (file : une à la fois, différée
    pendant les flux fragiles, retentée par le ticker).
@@ -6138,6 +6342,39 @@ function recordCardResult(cardId, ok, dir) {
    cardStats) se débloquent et créditent normalement. */
 const TROPHY_CATS = ["vocabulaire", "grammaire", "kanji"];
 const TROPHY_CAT_LABEL = { vocabulaire: "Vocabulaire", grammaire: "Grammaire", kanji: "Kanji" };
+/* ── État des trophées PAR SET (passage de set, 2026-12-02) ──────
+   Forme actuelle : P.trophies = { sets: { [set]: { unlocked:
+   { [trophyId]: dateISO } } } }. L'ancien format plat
+   { unlocked: {...} } contenait les trophées du SET 1 : il est
+   MIGRÉ sous le set 1 (à l'identique, dates comprises) par
+   normTrophies — appelée par loadPlayer et syncPlayerFromMJ, et
+   paresseusement par trophyUnlockedFor. */
+function normTrophies(t) {
+  const out = { sets: {} };
+  if (t && typeof t === "object" && !Array.isArray(t)) {
+    if (t.sets && typeof t.sets === "object" && !Array.isArray(t.sets)) {
+      for (const [k, v] of Object.entries(t.sets)) {
+        out.sets[String(k)] = { unlocked: (v && typeof v.unlocked === "object" && !Array.isArray(v.unlocked)) ? { ...v.unlocked } : {} };
+      }
+    }
+    if (t.unlocked && typeof t.unlocked === "object" && !Array.isArray(t.unlocked)) {
+      const dst = out.sets["1"] || (out.sets["1"] = { unlocked: {} });
+      for (const [tid, d] of Object.entries(t.unlocked)) if (!(tid in dst.unlocked)) dst.unlocked[tid] = d;
+    }
+  }
+  return out;
+}
+/* Carte des déblocages d'UN set (créée au besoin, après migration
+   paresseuse de l'ancien format). Les ids de trophées gardent leur
+   préfixe « s<set>- » historique : les déblocages du Set 1 sont
+   conservés à l'identique. */
+function trophyUnlockedFor(set) {
+  if (!P.trophies || typeof P.trophies !== "object" || Array.isArray(P.trophies) || !P.trophies.sets) P.trophies = normTrophies(P.trophies);
+  const key = String(set);
+  if (!P.trophies.sets[key] || typeof P.trophies.sets[key] !== "object" || Array.isArray(P.trophies.sets[key])) P.trophies.sets[key] = { unlocked: {} };
+  if (!P.trophies.sets[key].unlocked || typeof P.trophies.sets[key].unlocked !== "object" || Array.isArray(P.trophies.sets[key].unlocked)) P.trophies.sets[key].unlocked = {};
+  return P.trophies.sets[key].unlocked;
+}
 function trophySets() {
   const cat = cardCatalogue();
   if (!cat) return [];
@@ -6163,29 +6400,50 @@ function trophyMetrics(set) {
     recup: (typeof P.trophyRecoveries === "number" ? P.trophyRecoveries : 0)
   };
 }
+/* Paliers PROPORTIONNELS (passage de set, 2026-12-02) : les seuils
+   ne sont plus codés pour le Set 1 (160 cartes, 70/50/40) mais
+   recalculés depuis la composition RÉELLE du set (totaux lus dans
+   le catalogue) — fractions calées sur le Set 1, dont les seuils
+   historiques sont reproduits À L'IDENTIQUE (les ids de trophées,
+   qui portent le seuil, ne changent donc pas pour le Set 1 :
+   col-total 10/25/50/80/120, col-catégories 15/35/55 · 10/25/40 ·
+   10/20/30, légendaires 1/5/10/13 et 1/3/5/13, keigo 1/12 et
+   1/5/12 — 48 trophées). Pour un set de 200 cartes, les paliers
+   grandissent avec lui. paliers(total, fractions, rewards) :
+   seuils = arrondi(fraction × total), bornés à [1, total],
+   dédupliqués, dans l'ordre. */
+function trophyPaliers(total, fractions, rewards) {
+  const out = [];
+  fractions.forEach((f, i) => {
+    const s = Math.min(total, Math.max(1, Math.round(total * f)));
+    if (s >= 1 && s <= total && !out.some(x => x[0] === s)) out.push([s, rewards[i]]);
+  });
+  return out;
+}
 function trophyDefs(set) {
   const M = trophyMetrics(set);
   const defs = [];
   const add = (id, fam, label, seuil, val, reward) => defs.push({ id: `s${set}-${id}`, set, fam, label, seuil, val, reward });
-  // — Collection (Baies) —
-  for (const [s, r] of [[10, 10], [25, 15], [50, 25], [80, 35], [120, 50]]) add(`col-total-${s}`, "Collection", `${s} cartes dans ta collection`, s, M.owned, { baies: r });
-  const colCat = { vocabulaire: [[15, 10], [35, 20], [55, 30]], grammaire: [[10, 10], [25, 20], [40, 30]], kanji: [[10, 10], [20, 20], [30, 30]] };
-  for (const cat of TROPHY_CATS) for (const [s, r] of colCat[cat]) add(`col-${cat}-${s}`, "Collection", `${s} cartes ${TROPHY_CAT_LABEL[cat]} en collection`, s, M.cats[cat].owned.length, { baies: r });
+  // — Collection (Baies) — paliers totaux : fractions du Set 1 (10/25/50/80/120 sur 160)
+  for (const [s, r] of trophyPaliers(M.total, [0.0625, 0.15625, 0.3125, 0.5, 0.75], [10, 15, 25, 35, 50])) add(`col-total-${s}`, "Collection", `${s} cartes dans ta collection`, s, M.owned, { baies: r });
+  // Paliers par catégorie : fractions propres à chaque catégorie dans le Set 1 (vocabulaire /70, grammaire /50, kanji /40)
+  const colCatFrac = { vocabulaire: [15 / 70, 35 / 70, 55 / 70], grammaire: [10 / 50, 25 / 50, 40 / 50], kanji: [10 / 40, 20 / 40, 30 / 40] };
+  for (const cat of TROPHY_CATS) for (const [s, r] of trophyPaliers(M.cats[cat].all.length, colCatFrac[cat], [10, 20, 30])) add(`col-${cat}-${s}`, "Collection", `${s} cartes ${TROPHY_CAT_LABEL[cat]} en collection`, s, M.cats[cat].owned.length, { baies: r });
   for (const cat of TROPHY_CATS) { const tot = M.cats[cat].all.length; if (tot) add(`col-${cat}-complet`, "Collection", `Catégorie ${TROPHY_CAT_LABEL[cat]} complète (${tot} cartes)`, tot, M.cats[cat].owned.length, { potins: 75, baies: 40 }); }
   if (M.total) add("col-set-complet", "Collection", `Set complet — les ${M.total} cartes en collection`, M.total, M.owned, { potins: 150, baies: 80, freeBooster: 1 });
-  // — Maîtrise (Potins) —
-  for (const [s, rw] of [[1, { potins: 10 }], [5, { potins: 20 }], [15, { potins: 35 }], [40, { potins: 55, baies: 15 }], [80, { potins: 80, baies: 25 }]]) add(`mas-total-${s}`, "Maîtrise", `${s} carte${s > 1 ? "s" : ""} maîtrisée${s > 1 ? "s" : ""}`, s, M.mastered, rw);
+  // — Maîtrise (Potins) — paliers totaux : 1 fixe, puis fractions du Set 1 (5/15/40/80 sur 160)
+  for (const [s, rw] of [[1, { potins: 10 }], ...trophyPaliers(M.total, [5 / 160, 15 / 160, 40 / 160, 80 / 160], [{ potins: 20 }, { potins: 35 }, { potins: 55, baies: 15 }, { potins: 80, baies: 25 }]).filter(([s]) => s > 1)]) add(`mas-total-${s}`, "Maîtrise", `${s} carte${s > 1 ? "s" : ""} maîtrisée${s > 1 ? "s" : ""}`, s, M.mastered, rw);
   for (const cat of TROPHY_CATS) {
-    add(`mas-${cat}-10`, "Maîtrise", `10 cartes ${TROPHY_CAT_LABEL[cat]} maîtrisées`, 10, M.cats[cat].mastered.length, { potins: 30 });
     const tot = M.cats[cat].all.length;
+    if (tot) add(`mas-${cat}-10`, "Maîtrise", `10 cartes ${TROPHY_CAT_LABEL[cat]} maîtrisées`, Math.min(10, tot), M.cats[cat].mastered.length, { potins: 30 });
     if (tot) add(`mas-${cat}-complet`, "Maîtrise", `Catégorie ${TROPHY_CAT_LABEL[cat]} entièrement maîtrisée (${tot} cartes)`, tot, M.cats[cat].mastered.length, { potins: 60, baies: 20 });
   }
   if (M.total) add("mas-set-complet", "Maîtrise", `Set complet — les ${M.total} cartes maîtrisées`, M.total, M.mastered, { potins: 300, freeAparte: 1, titre: true });
-  // — Spéciaux —
-  for (const [s, rw] of [[1, { baies: 10 }], [5, { baies: 20 }], [10, { baies: 35 }], [13, { baies: 50, potins: 25 }]]) if (s <= M.legTotal) add(`leg-obt-${s}`, "Spéciaux", `${s} carte${s > 1 ? "s" : ""} légendaire${s > 1 ? "s" : ""} obtenue${s > 1 ? "s" : ""}`, s, M.legOwned, rw);
-  for (const [s, rw] of [[1, { potins: 20 }], [3, { potins: 35 }], [5, { potins: 50 }], [13, { potins: 100, baies: 40 }]]) if (s <= M.legTotal) add(`leg-mas-${s}`, "Spéciaux", `${s} carte${s > 1 ? "s" : ""} légendaire${s > 1 ? "s" : ""} maîtrisée${s > 1 ? "s" : ""}`, s, M.legMastered, rw);
-  for (const [s, rw] of [[1, { baies: 10 }], [12, { baies: 40, potins: 20 }]]) if (s <= M.keigoTotal) add(`keigo-obt-${s}`, "Spéciaux", `${s} carte${s > 1 ? "s" : ""} keigo obtenue${s > 1 ? "s" : ""}`, s, M.keigoOwned, rw);
-  for (const [s, rw] of [[1, { potins: 20 }], [5, { potins: 40 }], [12, { potins: 80, baies: 30 }]]) if (s <= M.keigoTotal) add(`keigo-mas-${s}`, "Spéciaux", `${s} carte${s > 1 ? "s" : ""} keigo maîtrisée${s > 1 ? "s" : ""}`, s, M.keigoMastered, rw);
+  // — Spéciaux — légendaires et keigo : paliers proportionnels aux totaux RÉELS du set (Set 1 : 13 légendaires, 12 keigo)
+  for (const [s, rw] of trophyPaliers(M.legTotal, [1 / 13, 5 / 13, 10 / 13, 1], [{ baies: 10 }, { baies: 20 }, { baies: 35 }, { baies: 50, potins: 25 }])) add(`leg-obt-${s}`, "Spéciaux", `${s} carte${s > 1 ? "s" : ""} légendaire${s > 1 ? "s" : ""} obtenue${s > 1 ? "s" : ""}`, s, M.legOwned, rw);
+  for (const [s, rw] of trophyPaliers(M.legTotal, [1 / 13, 3 / 13, 5 / 13, 1], [{ potins: 20 }, { potins: 35 }, { potins: 50 }, { potins: 100, baies: 40 }])) add(`leg-mas-${s}`, "Spéciaux", `${s} carte${s > 1 ? "s" : ""} légendaire${s > 1 ? "s" : ""} maîtrisée${s > 1 ? "s" : ""}`, s, M.legMastered, rw);
+  for (const [s, rw] of trophyPaliers(M.keigoTotal, [1 / 12, 1], [{ baies: 10 }, { baies: 40, potins: 20 }])) add(`keigo-obt-${s}`, "Spéciaux", `${s} carte${s > 1 ? "s" : ""} keigo obtenue${s > 1 ? "s" : ""}`, s, M.keigoOwned, rw);
+  for (const [s, rw] of trophyPaliers(M.keigoTotal, [1 / 12, 5 / 12, 1], [{ potins: 20 }, { potins: 40 }, { potins: 80, baies: 30 }])) add(`keigo-mas-${s}`, "Spéciaux", `${s} carte${s > 1 ? "s" : ""} keigo maîtrisée${s > 1 ? "s" : ""}`, s, M.keigoMastered, rw);
   for (const cat of TROPHY_CATS) add(`sansfaute-${cat}`, "Spéciaux", `Sans faute ${TROPHY_CAT_LABEL[cat]} — une carte maîtrisée sans l'avoir jamais ratée`, 1, M.sansFaute(cat), { potins: 25 });
   if (set === trophySets()[0]) {
     add("recup-1", "Spéciaux", "Récupération — une carte a regagné sa maîtrise perdue", 1, M.recup, { potins: 15 });
@@ -6217,13 +6475,14 @@ let trophyQueue = [];       // définitions en attente de célébration (file, u
 let trophyShowing = false;  // une célébration est à l'écran
 function checkTrophies() {
   if (!P || !cardCatalogue()) return [];
-  if (!P.trophies || typeof P.trophies !== "object" || Array.isArray(P.trophies) || !P.trophies.unlocked || typeof P.trophies.unlocked !== "object") P.trophies = { unlocked: {} };
+  if (!P.trophies || typeof P.trophies !== "object" || Array.isArray(P.trophies) || !P.trophies.sets) P.trophies = normTrophies(P.trophies);
   const newly = [];
   for (const set of trophySets()) {
+    const unlocked = trophyUnlockedFor(set);
     for (const def of trophyDefs(set)) {
-      if (P.trophies.unlocked[def.id]) continue;
+      if (unlocked[def.id]) continue;
       if (def.val >= def.seuil) {
-        P.trophies.unlocked[def.id] = new Date().toISOString();
+        unlocked[def.id] = new Date().toISOString();
         const rw = def.reward || {};
         if (rw.potins) P.potins += rw.potins;
         if (rw.baies) P.baies = (typeof P.baies === "number" ? P.baies : 0) + rw.baies;
@@ -6444,7 +6703,8 @@ function renderBoosterCeremony() {
 $("#btn-close-booster").addEventListener("click", closeBoosterCeremony);
 
 /* ── Classeur (Collection) ──────────────────────────────────────── */
-let collectionTab = "toutes";
+/* (L'onglet de catégorie du Classeur est désormais PAR SET :
+   collectionTabBySet, voir renderCollection — albums par set.) */
 /* Étoile de maîtrise au format mini (album) : ★ pleine, ☆ creuse si
    fragilisée — même source que bcStarHTML (la carte grand format). */
 function bcMiniStarHTML(card) {
@@ -6518,7 +6778,7 @@ function renderTrophiesSection(set, targetEl) {
   if (!el) return;
   if (!cardCatalogue()) { el.innerHTML = ""; return; }
   const defs = trophyDefs(set);
-  const unlocked = (P.trophies && P.trophies.unlocked) || {};
+  const unlocked = trophyUnlockedFor(set);
   const titleLine = unlocked[`s${set}-mas-set-complet`] ? `<p class="trophy-title-line">👑 Maître de ${bcEsc(bcSetName(set) || ("Set " + set))}</p>` : "";
   el.innerHTML = `<div class="card trophies-card"><h3>🏆 Trophées — Set ${set}${bcSetName(set) ? ` « ${bcEsc(bcSetName(set))} »` : ""}</h3>${titleLine}${["Collection", "Maîtrise", "Spéciaux"].map(fam => {
     const rows = defs.filter(d => d.fam === fam);
@@ -6527,7 +6787,7 @@ function renderTrophiesSection(set, targetEl) {
       const u = unlocked[d.id];
       if (u) {
         const dt = new Date(u);
-        const ds = isNaN(dt) ? "" : dt.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+        const ds = isNaN(dt) ? "" : dt.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Tokyo" });
         return `<div class="trophy-row unlocked"><span class="trophy-ico">🏆</span><span class="trophy-main"><strong>${bcEsc(d.label)}</strong><small>${bcEsc(trophyRewardText(d))}</small></span><span class="trophy-date">${ds}</span></div>`;
       }
       return `<div class="trophy-row locked"><span class="trophy-ico">🔒</span><span class="trophy-main"><strong>${bcEsc(d.label)}</strong><small>${bcEsc(trophyRewardText(d))}</small></span><span class="trophy-prog">${Math.min(d.val, d.seuil)}/${d.seuil}</span></div>`;
@@ -6549,17 +6809,26 @@ function openExamModal() {
 function openRevModes() {
   const pool = revisionPool();
   const box = $("#revmodes-content");
-  if (!pool.length) {
+  if (!revisionOwnedAll().length) {
     box.innerHTML = `<p>🔁 <strong>Révision libre</strong> — entraîne-toi sur tes cartes quand tu veux, façon Anki, sans enjeu.</p>
       <p class="exam-note">Ta collection est encore vide : ouvre des boosters au ${SHOP_NAME} pour récolter des cartes, puis reviens t'entraîner ici librement.</p>`;
+  } else if (!pool.length) {
+    // Aucun set coché (ou aucune carte dans les sets cochés) : le
+    // sélecteur reste accessible, mais aucun mode ne se lance.
+    box.innerHTML = `<p>🔁 <strong>Révision libre</strong> — entraîne-toi sur tes cartes quand tu veux, façon Anki, sans enjeu.</p>
+      ${revisionSetsHTML()}
+      <p class="exam-note"><strong>Aucun set coché</strong> (ou aucune carte possédée dans les sets cochés) : coche au moins un set ci-dessus pour pouvoir réviser.</p>`;
+    bindRevisionSets(box, openRevModes);
   } else {
-    box.innerHTML = `<p class="exam-note">Entraînement sans enjeu, illimité : aucune récompense, juste le plaisir de réviser. Des cartes de <strong>ta collection (${pool.length})</strong> sortent au hasard — les « À revoir » reviennent jusqu'à ce que tu les saches. <strong>Choisis ton mode :</strong></p>
+    box.innerHTML = `${revisionSetsHTML()}
+      <p class="exam-note">Entraînement sans enjeu, illimité : aucune récompense, juste le plaisir de réviser. Des cartes des sets cochés de ta collection (<strong>${pool.length}</strong>) sortent au hasard — les « À revoir » reviennent jusqu'à ce que tu les saches. <strong>Choisis ton mode :</strong></p>
       <div class="biblio-mode-list">
       ${REV_MODES.map(m => `<button type="button" class="biblio-mode-btn" data-bibliomode="${m.id}">
         <span class="biblio-mode-label">${m.label}</span>
         <span class="biblio-mode-desc">${m.desc}</span>
       </button>`).join("")}
       </div>`;
+    bindRevisionSets(box, openRevModes);
     box.querySelectorAll("[data-bibliomode]").forEach(b => b.addEventListener("click", () => {
       revisionMode = b.dataset.bibliomode;
       $("#revmodes-overlay").classList.add("hidden");
@@ -6568,44 +6837,105 @@ function openRevModes() {
   }
   $("#revmodes-overlay").classList.remove("hidden");
 }
+/* Écran Trophées (passage de set, 2026-12-02) : un panneau PAR SET
+   présent au catalogue, empilés du plus récent au plus ancien —
+   même esprit que les albums du Classeur. Le panneau du set EN
+   COURS est ouvert par défaut ; les autres sont repliés derrière
+   un en-tête cliquable (nom du set + nombre de trophées débloqués). */
+let tropheeOpenSet = null; // set dont le panneau est ouvert (null = défaut : set en cours)
 function renderTropheesScreen() {
-  renderTrophiesSection(bcDisplaySet(), $("#trophees-full"));
+  const box = $("#trophees-full");
+  if (!box) return;
+  if (!cardCatalogue()) { box.innerHTML = ""; return; }
+  const sets = trophySets().slice().sort((a, b) => b - a);
+  const cur = bcDisplaySet();
+  if (tropheeOpenSet === null || !sets.some(s => String(s) === String(tropheeOpenSet))) tropheeOpenSet = cur;
+  box.innerHTML = sets.map(s => {
+    const defs = trophyDefs(s);
+    const un = trophyUnlockedFor(s);
+    const nb = defs.filter(d => un[d.id]).length;
+    const open = String(s) === String(tropheeOpenSet);
+    return `<div class="trophy-set-block" data-trophy-set="${bcEsc(s)}">
+      <button type="button" class="album-head" data-trophy-toggle="${bcEsc(s)}" aria-expanded="${open}">
+        <span class="album-head-title">🏆 ${bcEsc(bcSetLabel(s))}</span>
+        <span class="album-head-prog">${nb}/${defs.length} trophées</span>
+        <span class="album-chevron" aria-hidden="true">${open ? "▾" : "▸"}</span>
+      </button>
+      <div class="trophy-set-body${open ? "" : " hidden"}" data-trophy-body="${bcEsc(s)}"></div>
+    </div>`;
+  }).join("");
+  for (const s of sets) renderTrophiesSection(s, box.querySelector(`[data-trophy-body="${CSS.escape(String(s))}"]`));
+  box.querySelectorAll("[data-trophy-toggle]").forEach(b => b.addEventListener("click", () => { tropheeOpenSet = b.dataset.trophyToggle; renderTropheesScreen(); }));
 }
 $("#btn-close-exam").addEventListener("click", () => $("#exam-overlay").classList.add("hidden"));
 $("#btn-close-revmodes").addEventListener("click", () => $("#revmodes-overlay").classList.add("hidden"));
 $("#trophees-back-top").addEventListener("click", () => openLieu("bibliotheque"));
 $("#trophees-back-bottom").addEventListener("click", () => openLieu("bibliotheque"));
 
+/* ── Classeur : ALBUMS PAR SET (passage de set, 2026-12-02) ──────
+   L'écran devient une LISTE D'ALBUMS, un par set présent au
+   catalogue, du plus récent au plus ancien. Le set le plus récent
+   est OUVERT par défaut ; les albums plus anciens sont des
+   sections repliables FERMÉES par défaut (en-tête cliquable : nom
+   du set + progression « x/total collectionnées · y maîtrisées »).
+   Chaque album garde le rendu historique : onglets de catégories,
+   grille des cartes du set (« ? » pour les non obtenues),
+   compteurs Collection/Maîtrise DU SET. L'album ouvert porte les
+   ids historiques #collection-tabs / #collection-grid. */
+let albumOpenSet = null;            // set dont l'album est ouvert (null = défaut : le plus récent)
+const collectionTabBySet = {};      // onglet de catégorie par set (défaut « toutes »)
 function renderCollection() {
-  const countEl = $("#collection-count"), noteEl = $("#collection-note"), tabsEl = $("#collection-tabs"), gridEl = $("#collection-grid");
-  if (!countEl || !gridEl) return;
+  const countEl = $("#collection-count"), noteEl = $("#collection-note"), albumsEl = $("#collection-albums");
+  if (!countEl || !albumsEl) return;
   const catalogue = cardCatalogue();
   if (!catalogue) {
     countEl.textContent = "Le classeur est encore vide";
     noteEl.textContent = "Le catalogue du Set 1 arrive bientôt — le MJ le prépare. Les boosters s'achèteront au Bazar du village.";
-    tabsEl.innerHTML = ""; gridEl.innerHTML = "";
-    renderTrophiesSection(bcDisplaySet());
+    albumsEl.innerHTML = "";
     return;
   }
-  const set = bcDisplaySet();
-  const cards = bcSetCards(set);
-  const owned = cardsOwnedSet();
-  const ownedCount = cards.filter(c => owned.has(c.id)).length;
-  const masteredCount = cards.filter(c => owned.has(c.id) && cardIsMastered(c.id)).length;
   checkTrophies(); // ouverture du Classeur : tout déblocage frais est daté et crédité avant l'affichage (rétroactivité comprise)
-  renderTrophiesSection(set);
-  countEl.textContent = `Collection ${ownedCount} / ${cards.length} · Maîtrise ${masteredCount} / ${cards.length} — Set ${set}${bcSetName(set) ? ` « ${bcSetName(set)} »` : ""}`;
+  const owned = cardsOwnedSet();
+  const setsDesc = bcSetList().slice().sort((a, b) => String(b).localeCompare(String(a), undefined, { numeric: true }));
+  if (albumOpenSet === null || (albumOpenSet !== "__aucun__" && !setsDesc.some(s => String(s) === String(albumOpenSet)))) albumOpenSet = setsDesc[0];
+  const totOwned = catalogue.filter(c => owned.has(c.id)).length;
+  const totMastered = catalogue.filter(c => owned.has(c.id) && cardIsMastered(c.id)).length;
+  countEl.textContent = `Collection ${totOwned} / ${catalogue.length} · Maîtrise ${totMastered} / ${catalogue.length} — tous sets confondus`;
   noteEl.textContent = P.cards && P.cards.totalDrawn ? `${P.cards.totalDrawn} carte(s) tirée(s) depuis le début — aucun doublon, jamais.` : "Ouvre ton premier booster au Bazar du village !";
   const tabs = [{ id: "toutes", label: "Toutes" }, { id: "vocabulaire", label: "Vocabulaire" }, { id: "kanji", label: "Kanji" }, { id: "grammaire", label: "Grammaire" }];
-  tabsEl.innerHTML = tabs.map(t => {
-    const sub = t.id === "toutes" ? cards : cards.filter(c => c.cat === t.id);
-    const subOwned = sub.filter(c => owned.has(c.id)).length;
-    return `<button class="col-tab ${collectionTab === t.id ? "active" : ""}" data-coltab="${t.id}">${t.label}<span class="col-tab-count">${subOwned}/${sub.length}</span></button>`;
+  albumsEl.innerHTML = setsDesc.map(s => {
+    const cards = bcSetCards(s);
+    const ownedCount = cards.filter(c => owned.has(c.id)).length;
+    const masteredCount = cards.filter(c => owned.has(c.id) && cardIsMastered(c.id)).length;
+    const open = String(s) === String(albumOpenSet);
+    const tab = collectionTabBySet[String(s)] || "toutes";
+    const shown = tab === "toutes" ? cards : cards.filter(c => c.cat === tab);
+    return `<div class="album-block" data-album-set="${bcEsc(s)}">
+      <button type="button" class="album-head" data-album-toggle="${bcEsc(s)}" aria-expanded="${open}">
+        <span class="album-head-title">📚 ${bcEsc(bcSetLabel(s))}${String(s) === String(bcCurrentSet()) ? ` <span class="album-current-tag">set en cours</span>` : ""}</span>
+        <span class="album-head-prog">${ownedCount}/${cards.length} collectionnées · ${masteredCount} maîtrisée${masteredCount > 1 ? "s" : ""}</span>
+        <span class="album-chevron" aria-hidden="true">${open ? "▾" : "▸"}</span>
+      </button>
+      ${open ? `<div class="album-body">
+        <div class="collection-tabs"${open ? ` id="collection-tabs"` : ""}>
+          ${tabs.map(t => {
+            const sub = t.id === "toutes" ? cards : cards.filter(c => c.cat === t.id);
+            const subOwned = sub.filter(c => owned.has(c.id)).length;
+            return `<button class="col-tab ${tab === t.id ? "active" : ""}" data-coltab="${t.id}" data-coltab-set="${bcEsc(s)}">${t.label}<span class="col-tab-count">${subOwned}/${sub.length}</span></button>`;
+          }).join("")}
+        </div>
+        <div class="collection-grid"${open ? ` id="collection-grid"` : ""}>
+          ${shown.length ? shown.map(collectionMiniHTML).join("") : `<p class="empty-note">Aucune carte dans cette catégorie pour ce set.</p>`}
+        </div>
+      </div>` : ""}
+    </div>`;
   }).join("");
-  tabsEl.querySelectorAll("[data-coltab]").forEach(b => b.addEventListener("click", () => { collectionTab = b.dataset.coltab; renderCollection(); }));
-  const shown = collectionTab === "toutes" ? cards : cards.filter(c => c.cat === collectionTab);
-  gridEl.innerHTML = shown.length ? shown.map(collectionMiniHTML).join("") : `<p class="empty-note">Aucune carte dans cette catégorie pour ce set.</p>`;
-  gridEl.querySelectorAll("[data-card-view]").forEach(b => b.addEventListener("click", () => openCardView(b.dataset.cardView)));
+  albumsEl.querySelectorAll("[data-album-toggle]").forEach(b => b.addEventListener("click", () => {
+    albumOpenSet = String(albumOpenSet) === String(b.dataset.albumToggle) ? "__aucun__" : b.dataset.albumToggle;
+    renderCollection();
+  }));
+  albumsEl.querySelectorAll("[data-coltab]").forEach(b => b.addEventListener("click", () => { collectionTabBySet[String(b.dataset.coltabSet)] = b.dataset.coltab; renderCollection(); }));
+  albumsEl.querySelectorAll("[data-card-view]").forEach(b => b.addEventListener("click", () => openCardView(b.dataset.cardView)));
 }
 function openCardView(cardId) {
   const card = bcCardById(cardId);
@@ -6723,7 +7053,7 @@ function renderShopPending() {
     <h4 class="shop-section-title">${icon("hourglass")} Demandes en cours</h4>
     ${demandes.map(p => `<div class="aparte-card pending-card">
       <h4>« ${p.title} »</h4>
-      <p class="res-meta">${duoNames(p.firstId, p.secondId)} · ${p.tier} ${icon("potins")} payés · demandée le ${new Date(p.requestedAt).toLocaleDateString("fr-FR")}</p>
+      <p class="res-meta">${duoNames(p.firstId, p.secondId)} · ${p.tier} ${icon("potins")} payés · demandée le ${new Date(p.requestedAt).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}</p>
       <span class="scene-badge pending">${icon("book")} Le MJ écrit la scène de son côté — tu seras prévenu quand elle sera prête</span>
     </div>`).join("")}` : "";
 }
@@ -6793,10 +7123,10 @@ function renderSouvenirs() {
     ${evScenes.map(s => `<div class="aparte-card event-scene-card">
       <span class="event-ribbon">★ Événement ★</span>
       <h4>« ${s.title} »</h4>
-      <p class="res-meta">Scène de conclusion d'événement${s.at ? ` · écrite le ${new Date(s.at).toLocaleDateString("fr-FR")}` : ""}${s.watched ? " · déjà lue" : " · pas encore lue"}</p>
+      <p class="res-meta">Scène de conclusion d'événement${s.at ? ` · écrite le ${new Date(s.at).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}` : ""}${s.watched ? " · déjà lue" : " · pas encore lue"}</p>
       <button class="buy-btn event-read-btn" data-event-scene="${s.id}">${icon("curtains")} ${s.watched ? "Relire la scène" : "Lire la scène"}</button>
     </div>`).join("")}` : ""}
-    ${P.watched.length ? P.watched.map(w => { const duo = souvenirDuo(w); return `<div class="aparte-card"><h4>« ${w.title} »</h4><p class="res-meta">${duo ? `<span class="souv-duo">${duo.map(id => { const r = residentById(id); return r ? `<img class="souv-duo-img" src="${villageSprite(r.dex)}" alt="${r.name}">` : ""; }).join("")}<span class="souv-duo-names">${duoNames(duo[0], duo[1])}</span></span> · ` : ""}Vu le ${new Date(w.date).toLocaleDateString("fr-FR")}</p><button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button></div>`; }).join("") : (evScenes.length ? "" : `<p class="empty-note">Aucun souvenir pour l'instant. Le Bazar est ouvert, juste à côté.</p>`)}`;
+    ${P.watched.length ? P.watched.map(w => { const duo = souvenirDuo(w); return `<div class="aparte-card"><h4>« ${w.title} »</h4><p class="res-meta">${duo ? `<span class="souv-duo">${duo.map(id => { const r = residentById(id); return r ? `<img class="souv-duo-img" src="${villageSprite(r.dex)}" alt="${r.name}">` : ""; }).join("")}<span class="souv-duo-names">${duoNames(duo[0], duo[1])}</span></span> · ` : ""}Vu le ${new Date(w.date).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}</p><button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button></div>`; }).join("") : (evScenes.length ? "" : `<p class="empty-note">Aucun souvenir pour l'instant. Le Bazar est ouvert, juste à côté.</p>`)}`;
   const bgs = $("#btn-go-galerie-souv"); if (bgs) bgs.addEventListener("click", () => showScreen("galerie"));
   $$("#vpanel-souvenirs [data-replay]").forEach(b => b.addEventListener("click", () => replayAparte(b.dataset.replay)));
   $$("#vpanel-souvenirs [data-event-scene]").forEach(b => b.addEventListener("click", () => playEventScene(b.dataset.eventScene)));

@@ -130,6 +130,11 @@
 
     <div id="home-event-banner" class="home-event-banner hidden" aria-label="Événement en cours"></div>
 
+    <!-- Bandeau MODE PAUSE (2026-12-02) : visible seulement quand le
+         village est en pause (P.pauseMode.active, basculé depuis
+         l'écran des saisies) — rendu par renderPauseUI. -->
+    <div id="home-pause-banner" class="home-pause-banner hidden" aria-label="Village en pause"></div>
+
     <!-- Action en attente : bien visible en haut (ce n'est pas un bilan) -->
     <div id="home-absence-card" class="home-absence-card hidden" aria-label="Missions terminées pendant ton absence"></div>
 
@@ -187,6 +192,22 @@
         <span class="okuba-chip-badge hidden" id="saisies-okuba-badge" aria-hidden="true">!</span>
       </button>
       <div id="saisies-okuba-bubble" class="okuba-bubble saisies-bubble hidden" role="status"><span class="okuba-bubble-name">Okuba</span><p id="saisies-okuba-text"></p></div>
+    </div>
+
+    <!-- MODE PAUSE / ABSENCE (2026-12-02) : interrupteur bien visible
+         en tête des saisies. Actif → le guetteur fige les horloges
+         de conséquences et les événements ; les pointages restent
+         possibles. État : P.pauseMode (voir renderPauseUI). -->
+    <div class="card saisie-card pause-card" id="card-pause">
+      <h3>🌙 Mode pause</h3>
+      <p class="card-note">Tu pars quelques jours ? Mets le village en pause : rien ne se dégrade pendant ton absence. Tu peux continuer à pointer si tu veux — seule la dégradation du village s'arrête.</p>
+      <div class="pause-row">
+        <button type="button" class="pause-switch" id="btn-pause-toggle" role="switch" aria-checked="false" aria-label="Activer ou couper le mode pause">
+          <span class="pause-switch-knob" aria-hidden="true"></span>
+          <span class="pause-switch-label">Village actif</span>
+        </button>
+        <p class="pause-state" id="pause-state-line">Le village vit normalement.</p>
+      </div>
     </div>
 
     <!-- PLANTE : curseur portions + photo -->
@@ -457,8 +478,12 @@
          le Classeur — ils ont leur écran autonome (#screen-trophees),
          ouvert depuis la grille de la Bibliothèque. Le Classeur ne
          garde que les compteurs Collection/Maîtrise et les cartes. -->
-    <div id="collection-tabs" class="collection-tabs"></div>
-    <div id="collection-grid" class="collection-grid"></div>
+    <!-- ALBUMS PAR SET (passage de set, 2026-12-02) : un album par
+         set présent au catalogue, le plus récent ouvert par défaut,
+         les anciens repliés — rendu par renderCollection dans
+         #collection-albums (chaque album ouvert porte ses onglets
+         .collection-tabs et sa grille .collection-grid). -->
+    <div id="collection-albums"></div>
     <button class="back-btn bottom-back" data-back="village">← Retour au village</button>
   </section>
 
