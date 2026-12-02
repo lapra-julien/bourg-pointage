@@ -730,6 +730,26 @@
     </div>
   </div>
 
+  <!-- ══════════ CONFIRMATION DE SUPPRESSION D'UN COLIS EN RÉSERVE (2026-12-02) ══════════
+       Même patron que la suppression de photo : suppression
+       définitive et sans contrepartie ; la confirmation retire
+       l'entrée de player_state.data.quiz.reserve ET pose un
+       tombstone dans quiz.reserveDeleted (voir app.js) — le colis
+       supprimé ne ressuscite jamais à la synchro. -->
+  <div id="colis-del-overlay" class="overlay center hidden">
+    <div class="overlay-box fiche-box">
+      <div class="overlay-head">
+        <h3>Supprimer définitivement ce colis ?</h3>
+        <button class="close-btn" id="btn-close-colis-del">✕</button>
+      </div>
+      <p id="colis-del-text" class="gallery-del-text"></p>
+      <div class="btn-row gallery-del-btns">
+        <button class="action-btn gallery-del-confirm" id="btn-colis-del-confirm">Supprimer</button>
+        <button class="action-btn" id="btn-colis-del-cancel">Annuler</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ══════════ LECTEUR VISUAL NOVEL (scène d'ouverture) ══════════ -->
   <div id="vn-overlay" class="vn-overlay hidden">
     <div class="vn-stage" id="vn-stage">

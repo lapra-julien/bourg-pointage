@@ -76,7 +76,7 @@ function defaultPlayer() {
     claimedMissions: [], // ids des missions dont la récompense a été RÉCUPÉRÉE, tous chemins confondus (carte de célébration, carte « Pendant ton absence », versement immédiat du ticker en pleine session) — champ propre au joueur ; filet d'adoption dans syncPlayerFromMJ : une récompense récupérée ne redevient jamais récupérable
     missionStories: {},  // POP-UP DE FIN DE MISSION (2026-12-02) — récits écrits par le MJ DÈS LE DÉPART de chaque mission : { [missionId]: { title, text, writtenAt } } où text est une NARRATION EN PROSE (paragraphes séparés par des sauts de ligne — les scènes dialoguées façon visual novel sont réservées aux apartés) — LECTURE SEULE côté appli : le récit ne porte AUCUN montant, le bloc des gains est calculé par l'appli à l'affichage (voir missionStoryGainsHTML)
     missionStorySeen: [], // ids des missions dont la pop-up d'histoire a déjà été montrée — champ propre au joueur, le MJ ne le touche pas ; filet d'adoption par union dans syncPlayerFromMJ (une pop-up montrée ne réapparaît jamais ; l'histoire reste relisible tant que la récompense n'est pas récupérée)
-    quiz: { nextAt: null, reserve: [] }, // QUIZ D'OKUBA (2026-12-01) — champ propre au joueur : nextAt = fin du délai d'1 h entre deux quiz (null = prêt) ; reserve = colis gagnés sans équipe éligible, en attente d'envoi [{id}] (max 2)
+    quiz: { nextAt: null, reserve: [], reserveDeleted: [] }, // QUIZ D'OKUBA (2026-12-01) — champ propre au joueur : nextAt = fin du délai d'1 h entre deux quiz (null = prêt) ; reserve = colis gagnés sans équipe éligible, en attente d'envoi [{id}] (max 2) ; reserveDeleted = TOMBSTONES des colis supprimés de la réserve par le joueur (ids, 2026-12-02) : le filet d'adoption ne ressuscite jamais un colis supprimé (voir askDeleteReserveColis)
     cards: { owned: [], totalDrawn: 0 }, // BOOSTERS DE CARTES JAPONAISES (2026-12-02) — champ propre au joueur : owned = ids des cartes du catalogue MJ possédées (jamais de doublon, par construction du tirage) ; totalDrawn = nombre total de cartes tirées
     currentSet: 1,         // PASSAGE DE SET (2026-12-02) — pointeur du set EN COURS : les boosters de la boutique et les colis cartes (egaree/duo) ne tirent QUE dans ce set ; écrit par le MJ (guetteur, à la récupération de la mission d'ouverture du set suivant) ; l'appli ne le modifie jamais. Défaut 1 ; filet d'adoption : le maximum gagne (le pointeur n'avance jamais en arrière)
     pauseMode: { active: false, since: null }, // MODE PAUSE / ABSENCE (2026-12-02) — interrupteur de l'écran des saisies : { active, since (ISO de l'activation, null si inactif) } ; filet d'adoption : absent → inactif. Quand il est actif, le GUETTEUR fige les horloges de conséquences et les événements (voir INFRA) ; côté appli : bandeau d'accueil, pointages toujours possibles. Chaque bascule est journalisée (input mode_pause)
@@ -94,6 +94,7 @@ function defaultPlayer() {
     galleryDeleted: [],    // LOT GALERIE (2026-12-02) — TOMBSTONES des photos supprimées par le joueur (ids) : champ propre au joueur, le MJ ne l'écrit jamais ; filet d'adoption par UNION dans syncPlayerFromMJ — toute adoption retire de gallery les ids tombstonés, donc une photo supprimée ne ressuscite JAMAIS (voir deleteGalleryPhoto)
     pokedexSeen: [],       // POKÉDEX (2026-12-01) : dexIds rencontrés HORS catalogue (visiteurs d'événements…), écrits par le MJ dans l'état partagé — lecture seule côté appli, absent = ignoré
     shopOffset: 0,
+    shopSelection: null,   // BASSIN D'APARTÉS (2026-12-02) — sélection d'offres TIRÉE dans le bassin de titres MJ (MJ.aparteTitles) : [{id, title, imposed, price, ultra}] ; champ propre au joueur, le MJ ne l'écrit jamais (filet d'adoption dans syncPlayerFromMJ) ; null = pas encore tirée (tirage au premier affichage de la boutique) ; ignoré si le bassin est absent (repli : MJ.shop.offers + shopOffset)
     watched: [],           // {scriptId, title, date}
     pendingApartes: [],    // demandes d'aparté en attente du MJ : {id, offerId, firstId, secondId, tier, title, requestedAt}
     readyApartes: [],      // apartés livrés (stock immédiat ou écrits par le MJ) : {id, requestId?, title, firstId, secondId, tier, script, readyAt, watched}
@@ -114,7 +115,7 @@ function defaultPlayer() {
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [], reserveDeleted: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!Array.isArray(P.quiz.reserveDeleted)) P.quiz.reserveDeleted = []; if (!("shopSelection" in P)) P.shopSelection = null; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -284,7 +285,8 @@ async function syncPlayerFromMJ() {
     const prevClaimed = Array.isArray(P.claimedMissions) ? P.claimedMissions : [];
     const prevStorySeen = Array.isArray(P && P.missionStorySeen) ? P.missionStorySeen : [];
     const prevEventSeen = (P && P.eventSeen && typeof P.eventSeen === "object" && !Array.isArray(P.eventSeen)) ? P.eventSeen : null;
-    const prevQuiz = (P && P.quiz && typeof P.quiz === "object") ? P.quiz : { nextAt: null, reserve: [] };
+    const prevQuiz = (P && P.quiz && typeof P.quiz === "object") ? P.quiz : { nextAt: null, reserve: [], reserveDeleted: [] };
+    const prevShopSelection = (P && Array.isArray(P.shopSelection) && P.shopSelection.length) ? P.shopSelection : null;
     const prevConsumed = Array.isArray(P && P.quizConsumed) ? P.quizConsumed : [];
     const prevReturns = Array.isArray(P && P.returnScenes) ? P.returnScenes : [];
     const prevGalleryDeleted = Array.isArray(P && P.galleryDeleted) ? P.galleryDeleted : [];
@@ -324,8 +326,10 @@ async function syncPlayerFromMJ() {
     if (!Array.isArray(P.claimedMissions)) P.claimedMissions = [];
     if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {};
     if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = [];
-    if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] };
+    if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [], reserveDeleted: [] };
     if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = [];
+    if (!Array.isArray(P.quiz.reserveDeleted)) P.quiz.reserveDeleted = [];
+    if (!Array.isArray(P.shopSelection)) P.shopSelection = [];
     if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 };
     if (!Array.isArray(P.cards.owned)) P.cards.owned = [];
     if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length;
@@ -503,11 +507,30 @@ async function syncPlayerFromMJ() {
        SAUF les questions déjà consommées localement (quizConsumed),
        qui ne doivent jamais ressusciter si l'instantané MJ est plus
        ancien que la consommation. Les scènes de retour (returnScenes,
-       champ MJ) gardent leurs drapeaux watched locaux par id. */
+       champ MJ) gardent leurs drapeaux watched locaux par id.
+       TOMBSTONES de réserve (2026-12-02) : P.quiz.reserveDeleted
+       (ids des colis supprimés par le joueur) est fusionné par UNION
+       des deux côtés, puis filtre UNIQUEMENT les entrées venant de
+       l'état adopté qui ne sont pas déjà présentes localement —
+       l'union partant de la réserve locale, une copie encore en
+       réserve n'est jamais filtrée, et un colis supprimé ne peut
+       pas ressusciter depuis un instantané MJ antérieur à la
+       suppression. Un gain ultérieur du même colis retire son id
+       des tombstones (voir reviveReserveId). */
+    const reserveDeletedUnion = [...new Set([...(Array.isArray(prevQuiz.reserveDeleted) ? prevQuiz.reserveDeleted : []), ...(Array.isArray(P.quiz.reserveDeleted) ? P.quiz.reserveDeleted : [])])];
+    const reserveDelSet = new Set(reserveDeletedUnion);
     const reserveUnion = [...(Array.isArray(prevQuiz.reserve) ? prevQuiz.reserve : [])];
-    for (const c of P.quiz.reserve) if (c && c.id && !reserveUnion.some(x => x && x.id === c.id)) reserveUnion.push(c);
+    for (const c of P.quiz.reserve) if (c && c.id && !reserveDelSet.has(c.id) && !reserveUnion.some(x => x && x.id === c.id)) reserveUnion.push(c);
     const nextAts = [prevQuiz.nextAt, P.quiz.nextAt].filter(Boolean).map(t => Date.parse(t)).filter(n => !isNaN(n));
-    P.quiz = { nextAt: nextAts.length ? new Date(Math.max(...nextAts)).toISOString() : null, reserve: reserveUnion.slice(0, 2) };
+    P.quiz = { nextAt: nextAts.length ? new Date(Math.max(...nextAts)).toISOString() : null, reserve: reserveUnion.slice(0, 2), reserveDeleted: reserveDeletedUnion.slice(-50) };
+    /* Filet « sélection de la boutique » (bassin d'apartés,
+       2026-12-02) : P.shopSelection est un champ propre au joueur
+       (le MJ ne l'écrit jamais) — la sélection tirée localement
+       fait foi face à un instantané MJ qui la porterait absente ou
+       plus ancienne ; sa validité (titres encore au bassin,
+       personnages encore résidents) est revérifiée à l'affichage
+       par ensureShopSelection, qui retire si besoin. */
+    if (prevShopSelection) P.shopSelection = prevShopSelection;
     P.quizConsumed = [...new Set([...prevConsumed, ...P.quizConsumed])].slice(-50);
     if (P.quizConsumed.length) P.quizPool = P.quizPool.filter(q => !P.quizConsumed.includes(quizQuestionKey(q)));
     for (const lr of prevReturns) {
@@ -638,7 +661,14 @@ async function loadMJFromSupabase() {
     // bulles de l'overworld (voir RELATION_PHRASES plus bas) ; la
     // valeur ne doit JAMAIS être affichée. Absent = null (repli :
     // niveau 5 pour toutes les paires).
-    relations: (core.relations && typeof core.relations === "object" && !Array.isArray(core.relations)) ? core.relations : null
+    relations: (core.relations && typeof core.relations === "object" && !Array.isArray(core.relations)) ? core.relations : null,
+    // BASSIN DE TITRES D'APARTÉS (2026-12-02) : game_state.data.
+    // aparteTitles = { universal: [123], t35: [33], t45: [23],
+    // ultra: [7] } écrit par le MJ — la boutique y TIRE ses offres
+    // (voir drawShopSelection) ; absent ou vide = null, et la
+    // boutique retombe sur les offres publiées (shop_offers +
+    // rotation shopOffset), comportement historique.
+    aparteTitles: (core.aparteTitles && typeof core.aparteTitles === "object" && !Array.isArray(core.aparteTitles)) ? core.aparteTitles : null
   };
 }
 /* ── Mention de synchro (correctif validé par le joueur, 2026-12-01) ──
@@ -5032,7 +5062,7 @@ function renderMissions() {
   const reserve = (P.quiz && Array.isArray(P.quiz.reserve)) ? P.quiz.reserve : [];
   const reserveStrip = reserve.length ? `<div class="reserve-strip">
       <h4 class="reserve-title">📦 Colis en réserve (${reserve.length}/2)</h4>
-      ${reserve.map((c, i) => { const def = COLIS[c.id]; return def ? `<div class="reserve-item"><span class="reserve-colis">${def.emoji} ${def.label}</span><button class="buy-btn reserve-send" data-reserve-send="${i}">Envoyer à une équipe</button></div>` : ""; }).join("")}
+      ${reserve.map((c, i) => { const def = COLIS[c.id]; return def ? `<div class="reserve-item"><span class="reserve-colis">${def.emoji} ${def.label}</span><button class="buy-btn reserve-send" data-reserve-send="${i}">Envoyer à une équipe</button><button class="buy-btn reserve-del" data-reserve-del="${i}">Supprimer</button></div>` : ""; }).join("")}
     </div>` : "";
   $("#missions-list").innerHTML = `
     ${reserveStrip}
@@ -5047,6 +5077,7 @@ function renderMissions() {
   bindMissionCards($("#missions-list"));
   fitMissionFigures($("#missions-list")); // no-op si le tableau est masqué : openMissions le rappelle après affichage
   $$("#missions-list [data-reserve-send]").forEach(b => b.addEventListener("click", () => openReserveSend(+b.dataset.reserveSend)));
+  $$("#missions-list [data-reserve-del]").forEach(b => b.addEventListener("click", () => askDeleteReserveColis(+b.dataset.reserveDel)));
   // Section « Terminées » DÉPLIABLE (demande du joueur, 2026-12-01) :
   // la bannière sert de bouton, la liste est cachée par défaut.
   // État purement visuel et local à ce rendu : chaque nouveau rendu
@@ -5647,7 +5678,7 @@ function proceedColisDestination() {
   if (colisTargets().length) { quizUI.step = "team"; renderQuiz(); return; }
   // Aucune équipe éligible : le colis part en réserve (plafond déjà vérifié à la réponse).
   if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = [];
-  if (P.quiz.reserve.length < COLIS_RESERVE_MAX) P.quiz.reserve.push({ id: quizUI.chosen.id });
+  if (P.quiz.reserve.length < COLIS_RESERVE_MAX) { P.quiz.reserve.push({ id: quizUI.chosen.id }); reviveReserveId(quizUI.chosen.id); }
   save(); renderHome();
   quizUI.step = "reserveDone"; renderQuiz();
 }
@@ -5718,6 +5749,7 @@ function sendColis(mid, colis, extra) {
     // le colis reste alors porté par la modale, étape « équipe »).
     if (quizUI && !fromReserve && Array.isArray(P.quiz.reserve) && P.quiz.reserve.length < COLIS_RESERVE_MAX) {
       P.quiz.reserve.push({ id: colis.id });
+      reviveReserveId(colis.id);
       save(); renderHome();
       enReserve = true;
     }
@@ -5927,10 +5959,67 @@ function renderReserveCard() {
   card.innerHTML = `
     <span class="aa-emoji">📦</span>
     <span class="aa-text"><strong>Colis en réserve (${reserve.length}/${COLIS_RESERVE_MAX})</strong><small>${reserve.map(c => { const d = COLIS[c.id]; return d ? `${d.emoji} ${d.label}` : ""; }).filter(Boolean).join(" · ")}</small></span>
-    <span class="reserve-btns">${reserve.map((c, i) => `<button class="action-btn aa-btn" data-reserve-send="${i}">Envoyer</button>`).join("")}</span>`;
+    <span class="reserve-btns">${reserve.map((c, i) => `<span class="reserve-btn-pair"><button class="action-btn aa-btn" data-reserve-send="${i}">Envoyer</button><button class="action-btn aa-btn reserve-del-btn" data-reserve-del="${i}">Supprimer</button></span>`).join("")}</span>`;
   card.classList.remove("hidden");
   card.querySelectorAll("[data-reserve-send]").forEach(b => b.addEventListener("click", () => openReserveSend(+b.dataset.reserveSend)));
+  card.querySelectorAll("[data-reserve-del]").forEach(b => b.addEventListener("click", () => askDeleteReserveColis(+b.dataset.reserveDel)));
 }
+
+/* ═══════════════ SUPPRESSION D'UN COLIS EN RÉSERVE (demande du
+   joueur, 2026-12-02) ═══════════════════════════════════════════
+   Chaque colis en réserve a son bouton « Supprimer » (accueil et
+   tableau des missions, à côté d'« Envoyer ») : modale de
+   confirmation (même patron que la suppression de photo de la
+   Galerie), puis retrait de l'entrée de P.quiz.reserve ET pose
+   d'un TOMBSTONE dans P.quiz.reserveDeleted, dans la même
+   écriture. Le filet d'adoption de syncPlayerFromMJ fusionne les
+   tombstones par union et filtre les entrées de l'état adopté qui
+   ne sont pas déjà présentes localement : un colis supprimé ne
+   ressuscite JAMAIS après une adoption ou une resynchro.
+   Suppression définitive et SANS contrepartie, journalisée
+   (input colis_supprime). Un gain ultérieur du même colis retire
+   son id des tombstones (reviveReserveId). */
+let colisDelTarget = null; // { idx, id } capturés à la demande (retrait revérifié par identité)
+function reviveReserveId(id) {
+  if (P && P.quiz && Array.isArray(P.quiz.reserveDeleted)) {
+    P.quiz.reserveDeleted = P.quiz.reserveDeleted.filter(x => x !== id);
+  }
+}
+function askDeleteReserveColis(idx) {
+  const c = P && P.quiz && Array.isArray(P.quiz.reserve) ? P.quiz.reserve[idx] : null;
+  if (!c || !COLIS[c.id]) return;
+  colisDelTarget = { idx, id: c.id };
+  const def = COLIS[c.id];
+  $("#colis-del-text").textContent = `« ${def.emoji} ${def.label} » — ce colis disparaîtra définitivement de ta réserve, sans contrepartie.`;
+  $("#colis-del-overlay").classList.remove("hidden");
+}
+function cancelDeleteReserveColis() {
+  colisDelTarget = null;
+  $("#colis-del-overlay").classList.add("hidden");
+}
+function confirmDeleteReserveColis() {
+  const t = colisDelTarget;
+  cancelDeleteReserveColis();
+  if (!t || !P || !P.quiz || !Array.isArray(P.quiz.reserve)) return;
+  // Retrait par IDENTITÉ (comme l'envoi depuis la réserve) :
+  // l'index capturé est revérifié, sinon on retrouve l'entrée par
+  // son id — l'ordre a pu changer entre-temps (adoption MJ…).
+  let idx = (P.quiz.reserve[t.idx] && P.quiz.reserve[t.idx].id === t.id) ? t.idx
+    : P.quiz.reserve.findIndex(c => c && c.id === t.id);
+  if (idx < 0) return;
+  P.quiz.reserve.splice(idx, 1);
+  if (!Array.isArray(P.quiz.reserveDeleted)) P.quiz.reserveDeleted = [];
+  if (!P.quiz.reserveDeleted.includes(t.id)) P.quiz.reserveDeleted.push(t.id);
+  logInput("colis_supprime", { colis: t.id });
+  save(); // pousse l'état (réserve réduite + tombstone) par le canal normal
+  renderHome();
+  if (!$("#missions-overlay").classList.contains("hidden")) renderMissions();
+  toast("🗑 Colis supprimé de ta réserve.");
+}
+$("#btn-colis-del-confirm").addEventListener("click", confirmDeleteReserveColis);
+$("#btn-colis-del-cancel").addEventListener("click", cancelDeleteReserveColis);
+$("#btn-close-colis-del").addEventListener("click", cancelDeleteReserveColis);
+$("#colis-del-overlay").addEventListener("click", e => { if (e.target.id === "colis-del-overlay") cancelDeleteReserveColis(); });
 
 /* ═══════════════ GALERIE DES MISSIONS (colis photo, demande du joueur, 2026-12-01) ═══════════════
    Les photos sont générées par le MJ pendant les missions (input
@@ -6195,7 +6284,126 @@ $("#btn-pokedex-back").addEventListener("click", () => {
    Une scène déjà dans l'album de souvenirs se relit gratuitement,
    comme avant. Les prix restent les paliers de l'offre (15/25/35/45). */
 let shopSelection = {}; // offerId -> partnerId choisi
+/* ═══════════════ BASSIN DE TITRES D'APARTÉS (2026-12-02) ═══════
+   Validé par le joueur après le bug de la relance (des apartés
+   déjà lus reproposés) : la boutique ne pioche plus dans un
+   bassin fixe de 10 offres publiées, mais TIRE sa sélection dans
+   le bassin de titres du MJ (game_state.data.aparteTitles, exposé
+   en MJ.aparteTitles ; copie dans state.json pour le repli) :
+     universal [123] — tous paliers ;
+     t35 [33] — en plus, pour les offres à 35 Potins ;
+     t45 [23] — en plus, pour les offres à 45 Potins ;
+     ultra [7] — titres rarissimes : à chaque tirage d'une offre
+     à 45, 5 % de chances de piocher dedans (offre ultra: true ;
+     le guetteur reconnaîtra le titre et forcera l'apparition
+     d'Okuba dans la scène).
+   La sélection tirée (visibleCount offres) est persistée dans
+   P.shopSelection (champ propre au joueur) ; la relance payante
+   la REMPLACE par un nouveau tirage complet. REPLI : bassin
+   absent ou vide → ancien comportement exact (MJ.shop.offers +
+   rotation P.shopOffset de 2 en 2). */
+function aparteTitlesPool() {
+  const t = (typeof MJ !== "undefined" && MJ) ? MJ.aparteTitles : null;
+  if (!t || typeof t !== "object" || Array.isArray(t)) return null;
+  const universal = Array.isArray(t.universal) ? t.universal.filter(x => typeof x === "string" && x) : [];
+  if (!universal.length) return null;
+  const arr = k => Array.isArray(t[k]) ? t[k].filter(x => typeof x === "string" && x) : [];
+  return { universal, t35: arr("t35"), t45: arr("t45"), ultra: arr("ultra") };
+}
+function shopPoolMode() { return !!aparteTitlesPool(); }
+function shopAllTitles(pool) {
+  return new Set([...pool.universal, ...pool.t35, ...pool.t45, ...pool.ultra]);
+}
+/* Palier d'une offre tirée : proportions de l'ancien bassin fixe
+   (15 : 30 %, 25 : 30 %, 35 : 20 %, 45 : 20 %). */
+function drawShopTier() {
+  const r = Math.random();
+  return r < 0.30 ? 15 : r < 0.60 ? 25 : r < 0.80 ? 35 : 45;
+}
+function titlesForTier(pool, tier) {
+  if (tier === 35) return [...pool.universal, ...pool.t35];
+  if (tier === 45) return [...pool.universal, ...pool.t45];
+  return pool.universal;
+}
+/* Filtre anti-déjà-vu du tirage : une offre (titre, imposé) est
+   refusée si, pour TOUT partenaire possible, l'état de la carte
+   (règle titre + duo de aparteStateFor) serait « vu » — chaque
+   carte affichée doit proposer au moins un partenaire frais
+   (demande / stock / pret / encours sont acceptés). */
+function offerFullyVu(title, imposed) {
+  const partners = (MJ.residents || []).filter(r => r.id !== imposed);
+  if (!partners.length) return false;
+  const probe = { id: "__probe__", title, imposed, price: 15 };
+  return partners.every(p => aparteStateFor(probe, p.id).etat === "vu");
+}
+let shopDrawSeq = 0;
+function drawOneOffer(pool, usedTitles, usedPairs, applyFilter) {
+  const residents = MJ.residents || [];
+  if (!residents.length) return null;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const tier = drawShopTier();
+    let title = null, ultra = false;
+    if (tier === 45 && pool.ultra.length && Math.random() < 0.05) {
+      title = pool.ultra[Math.floor(Math.random() * pool.ultra.length)];
+      ultra = true;
+    } else {
+      const list = titlesForTier(pool, tier);
+      title = list[Math.floor(Math.random() * list.length)];
+    }
+    if (!title || usedTitles.has(title)) continue;
+    const imposed = residents[Math.floor(Math.random() * residents.length)].id;
+    const key = title + "|" + imposed;
+    if (usedPairs.has(key)) continue;
+    if (applyFilter && offerFullyVu(title, imposed)) continue;
+    return { id: "dyn-" + Date.now().toString(36) + "-" + (shopDrawSeq++), title, imposed, price: tier, ultra };
+  }
+  return null;
+}
+/* Tire une sélection complète (visibleCount offres). Contraintes :
+   titres uniques dans la sélection, pas de doublon (titre,
+   imposé), filtre anti-déjà-vu — re-tirages bornés, puis repli
+   gracieux sans le filtre si le village a déjà tout vu (la
+   boutique ne doit jamais être vide). Renvoie null si le bassin
+   est inexploitable. */
+function drawShopSelection() {
+  const pool = aparteTitlesPool();
+  if (!pool) return null;
+  const n = Math.max(1, (MJ.shop && MJ.shop.visibleCount) || 8);
+  const out = [], usedTitles = new Set(), usedPairs = new Set();
+  const take = applyFilter => {
+    let guard = 0;
+    while (out.length < n && guard++ < 400) {
+      const o = drawOneOffer(pool, usedTitles, usedPairs, applyFilter);
+      if (!o) break;
+      out.push(o); usedTitles.add(o.title); usedPairs.add(o.title + "|" + o.imposed);
+    }
+  };
+  take(true);
+  if (out.length < n) take(false);
+  return out.length ? out : null;
+}
+/* La sélection persistée fait foi tant qu'elle est valide : non
+   vide, titres encore présents dans le bassin, personnages
+   encore résidents. Sinon (premier affichage, bassin mis à jour,
+   départ d'un résident), un nouveau tirage la remplace. */
+function ensureShopSelection(force) {
+  const pool = aparteTitlesPool();
+  if (!pool) return;
+  const all = shopAllTitles(pool);
+  const cur = Array.isArray(P.shopSelection) ? P.shopSelection : null;
+  const valid = !force && cur && cur.length > 0 && cur.every(o => o && all.has(o.title) && residentById(o.imposed));
+  if (valid) return;
+  const drawn = drawShopSelection();
+  if (drawn) { P.shopSelection = drawn; save(); }
+}
 function visibleOffers() {
+  if (shopPoolMode()) {
+    ensureShopSelection();
+    if (Array.isArray(P.shopSelection) && P.shopSelection.length) {
+      return P.shopSelection.slice(0, Math.max(1, (MJ.shop && MJ.shop.visibleCount) || P.shopSelection.length));
+    }
+    // Tirage impossible (aucun résident ?) : repli sur les offres publiées.
+  }
   const pool = MJ.shop.offers, n = MJ.shop.visibleCount, out = [];
   for (let i = 0; i < Math.min(n, pool.length); i++) out.push(pool[(P.shopOffset + i) % pool.length]);
   return out;
@@ -6242,10 +6450,17 @@ function resolveStockScript(offer, partnerId) {
    tout de suite) > demande (le MJ devra écrire la scène). */
 function aparteStateFor(offer, partnerId) {
   const firstId = offer.imposed;
-  // 1) Une scène écrite par le MJ pour une demande précise de CE duo
-  //    (entrée non « stock- ») prime, comme avant.
+  // 1) Une scène écrite par le MJ pour une demande précise de CETTE
+  //    carte (entrée non « stock- ») prime. CORRECTIF ANTI-DÉJÀ-VU
+  //    (2026-12-02, bug joueur : la relance retombait sur des
+  //    apartés déjà lus) : l'appariement des scènes MJ exige
+  //    désormais le TITRE en plus de la paire — avant, n'importe
+  //    quelle scène regardée du duo rendait TOUTE carte de ce duo
+  //    « vu », quel que soit son titre. Désormais : même titre +
+  //    même duo regardé → « vu » (règle 3) ; même duo mais titre
+  //    différent → la carte repart en demande fraîche.
   const readyMJ = (P.readyApartes || []).find(r => r.firstId && r.secondId && !String(r.id).startsWith("stock-")
-    && samePair(r.firstId, r.secondId, firstId, partnerId));
+    && samePair(r.firstId, r.secondId, firstId, partnerId) && r.title === offer.title);
   if (readyMJ && !readyMJ.watched) return { etat: "pret", ready: readyMJ };
   // 2) La scène résolue par identité : déjà achetée et pas encore
   //    regardée → prête ; déjà regardée → souvenirs.
@@ -6255,7 +6470,8 @@ function aparteStateFor(offer, partnerId) {
     if (readyStock && !readyStock.watched) return { etat: "pret", ready: readyStock, stock };
     if (scriptWatched(stock.scriptId)) return { etat: "vu", stock };
   }
-  // 3) Une scène MJ de ce duo déjà regardée → souvenirs aussi.
+  // 3) La scène MJ de CETTE carte (même titre, même duo) déjà
+  //    regardée → souvenirs.
   if (readyMJ && readyMJ.watched) return { etat: "vu", ready: readyMJ };
   // Anti-doublon par PAIRE (audit d'équilibrage, 2026-12-01) : une
   // demande en cours pour ce DUO bloque toute nouvelle demande du
@@ -7293,7 +7509,12 @@ function renderShop() {
   $("#shop-list").innerHTML = visibleOffers().map(o => {
     const imp = residentById(o.imposed);
     const partners = MJ.residents.filter(r => r.id !== o.imposed); // TOUS les résidents actuels : choix libre
-    const sel = shopSelection[o.id] && partners.some(r => r.id === shopSelection[o.id]) ? shopSelection[o.id] : partners[0]?.id;
+    // Partenaire par défaut (2026-12-02) : le premier dont l'état
+    // n'est PAS « vu » — la carte s'ouvre sur une proposition
+    // fraîche quand il en existe une (à défaut, le premier
+    // partenaire, comme avant).
+    const sel = shopSelection[o.id] && partners.some(r => r.id === shopSelection[o.id]) ? shopSelection[o.id]
+      : (partners.find(r => aparteStateFor(o, r.id).etat !== "vu") || partners[0])?.id;
     shopSelection[o.id] = sel;
     const st = aparteStateFor(o, sel);
     // Le titre affiché est celui de la scène RÉELLEMENT livrée pour
@@ -7366,7 +7587,9 @@ function renderShopPending() {
 /* Le cœur du mode demande : débit immédiat, puis livraison immédiate
    (stock) ou envoi de la demande au MJ (aparte_request). */
 function requestAparte(offerId) {
-  const o = MJ.shop.offers.find(x => x.id === offerId);
+  // L'offre peut venir de la sélection tirée dans le bassin
+  // (P.shopSelection, mode bassin) ou des offres publiées (repli).
+  const o = visibleOffers().find(x => x.id === offerId) || MJ.shop.offers.find(x => x.id === offerId);
   const partner = shopSelection[offerId];
   // Jamais de clic sans réaction (retour du joueur, 2026-12-01) :
   // chaque issue de ce gestionnaire affiche un message visible.
@@ -7414,7 +7637,20 @@ function requestAparte(offerId) {
 $("#btn-reroll").addEventListener("click", () => {
   const cost = MJ.shop.rerollCost;
   if (P.potins < cost) { toast("🪙 Pas assez de Potins pour relancer la sélection."); return; }
-  P.potins -= cost; P.shopOffset = (P.shopOffset + 2) % MJ.shop.offers.length;
+  P.potins -= cost;
+  if (shopPoolMode()) {
+    // Mode bassin : la relance est un VRAI nouveau tirage complet
+    // (mêmes contraintes que le tirage initial) — si le hasard
+    // redonne exactement la même sélection, on retire (borné)
+    // pour que la relance change toujours quelque chose.
+    const sig = sel => (sel || []).map(o => o.title + "|" + o.imposed + "|" + o.price).join("§");
+    const before = sig(P.shopSelection);
+    let drawn = drawShopSelection(), tries = 0;
+    while (drawn && sig(drawn) === before && tries++ < 5) drawn = drawShopSelection();
+    if (drawn) P.shopSelection = drawn;
+  } else {
+    P.shopOffset = (P.shopOffset + 2) % MJ.shop.offers.length;
+  }
   logInput("reroll", { cost }); // dépense journalisée : la comptabilité des paliers du MJ voit les rerolls (audit d'équilibrage, 2026-12-01)
   save(); renderBandeau(); renderShop();
   toast("🔀 Nouvelle sélection à la boutique. Okuba n'a rien vu, évidemment.");
@@ -7432,7 +7668,7 @@ function renderSouvenirs() {
       <p class="res-meta">Scène de conclusion d'événement${s.at ? ` · écrite le ${new Date(s.at).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}` : ""}${s.watched ? " · déjà lue" : " · pas encore lue"}</p>
       <button class="buy-btn event-read-btn" data-event-scene="${s.id}">${icon("curtains")} ${s.watched ? "Relire la scène" : "Lire la scène"}</button>
     </div>`).join("")}` : ""}
-    ${P.watched.length ? P.watched.map(w => { const duo = souvenirDuo(w); return `<div class="aparte-card"><h4>« ${w.title} »</h4><p class="res-meta">${duo ? `<span class="souv-duo">${duo.map(id => { const r = residentById(id); return r ? `<img class="souv-duo-img" src="${villageSprite(r.dex)}" alt="${r.name}">` : ""; }).join("")}<span class="souv-duo-names">${duoNames(duo[0], duo[1])}</span></span> · ` : ""}Vu le ${new Date(w.date).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}</p><button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button></div>`; }).join("") : (evScenes.length ? "" : `<p class="empty-note">Aucun souvenir pour l'instant. Le Bazar est ouvert, juste à côté.</p>`)}`;
+    ${P.watched.length ? P.watched.map(w => { const duo = souvenirDuo(w); return `<div class="aparte-card"><h4>« ${w.title} »</h4><p class="res-meta">${duo ? `<span class="souv-duo">${duo.map(id => { const r = residentById(id); return r ? `<img class="souv-duo-img" src="${villageSprite(r.dex)}" alt="${r.name}">` : ""; }).join("")}<span class="souv-duo-names">${duoNames(duo[0], duo[1])}</span></span> · ` : ""}Vu le ${new Date(w.date).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}</p>${souvenirArchived(w) ? `<span class="souv-archived">🗄 Scène archivée — seul le souvenir reste</span>` : `<button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button>`}</div>`; }).join("") : (evScenes.length ? "" : `<p class="empty-note">Aucun souvenir pour l'instant. Le Bazar est ouvert, juste à côté.</p>`)}`;
   const bgs = $("#btn-go-galerie-souv"); if (bgs) bgs.addEventListener("click", () => showScreen("galerie"));
   $$("#vpanel-souvenirs [data-replay]").forEach(b => b.addEventListener("click", () => replayAparte(b.dataset.replay)));
   $$("#vpanel-souvenirs [data-event-scene]").forEach(b => b.addEventListener("click", () => playEventScene(b.dataset.eventScene)));
@@ -7785,9 +8021,35 @@ function playAparte(scriptId) {
   setAparteEventMode(false);
   playScriptObject(sc);
 }
+/* ═══════════════ GARDE « SCÈNE ARCHIVÉE » (2026-12-02) ═══════
+   Le guetteur réduit les apartés regardés depuis plus de 3 jours
+   en coquilles légères : l'entrée readyApartes subsiste (titre,
+   duo, watched) mais SANS son script, avec purged: true. Aucun
+   chemin de lecture ne doit ouvrir le lecteur sur une telle
+   entrée : playReadyAparte affiche un toast clair à la place, et
+   l'album des Souvenirs remplace le bouton « Rejouer » par une
+   mention non cliquable (voir souvenirArchived). */
+function readyEntryArchived(entry) {
+  if (!entry || entry.purged === true || !entry.script) return true;
+  // Un script exploitable = un tableau de lignes, ou un objet
+  // { lines: [...] } (les deux formes que sceneLines sait lire).
+  const lines = Array.isArray(entry.script) ? entry.script : entry.script.lines;
+  return !Array.isArray(lines) || !lines.length;
+}
+/* Un souvenir est archivé si sa scène n'est plus jouable : ni
+   script publié (MJ.scripts), ni entrée readyApartes avec script
+   (entrée purgée, réduite en coquille, ou disparue). */
+function souvenirArchived(w) {
+  const sid = String((w && w.scriptId) || "");
+  const base = sid.startsWith("stock-") ? sid.slice("stock-".length) : sid;
+  if (base && MJ.scripts[base]) return false; // script publié : toujours rejouable
+  const r = (P.readyApartes || []).find(x => x.id === sid || x.id === "stock-" + base);
+  return readyEntryArchived(r);
+}
 function playReadyAparte(id) {
   const entry = (P.readyApartes || []).find(r => r.id === id);
-  if (!entry || !entry.script) return;
+  if (!entry) return;
+  if (readyEntryArchived(entry)) { toast("🗄 Cette scène a été archivée — seul son souvenir reste dans l'album."); return; }
   currentPlay = { kind: "ready", id };
   setAparteEventMode(false);
   // Photo du duo (palier 45) : affichée en dernier panneau si une

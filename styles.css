@@ -1519,6 +1519,15 @@ button.colis-card:active{transform:translateY(2px);box-shadow:none}
 .home-return-card{background:linear-gradient(150deg,#31517E,#243A5E 60%,#1B2C49)}
 .home-reserve-card{background:linear-gradient(150deg,#6B4E2E,#54391D 60%,#3E2A13)}
 .reserve-btns{display:flex;flex-direction:column;gap:6px;flex:none}
+/* Suppression d'un colis en réserve (2026-12-02) : paire de
+   boutons Envoyer/Supprimer par colis sur la carte d'accueil,
+   bouton Supprimer discret dans le bandeau du tableau des
+   missions ; la mention « Scène archivée » des Souvenirs est un
+   texte NON cliquable, volontairement éteint. */
+.reserve-btn-pair{display:flex;gap:6px}
+.reserve-del-btn{background:linear-gradient(180deg,#8A4A38,#6E3524);color:#FFF7EA}
+.reserve-item .reserve-del{background:linear-gradient(180deg,#B98A6A,#9A6B4A);font-size:.85rem;padding:6px 10px}
+.souv-archived{display:inline-block;font-style:italic;color:var(--texte-doux);border:1px dashed var(--bord-carte);border-radius:999px;padding:6px 12px;font-size:.88rem}
 .reserve-strip{
   background:linear-gradient(165deg,#FDF3CF,var(--dore-clair) 150%);
   border:var(--ds-frame);border-radius:var(--radius);padding:10px 12px;margin-bottom:12px;
