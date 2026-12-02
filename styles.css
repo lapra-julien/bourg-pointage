@@ -972,6 +972,16 @@ img{image-rendering:auto}
 .vn-art.left{left:2%}
 .vn-art.right{right:2%}
 .vn-art.dim{opacity:.55;filter:brightness(.72) drop-shadow(0 10px 16px rgba(0,0,0,.45))}
+/* Entrée en scène (staging à trois, 2026-12-02) : la première
+   réplique d'un personnage le fait GLISSER dans le cadre depuis
+   son bord — un moment net et visible (0,55 s), distinct du fondu
+   ordinaire des arts (0,2 s). C'est l'incruste d'Okuba dans les
+   apartés à trois. La classe est retirée dès la réplique suivante. */
+.vn-art.enter-left{animation:vnEnterL .55s cubic-bezier(.22,.9,.28,1.12) both}
+.vn-art.enter-right{animation:vnEnterR .55s cubic-bezier(.22,.9,.28,1.12) both}
+@keyframes vnEnterL{0%{transform:translateX(-52px);opacity:0}55%{opacity:1}100%{transform:translateX(0);opacity:1}}
+@keyframes vnEnterR{0%{transform:translateX(52px);opacity:0}55%{opacity:1}100%{transform:translateX(0);opacity:1}}
+@media (prefers-reduced-motion: reduce){.vn-art.enter-left,.vn-art.enter-right{animation:none}}
 .vn-box{
   position:absolute;left:3%;right:3%;bottom:calc(3% + env(safe-area-inset-bottom,0px));z-index:5;
   background:linear-gradient(180deg,#FFFFFF 0%,var(--ds-paper) 55%,#F0EDDC 100%);

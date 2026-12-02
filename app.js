@@ -34,6 +34,16 @@ const officialArt   = dex => `${SPR}/other/official-artwork/${dex}.png`;
    d'ouverture, apartés et intros d'événement utilisent les poses. */
 const OKUBA_POSE_BRAS = "assets/okuba-pose-bras.png";
 const OKUBA_POSE_SOUPIR = "assets/okuba-pose-soupir.png";
+/* Sprites « visual novel » d'Okuba (set de 6 expressions validé par
+   le joueur le 2026-12-02, mode training) : utilisés dans les
+   scènes quand une ligne d'Okuba porte un champ `expr` (événement
+   rare « Apparition d'Okuba » des apartés à trois, écrit par le
+   MJ). Bustes DÉTOURÉS sur fond transparent (work/
+   gen-okuba-vn-assets.py) — jamais le rectangle crème d'origine
+   sur le décor du plateau. Sans `expr` (ou valeur inconnue), les
+   lignes d'Okuba gardent les poses ci-dessus. */
+const OKUBA_VN_EXPRS = ["neutre", "sourire", "rire", "serieux", "surpris", "gene"];
+const okubaVnArt = expr => "assets/okuba-vn/okuba-vn-" + (OKUBA_VN_EXPRS.includes(expr) ? expr : "neutre") + ".webp";
 
 const AXES = ["combat", "plante", "eau", "psy"];
 const $  = s => document.querySelector(s);
@@ -7451,6 +7461,15 @@ function replayAparte(id) {
 /* ═══════════════ LECTEURS VISUAL NOVEL ═══════════════ */
 function makePlayer(prefix, onEnd, opts) {
   let lines = [], idx = 0, sides = {}, shown = { left: null, right: null };
+  /* Mise en scène à TROIS (2026-12-02, choix du joueur) : dès qu'une
+     scène compte 3 locuteurs distincts ou plus (aparté « Apparition
+     d'Okuba »), le staging change — voir showTrio(). cast/trio sont
+     calculés dans play() ; enteredOnce mémorise les personnages déjà
+     entrés en scène (pour l'animation d'entrée) ; lastOkubaVn garde
+     le dernier sprite VN d'Okuba affiché (pas de bascule vers les
+     poses corps entier quand il passe en retrait) ; fitSeq invalide
+     les contrôles d'encombrement des lignes précédentes. */
+  let cast = [], trio = false, enteredOnce = new Set(), lastOkubaVn = null, fitSeq = 0;
   const artL = $("#" + prefix + "-art-left"), artR = $("#" + prefix + "-art-right");
   // okubaPoses : Okuba apparaît en « animé épuré » (bras croisés par
   // défaut, soupir sur les lignes marquées pose:"soupir" OU dont le
@@ -7462,6 +7481,11 @@ function makePlayer(prefix, onEnd, opts) {
   function speakerArt(sp, line) {
     if (sp === "narrateur") return null;
     if (sp === "okuba") {
+      // Sprite VN par expression : une ligne portant `expr` (scènes
+      // à trois écrites par le MJ) affiche le buste correspondant ;
+      // valeur absente ou inconnue → repli « neutre » via
+      // okubaVnArt. Sans `expr`, les poses historiques s'appliquent.
+      if (line && line.expr) return { src: okubaVnArt(line.expr), name: "Okuba" };
       if (okubaPoses) {
         const soupir = !!line && (line.pose === "soupir" || OKUBA_SOUPIR_DEBUTS.some(d => (line.text || "").startsWith(d)));
         return { src: soupir ? OKUBA_POSE_SOUPIR : OKUBA_POSE_BRAS, name: "Okuba" };
@@ -7470,6 +7494,91 @@ function makePlayer(prefix, onEnd, opts) {
     }
     const r = residentById(sp);
     return r ? { src: officialArt(r.dex), name: r.name } : null;
+  }
+  /* Art d'un personnage dans le staging à trois : pour Okuba, le
+     sprite VN de sa dernière réplique à expression est CONSERVÉ
+     quand il passe en retrait ; une réplique sans `expr` le ramène
+     aux poses et efface cette mémoire. */
+  function artFor(sp, line) {
+    const a = speakerArt(sp, line);
+    if (sp !== "okuba") return a;
+    if (line && line.expr) { lastOkubaVn = a ? a.src : null; return a; }
+    if (line) { lastOkubaVn = null; return a; }
+    if (lastOkubaVn) return { src: lastOkubaVn, name: "Okuba" };
+    return a;
+  }
+  /* Encombrement réel du cadre : si les deux cadres affichés se
+     chevauchent horizontalement, il n'y a PAS la place pour le
+     personnage en retrait sans rapetisser personne — il sort
+     complètement du cadre (règle du joueur). Mesure sur les boîtes
+     réellement rendues, revérifiée au chargement de chaque image. */
+  function fitRetreat(plan) {
+    const seq = fitSeq;
+    const used = ["left", "right"].filter(s => plan[s]);
+    if (used.length < 2) return;
+    const els = { left: artL, right: artR };
+    const verify = () => {
+      if (seq !== fitSeq) return; // la scène a avancé entre-temps
+      const a = els.left.getBoundingClientRect(), b = els.right.getBoundingClientRect();
+      if (!a.width || !b.width) return; // images en cours de chargement : les écouteurs load rappelleront
+      if (a.right - b.left > 4) {
+        const dimSide = plan.left && plan.left.dim ? "left" : "right";
+        els[dimSide].classList.add("hidden");
+      }
+    };
+    verify();
+    for (const s of used) {
+      const el = els[s];
+      if (!el.complete || !el.naturalWidth) el.addEventListener("load", verify, { once: true });
+    }
+  }
+  /* STAGING À TROIS (choix validé par le joueur, 2026-12-02) :
+     personne ne rapetisse, personne ne se superpose. Le locuteur
+     est au premier plan, net, en pleine lumière, de son côté. Un
+     personnage présent qui ne parle pas peut rester en retrait,
+     assombri au bord opposé — seulement si les cadres ne se
+     chevauchent pas (fitRetreat), sinon il sort du cadre. Chaque
+     personnage garde son côté toute la scène. La PREMIÈRE réplique
+     d'un personnage est son entrée en scène : glissement visible
+     depuis son bord (classes enter-left / enter-right) — c'est le
+     moment où Okuba s'incruste dans la conversation. Pendant les
+     lignes du narrateur, le dernier locuteur et son retrait restent
+     affichés, tous deux assombris (comme en duo). */
+  function showTrio(line) {
+    fitSeq++;
+    const entered = [];
+    for (let i = 0; i <= idx && i < lines.length; i++) {
+      const s = lines[i].speaker;
+      if (s && s !== "narrateur" && !lines[i].photoImg && !entered.includes(s)) entered.push(s);
+    }
+    const cur = (line.speaker && line.speaker !== "narrateur") ? line.speaker : null;
+    const anchor = cur || entered[entered.length - 1] || null;
+    let retreat = null;
+    if (anchor) {
+      for (let i = entered.length - 1; i >= 0; i--) {
+        const s = entered[i];
+        if (s !== anchor && sides[s] !== sides[anchor]) { retreat = s; break; }
+      }
+    }
+    const plan = { left: null, right: null };
+    if (anchor) {
+      plan[sides[anchor]] = { sp: anchor, art: artFor(anchor, anchor === cur ? line : null), dim: !cur };
+      if (retreat) plan[sides[retreat]] = { sp: retreat, art: artFor(retreat, null), dim: true };
+    }
+    for (const [el, side] of [[artL, "left"], [artR, "right"]]) {
+      const p = plan[side];
+      el.classList.remove("enter-left", "enter-right");
+      if (!p || !p.art) { el.classList.add("hidden"); el.classList.remove("dim"); continue; }
+      const key = p.sp + "|" + p.art.src;
+      if (el.dataset.artkey !== key) { el.src = p.art.src; el.dataset.artkey = key; }
+      el.classList.remove("hidden");
+      el.classList.toggle("dim", p.dim);
+      if (cur && p.sp === cur && !enteredOnce.has(cur)) {
+        enteredOnce.add(cur);
+        el.classList.add(side === "left" ? "enter-left" : "enter-right");
+      }
+    }
+    fitRetreat(plan);
   }
   function show() {
     const line = lines[idx];
@@ -7513,6 +7622,7 @@ function makePlayer(prefix, onEnd, opts) {
       }
       return;
     }
+    if (trio) { showTrio(line); return; }
     // Le locuteur prend son côté, net ; le personnage de l'autre côté
     // reste visible en retrait — y compris pendant les lignes du
     // narrateur (les deux restent alors en retrait).
@@ -7538,6 +7648,19 @@ function makePlayer(prefix, onEnd, opts) {
       // attribution auto des côtés : premier locuteur non-narrateur à gauche, deuxième à droite
       for (const l of lines) if (l.speaker !== "narrateur" && !sides[l.speaker]) {
         sides[l.speaker] = Object.values(sides).includes("left") ? "right" : "left";
+      }
+      // Distribution de la scène : 3 locuteurs distincts ou plus
+      // (hors narrateur et lignes photo) → staging à trois. Le mode
+      // solo (ouverture) n'est jamais concerné.
+      cast = [...new Set(lines.filter(l => l.speaker && l.speaker !== "narrateur" && !l.photoImg).map(l => l.speaker))];
+      trio = !solo && cast.length >= 3;
+      enteredOnce = new Set(); lastOkubaVn = null; fitSeq = 0;
+      artL.classList.remove("enter-left", "enter-right"); artR.classList.remove("enter-left", "enter-right");
+      // préchargement des sprites VN d'Okuba réellement utilisés
+      // par la scène (bascule d'expression instantanée, sans flash)
+      if (lines.some(l => l.speaker === "okuba" && l.expr)) {
+        [...new Set(lines.filter(l => l.speaker === "okuba").map(l => l.expr || "neutre"))]
+          .forEach(e => { const i = new Image(); i.src = okubaVnArt(e); });
       }
       artL.dataset.artkey = ""; artR.dataset.artkey = "";
       artL.removeAttribute("src"); artR.removeAttribute("src");
