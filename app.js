@@ -94,7 +94,8 @@ function defaultPlayer() {
     galleryDeleted: [],    // LOT GALERIE (2026-12-02) — TOMBSTONES des photos supprimées par le joueur (ids) : champ propre au joueur, le MJ ne l'écrit jamais ; filet d'adoption par UNION dans syncPlayerFromMJ — toute adoption retire de gallery les ids tombstonés, donc une photo supprimée ne ressuscite JAMAIS (voir deleteGalleryPhoto)
     pokedexSeen: [],       // POKÉDEX (2026-12-01) : dexIds rencontrés HORS catalogue (visiteurs d'événements…), écrits par le MJ dans l'état partagé — lecture seule côté appli, absent = ignoré
     shopOffset: 0,
-    shopSelection: null,   // BASSIN D'APARTÉS (2026-12-02) — sélection d'offres TIRÉE dans le bassin de titres MJ (MJ.aparteTitles) : [{id, title, imposed, price, ultra}] ; champ propre au joueur, le MJ ne l'écrit jamais (filet d'adoption dans syncPlayerFromMJ) ; null = pas encore tirée (tirage au premier affichage de la boutique) ; ignoré si le bassin est absent (repli : MJ.shop.offers + shopOffset)
+    shopSelection: null,   // BASSIN D'APARTÉS (2026-12-02) — sélection d'offres TIRÉE dans le bassin de titres MJ (MJ.aparteTitles) : [{id, title, imposed, tier, price, ultra}] (tier = palier 15/25/35/45, price = prix de BASE du palier — grille 2026-12-03 : 25/40/65/95) ; champ propre au joueur, le MJ ne l'écrit jamais (filet d'adoption dans syncPlayerFromMJ) ; null = pas encore tirée (tirage au premier affichage de la boutique) ; ignoré si le bassin est absent (repli : MJ.shop.offers + shopOffset)
+    aparteDay: { date: null, count: 0 }, // PRIX PROGRESSIFS DES APARTÉS (2026-12-03) — compteur des apartés PAYÉS de la journée de jeu : { date (journée de jeu, frontière 04:00), count } ; incrémenté à chaque demande payée (registerPaidAparte), jamais par l'aparté offert ; champ propre au joueur, le MJ ne l'écrit jamais (filet d'adoption dans syncPlayerFromMJ : la date la plus récente gagne, à date égale le plus grand compteur)
     watched: [],           // {scriptId, title, date}
     pendingApartes: [],    // demandes d'aparté en attente du MJ : {id, offerId, firstId, secondId, tier, title, requestedAt}
     readyApartes: [],      // apartés livrés (stock immédiat ou écrits par le MJ) : {id, requestId?, title, firstId, secondId, tier, script, readyAt, watched}
@@ -115,7 +116,7 @@ function defaultPlayer() {
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [], reserveDeleted: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!Array.isArray(P.quiz.reserveDeleted)) P.quiz.reserveDeleted = []; if (!("shopSelection" in P)) P.shopSelection = null; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [], reserveDeleted: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!Array.isArray(P.quiz.reserveDeleted)) P.quiz.reserveDeleted = []; if (!("shopSelection" in P)) P.shopSelection = null; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; P.aparteDay = normAparteDay(P.aparteDay); return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -287,6 +288,7 @@ async function syncPlayerFromMJ() {
     const prevEventSeen = (P && P.eventSeen && typeof P.eventSeen === "object" && !Array.isArray(P.eventSeen)) ? P.eventSeen : null;
     const prevQuiz = (P && P.quiz && typeof P.quiz === "object") ? P.quiz : { nextAt: null, reserve: [], reserveDeleted: [] };
     const prevShopSelection = (P && Array.isArray(P.shopSelection) && P.shopSelection.length) ? P.shopSelection : null;
+    const prevAparteDay = normAparteDay(P && P.aparteDay);
     const prevConsumed = Array.isArray(P && P.quizConsumed) ? P.quizConsumed : [];
     const prevReturns = Array.isArray(P && P.returnScenes) ? P.returnScenes : [];
     const prevGalleryDeleted = Array.isArray(P && P.galleryDeleted) ? P.galleryDeleted : [];
@@ -330,6 +332,7 @@ async function syncPlayerFromMJ() {
     if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = [];
     if (!Array.isArray(P.quiz.reserveDeleted)) P.quiz.reserveDeleted = [];
     if (!Array.isArray(P.shopSelection)) P.shopSelection = [];
+    P.aparteDay = normAparteDay(P.aparteDay);
     if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 };
     if (!Array.isArray(P.cards.owned)) P.cards.owned = [];
     if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length;
@@ -531,6 +534,16 @@ async function syncPlayerFromMJ() {
        personnages encore résidents) est revérifiée à l'affichage
        par ensureShopSelection, qui retire si besoin. */
     if (prevShopSelection) P.shopSelection = prevShopSelection;
+    /* Filet « prix progressifs des apartés » (2026-12-03) :
+       P.aparteDay est un champ propre au joueur (le MJ ne l'écrit
+       jamais) — la date de journée la plus récente gagne ; à date
+       égale, le compteur le plus grand gagne, pour qu'un aparté
+       payé localement après le dernier instantané lu par le MJ ne
+       repasse jamais pour un « premier aparté du jour ». */
+    if (prevAparteDay.date && (!P.aparteDay.date || prevAparteDay.date > P.aparteDay.date
+      || (prevAparteDay.date === P.aparteDay.date && prevAparteDay.count > P.aparteDay.count))) {
+      P.aparteDay = prevAparteDay;
+    }
     P.quizConsumed = [...new Set([...prevConsumed, ...P.quizConsumed])].slice(-50);
     if (P.quizConsumed.length) P.quizPool = P.quizPool.filter(q => !P.quizConsumed.includes(quizQuestionKey(q)));
     for (const lr of prevReturns) {
@@ -728,6 +741,16 @@ function renderSaisiesDay() {
 function normPauseMode(v) {
   if (!v || typeof v !== "object" || Array.isArray(v)) return { active: false, since: null };
   return { active: v.active === true, since: (v.active === true && typeof v.since === "string") ? v.since : null };
+}
+/* Compteur des apartés payés du jour (prix progressifs, 2026-12-03) :
+   forme saine = { date: "YYYY-MM-DD" (journée de jeu) ou null,
+   count: entier ≥ 0 }. Toute autre forme retombe au compteur vierge. */
+function normAparteDay(v) {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return { date: null, count: 0 };
+  return {
+    date: typeof v.date === "string" && v.date ? v.date : null,
+    count: (typeof v.count === "number" && Number.isFinite(v.count) && v.count > 0) ? Math.floor(v.count) : 0
+  };
 }
 const pauseActive = () => !!(P && P.pauseMode && P.pauseMode.active === true);
 function renderPauseUI() {
@@ -6384,7 +6407,9 @@ $("#btn-pokedex-back").addEventListener("click", () => {
      incrémenté) — l'appli l'affiche à l'ouverture suivante et le MJ
      prévient le joueur dans le fil.
    Une scène déjà dans l'album de souvenirs se relit gratuitement,
-   comme avant. Les prix restent les paliers de l'offre (15/25/35/45). */
+   comme avant. Les paliers restent 15/25/35/45 ; les prix payés
+   suivent la grille du rééquilibrage 2026-12-03 (base 25/40/65/95,
+   progressivité dans la journée — voir aparteEffectivePrice). */
 let shopSelection = {}; // offerId -> partnerId choisi
 /* ═══════════════ BASSIN DE TITRES D'APARTÉS (2026-12-02) ═══════
    Validé par le joueur après le bug de la relance (des apartés
@@ -6415,6 +6440,70 @@ function aparteTitlesPool() {
 function shopPoolMode() { return !!aparteTitlesPool(); }
 function shopAllTitles(pool) {
   return new Set([...pool.universal, ...pool.t35, ...pool.t45, ...pool.ultra]);
+}
+/* ═══ RÉÉQUILIBRAGE ÉCONOMIQUE DES APARTÉS (2026-12-03, décision
+   du joueur : « trop riche d'un coup », les apartés chers étaient
+   dévalués) — DEUX mesures combinées :
+   A. NOUVEAUX PRIX DE BASE : les paliers 15/25/35/45 Potins
+      deviennent 25/40/65/95 Potins. Le PALIER reste l'identifiant
+      (15/25/35/45) partout où la mécanique en dépend : pools de
+      titres (t35/t45), combo « ≥ 35 compte double », photo au
+      palier 45, crédit « aparté offert palier 25 » (freeAparte25).
+      Seul le PRIX PAYÉ change, via APARTE_TIER_PRICES.
+   B. PRIX PROGRESSIFS DANS LA JOURNÉE DE JEU (frontière 04:00) :
+      1er aparté PAYÉ du jour = prix de base ; 2e = base × 1,5
+      (arrondi à l'entier le plus proche) ; 3e et suivants = base
+      × 2. Compteur P.aparteDay { date, count } (champ joueur,
+      incrémenté par registerPaidAparte à chaque demande payée —
+      demande au MJ comme livraison immédiate de stock ; l'aparté
+      OFFERT ne coûte rien et n'incrémente pas). Le prix réellement
+      débité est TOUJOURS recalculé à la demande par
+      aparteEffectivePrice (jamais un prix affiché périmé) ; la
+      carte affiche ce même prix effectif, avec une mention
+      discrète quand la majoration s'applique. La relance (reroll,
+      5 Potins) est HORS progressivité. */
+const APARTE_TIERS = [15, 25, 35, 45];
+const APARTE_TIER_PRICES = { 15: 25, 25: 40, 35: 65, 45: 95 };
+/* Palier d'une offre : champ `tier` explicite (offres tirées
+   depuis le 2026-12-03) ; à défaut, le `price` des offres
+   héritées — offres publiées MJ.shop.offers et sélections
+   persistées avant le rééquilibrage — VAUT palier (leur grille
+   était 15/25/35/45, prix == palier). */
+function offerTier(o) {
+  if (!o) return null;
+  if (APARTE_TIERS.includes(o.tier)) return o.tier;
+  if (APARTE_TIERS.includes(o.price)) return o.price;
+  return null;
+}
+function aparteBasePrice(o) {
+  const t = offerTier(o);
+  if (t) return APARTE_TIER_PRICES[t];
+  return (o && typeof o.price === "number") ? o.price : 0;
+}
+/* Nombre d'apartés déjà PAYÉS dans la journée de jeu courante
+   (0 si le compteur date d'une autre journée : remise à zéro
+   automatique au changement de journée, frontière 04:00). */
+function apartePaidTodayCount() {
+  const d = normAparteDay(P && P.aparteDay);
+  return d.date === todayStr() ? d.count : 0;
+}
+/* Prix qui SERA payé pour cette offre si la demande part
+   maintenant : { base, mult, rank (1 = premier du jour…), price }.
+   rank/mult dérivent du compteur du jour ; price = base × mult
+   arrondi à l'entier le plus proche (× 1,5 sur 25 → 38). */
+function aparteEffectivePrice(o) {
+  const base = aparteBasePrice(o);
+  const n = apartePaidTodayCount();
+  const mult = n <= 0 ? 1 : n === 1 ? 1.5 : 2;
+  return { base, mult, rank: n + 1, price: Math.round(base * mult) };
+}
+/* À appeler à chaque débit d'aparté PAYÉ (et seulement là) :
+   le compteur du jour avance d'un cran ; si la journée a changé
+   depuis le dernier débit, il repart de 1 pour la nouvelle. */
+function registerPaidAparte() {
+  const today = todayStr();
+  const d = normAparteDay(P && P.aparteDay);
+  P.aparteDay = { date: today, count: (d.date === today ? d.count : 0) + 1 };
 }
 /* Palier d'une offre tirée : proportions de l'ancien bassin fixe
    (15 : 30 %, 25 : 30 %, 35 : 20 %, 45 : 20 %). */
@@ -6457,7 +6546,7 @@ function drawOneOffer(pool, usedTitles, usedPairs, applyFilter) {
     const key = title + "|" + imposed;
     if (usedPairs.has(key)) continue;
     if (applyFilter && offerFullyVu(title, imposed)) continue;
-    return { id: "dyn-" + Date.now().toString(36) + "-" + (shopDrawSeq++), title, imposed, price: tier, ultra };
+    return { id: "dyn-" + Date.now().toString(36) + "-" + (shopDrawSeq++), title, imposed, tier, price: APARTE_TIER_PRICES[tier], ultra };
   }
   return null;
 }
@@ -7619,6 +7708,12 @@ function renderShop() {
       : (partners.find(r => aparteStateFor(o, r.id).etat !== "vu") || partners[0])?.id;
     shopSelection[o.id] = sel;
     const st = aparteStateFor(o, sel);
+    // Prix EFFECTIF de la carte (rééquilibrage 2026-12-03) : prix de
+    // base du palier, majoré par la progressivité du jour si un ou
+    // plusieurs apartés ont déjà été payés aujourd'hui. C'est ce
+    // prix — recalculé à la demande — qui sera débité.
+    const tier = offerTier(o);
+    const eff = aparteEffectivePrice(o);
     // Le titre affiché est celui de la scène RÉELLEMENT livrée pour
     // le duo sélectionné quand un script stock se résout (ou celui
     // de la livraison MJ en attente) — jamais un titre qui joue une
@@ -7635,21 +7730,22 @@ function renderShop() {
       pret: `<button class="buy-btn" data-request="${o.id}">${icon("curtains")} Regarder cet aparté</button>`,
       vu: `<button class="buy-btn replay" data-goto-souvenirs="1">Voir dans mes Souvenirs</button>`,
       encours: `<button class="buy-btn" data-request="${o.id}">${icon("hourglass")} Demande en cours…</button>`,
-      stock: `<button class="buy-btn" data-request="${o.id}">Demander cet aparté — ${o.price} Potins ${icon("curtains")}</button>`,
-      demande: `<button class="buy-btn" data-request="${o.id}">Demander cet aparté — ${o.price} Potins</button>`
+      stock: `<button class="buy-btn" data-request="${o.id}">Demander cet aparté — ${eff.price} Potins ${icon("curtains")}</button>`,
+      demande: `<button class="buy-btn" data-request="${o.id}">Demander cet aparté — ${eff.price} Potins</button>`
     }[st.etat];
     return `<div class="aparte-card">
       <h4>« ${titreCarte} »</h4>
       <div class="aparte-imposed">
         <img src="${officialArt(imp.dex)}" alt="${imp.name}">
         <span><strong>${imp.name}</strong><br><small>proposé par le MJ — choisis LIBREMENT son partenaire de scène :</small></span>
-        <span class="aparte-price">${o.price} ${icon("potins")}</span>
+        <span class="aparte-price">${eff.price} ${icon("potins")}</span>
       </div>
+      ${eff.mult > 1 ? `<p class="aparte-prog-note">${eff.rank}ᵉ aparté du jour — prix majoré ×${String(eff.mult).replace(".", ",")} (prix de base : ${eff.base} Potins)</p>` : ""}
       <div class="partner-row">
         ${partners.map(r => `<button class="partner-chip ${r.id === sel ? "selected" : ""}" data-offer="${o.id}" data-partner="${r.id}"><img src="${villageSprite(r.dex)}" alt="">${r.name}</button>`).join("")}
       </div>
       ${badge}
-      ${o.price === 25 && (P.freeAparte25 || 0) > 0 && (st.etat === "demande" || st.etat === "stock") ? `<p class="trophy-credit-line">🎁 <strong>Aparté offert disponible</strong> (crédit de trophée, palier 25) — cette demande ne te coûtera aucun Potin.</p>` : ""}
+      ${tier === 25 && (P.freeAparte25 || 0) > 0 && (st.etat === "demande" || st.etat === "stock") ? `<p class="trophy-credit-line">🎁 <strong>Aparté offert disponible</strong> (crédit de trophée, palier 25) — cette demande ne te coûtera aucun Potin.</p>` : ""}
       ${bouton}
     </div>`;
   }).join("");
@@ -7682,7 +7778,7 @@ function renderShopPending() {
     <h4 class="shop-section-title">${icon("hourglass")} Demandes en cours</h4>
     ${demandes.map(p => `<div class="aparte-card pending-card">
       <h4>« ${p.title} »</h4>
-      <p class="res-meta">${duoNames(p.firstId, p.secondId)} · ${p.tier} ${icon("potins")} payés · demandée le ${new Date(p.requestedAt).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}</p>
+      <p class="res-meta">${duoNames(p.firstId, p.secondId)} · ${typeof p.pricePaid === "number" ? p.pricePaid : p.tier} ${icon("potins")} payés · demandée le ${new Date(p.requestedAt).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}</p>
       <span class="scene-badge pending">${icon("book")} Le MJ écrit la scène de son côté — tu seras prévenu quand elle sera prête</span>
     </div>`).join("")}` : "";
 }
@@ -7701,23 +7797,30 @@ function requestAparte(offerId) {
   if (st.etat === "vu") { toast("📖 Cette scène est déjà dans tes souvenirs — tu peux la revoir dans l'onglet Souvenirs du village."); return; }
   if (st.etat === "pret") { playReadyAparte(st.ready.id); return; }
   if (st.etat === "encours") { toast("⏳ Cette demande est déjà chez le MJ — encore un peu de patience."); return; }
-  // Crédit « aparté offert » (trophée Set complet — maîtrise) :
-  // consommé à la demande d'un aparté de palier 25 — AUCUN débit.
-  const useFreeAparte = o.price === 25 && (typeof P.freeAparte25 === "number" ? P.freeAparte25 : 0) > 0;
-  if (!useFreeAparte && P.potins < o.price) { toast(`🪙 Il te manque ${o.price - P.potins} Potins. Les missions et la salle sont tes amies…`); return; }
+  // Prix RÉELLEMENT débité, recalculé à l'instant de la demande
+  // (rééquilibrage 2026-12-03 : base du palier × progressivité du
+  // jour — jamais le prix affiché, qui peut dater d'un rendu plus
+  // ancien). Crédit « aparté offert » (trophée Set complet —
+  // maîtrise) : consommé à la demande d'un aparté de PALIER 25 —
+  // AUCUN débit, et le compteur de progressivité n'avance pas.
+  const tier = offerTier(o);
+  const eff = aparteEffectivePrice(o);
+  const useFreeAparte = tier === 25 && (typeof P.freeAparte25 === "number" ? P.freeAparte25 : 0) > 0;
+  const pricePaid = useFreeAparte ? 0 : eff.price;
+  if (!useFreeAparte && P.potins < pricePaid) { toast(`🪙 Il te manque ${pricePaid - P.potins} Potins. Les missions et la salle sont tes amies…`); return; }
   if (useFreeAparte) P.freeAparte25 -= 1;
-  else P.potins -= o.price; // débit immédiat, comme un achat
+  else { P.potins -= pricePaid; registerPaidAparte(); } // débit immédiat, comme un achat + compteur de progressivité
   if (st.etat === "stock") {
     const sc = st.stock.script;
     P.readyApartes.push({
       id: "stock-" + st.stock.scriptId,
-      title: sc.title, firstId: o.imposed, secondId: partner, tier: o.price,
+      title: sc.title, firstId: o.imposed, secondId: partner, tier, pricePaid,
       script: { title: sc.title, pair: [...sc.pair], lines: sc.lines },
       readyAt: new Date().toISOString(), watched: false, fromStock: true
     });
     // Pas de aparte_request : rien à écrire pour le MJ. L'achat est
     // journalisé comme avant (instant: true = livraison immédiate).
-    logInput("achat_aparte", { offer: offerId, scriptId: st.stock.scriptId, partner, price: useFreeAparte ? 0 : o.price, instant: true, freeAparte: useFreeAparte });
+    logInput("achat_aparte", { offer: offerId, scriptId: st.stock.scriptId, partner, price: pricePaid, instant: true, freeAparte: useFreeAparte });
     save(); renderBandeau(); renderShop(); renderHome();
     toast(useFreeAparte
       ? "🎬 Livré tout de suite : cette scène était déjà écrite — et OFFERTE par ton trophée (aucun Potin débité) ! Elle t'attend dans les apartés prêts de la boutique."
@@ -7726,11 +7829,11 @@ function requestAparte(offerId) {
   }
   const req = {
     id: "req-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
-    offerId, firstId: o.imposed, secondId: partner, tier: o.price, title: o.title,
+    offerId, firstId: o.imposed, secondId: partner, tier, pricePaid, title: o.title,
     requestedAt: new Date().toISOString()
   };
   P.pendingApartes.push(req);
-  logInput("aparte_request", { firstId: req.firstId, secondId: req.secondId, tier: req.tier, title: req.title, requestedAt: req.requestedAt, freeAparte: useFreeAparte });
+  logInput("aparte_request", { firstId: req.firstId, secondId: req.secondId, tier: req.tier, title: req.title, requestedAt: req.requestedAt, price: pricePaid, freeAparte: useFreeAparte });
   save(); renderBandeau(); renderShop(); renderHome();
   toast(useFreeAparte
     ? "🎭 Demande transmise à Okuba — aparté OFFERT par ton trophée : aucun Potin débité ! Le MJ écrira la scène de son côté."
