@@ -954,20 +954,10 @@ function renderHome() {
   renderAbsenceCard();
   renderCelebrationCards();
   renderHomeMissionsCard();
-  const enCours = missionsEnCours().length; // même source de vérité que la carte « Missions en cours » et sa modale
-  const today = P.dayLog.filter(l => l.date === todayStr()).length;
-  const closest = AXES.map(a => ({ a, reste: MJ.gauges[a].seuil - P.gauges[a] })).sort((x, y) => x.reste - y.reste)[0];
-  $("#home-etat").innerHTML = `
-    <img class="okuba-deco" src="assets/okuba/okuba-25.png" alt="" aria-hidden="true">
-    <h3>${icon("clipboard")} L'état du village, en un coup d'œil</h3>
-    <ul>
-      <li>${icon("house")} ${MJ.residents.length} habitants présents · ${icon("potins")} ${P.potins} Potins</li>
-      <li>${icon("check")} ${today} pointage(s) aujourd'hui · ${icon("clipboard")} ${enCours} mission(s) en cours</li>
-      <li>${icon("curtains")} ${MJ.shop.offers.length} apartés proposés à la boutique · ${icon("heart-scale")} ${P.watched.length} souvenir(s)</li>
-      ${P.pendingApartes.length ? `<li>${icon("hourglass")} ${P.pendingApartes.length} demande(s) d'aparté chez le MJ — la scène s'écrit de son côté…</li>` : ""}
-      ${P.arrivalsPending ? `<li class="alert">${icon("lucky-egg")} ${P.arrivalsPending} arrivée en attente d'annonce par le MJ !</li>` : ""}
-      <li>${icon("miracle-seed")} Prochaine arrivée la plus proche : axe ${MJ.gauges[closest.a].label} (plus que ${closest.reste} point(s))</li>
-    </ul>`;
+  /* La carte « L'état du village, en un coup d'œil » a été RETIRÉE
+     le 2026-12-02 au soir à la demande du joueur (il ne la lisait
+     jamais) : simple affichage, aucune donnée ni mécanique n'en
+     dépendait — les écrans détaillés gardent toutes les infos. */
 }
 /* Carte d'annonce de l'accueil : un aparté livré et pas encore regardé
    attend le joueur. Le bouton joue la scène directement (lecteur VN) ;
@@ -5396,15 +5386,30 @@ setInterval(() => {
    déclenche aucune arrivée. Réserve (P.quiz.reserve, max 2) : colis
    gagnés sans équipe éligible, envoyables depuis l'accueil ou le
    tableau des missions. */
-/* ── Catalogue des colis — 20 colis validés par le joueur
-   (2026-12-02), en trois raretés : 14 simples, 3 rares, 3
-   légendaires. Remplace l'ancien catalogue de 16 : `coupdepouce`,
-   `adresse`, `dore` et `surprise` ont disparu — il n'existe plus
-   AUCUN colis d'affinité, et le modèle « renforcé » (boosted) est
-   abandonné : une entrée de réserve / un colis attaché ne porte
-   plus que son id. Les Baies et les cartes de japonais entrent
-   dans les récompenses (panier, sauvages, recolte, royale,
-   egaree, duo, rapport). ── */
+/* ── Catalogue des colis — 30 colis (2026-12-02), en trois
+   raretés : 19 simples, 7 rares, 4 légendaires. Base de 20 colis
+   validés par le joueur : `coupdepouce`, `adresse`, `dore` et
+   `surprise` ont disparu — il n'existe plus AUCUN colis
+   d'affinité, et le modèle « renforcé » (boosted) est abandonné :
+   une entrée de réserve / un colis attaché ne porte plus que son
+   id. Les Baies et les cartes de japonais entrent dans les
+   récompenses (panier, sauvages, recolte, royale, egaree, duo,
+   rapport). S'y ajoute la famille « Relations » (10 colis,
+   validée par le joueur le 2026-12-02 au soir) : des colis
+   d'ambiance d'équipe dont l'effet joue sur l'entente ENTRE LES
+   COÉQUIPIERS de la mission — tiré par le MJ au moment de
+   l'envoi (contrat guetteur, étape 6bis) et raconté par la scène
+   de retour. Côté appli : aucun montant, aucune jauge, et la
+   matrice des relations n'est JAMAIS modifiée ni affichée ; elle
+   n'est lue (via relationLevel) que pour l'éligibilité à l'envoi
+   des deux colis réservés. `famille: "relations"` marque la
+   famille ; `pairMin` / `pairMax` portent le seuil de paire des
+   colis réservés (Duo complice : au moins une paire d'équipiers
+   à 6 ou plus ; Lettre d'excuses : au moins une paire à 4 ou
+   moins). Répartition aux paliers (équilibrage MJ) : les cinq
+   petits colis du quotidien en simple ; les deux colis réservés,
+   la rumeur (pile ou face) et la photo d'équipe en rare ; la
+   Médiation d'Okuba — sans risque — en légendaire. ── */
 const COLIS = {
   encas:    { emoji: "🍙", label: "Encas partagé", tag: "simple", desc: "+10 Potins à la récupération de la mission" },
   dessert:  { emoji: "🍰", label: "Dessert du village", tag: "simple", desc: "+25 Potins à la récupération de la mission" },
@@ -5425,11 +5430,21 @@ const COLIS = {
   egaree:   { emoji: "🃏", label: "Carte égarée", tag: "rare", desc: "À la récupération, 1 carte de japonais non possédée du set en cours rejoint ta collection (si le set est complet : +10 Baies)" },
   proteine: { emoji: "🥤", label: "Boisson protéinée", tag: "legendaire", desc: "+1 point de parcours pour un membre de l'équipe, au choix (via le MJ)" },
   rapport:  { emoji: "📋", label: "Rapport d'entraînement", tag: "legendaire", desc: "+1 point de parcours pour CHAQUE membre de l'équipe, à la récupération (via le MJ)" },
-  duo:      { emoji: "🎴", label: "Duo de cartes", tag: "legendaire", desc: "À la récupération, 2 cartes de japonais non possédées du set en cours rejoignent ta collection (repli : +10 Baies par carte manquante)" }
+  duo:      { emoji: "🎴", label: "Duo de cartes", tag: "legendaire", desc: "À la récupération, 2 cartes de japonais non possédées du set en cours rejoignent ta collection (repli : +10 Baies par carte manquante)" },
+  gouter:     { emoji: "🍪", label: "Goûter partagé", tag: "simple", famille: "relations", desc: "Un petit goûter à partager en route entre coéquipiers — de quoi réchauffer l'ambiance d'équipe" },
+  cadeau:     { emoji: "🎁", label: "Cadeau surprise", tag: "simple", famille: "relations", desc: "Un cadeau surprise pour un coéquipier : l'intention réchauffe l'ambiance… quand elle tombe juste" },
+  piquenique: { emoji: "🥪", label: "Pique-nique improvisé", tag: "simple", famille: "relations", desc: "Une pause pique-nique improvisée, pour souffler ensemble au milieu de la mission" },
+  rate:       { emoji: "🧦", label: "Cadeau raté", tag: "simple", famille: "relations", desc: "Un cadeau choisi avec amour mais à côté de la plaque : ça peut attendrir… ou agacer" },
+  boisson:    { emoji: "🍵", label: "Boisson de l'amitié", tag: "simple", famille: "relations", desc: "Une boisson chaude à partager : l'amitié se réchauffe autour d'une tasse" },
+  complice:   { emoji: "🤝", label: "Duo complice", tag: "rare", famille: "relations", pairMin: 6, desc: "Pour les équipes déjà très complices : un moment à deux qui peut souder encore plus fort" },
+  excuses:    { emoji: "✉️", label: "Lettre d'excuses", tag: "rare", famille: "relations", pairMax: 4, desc: "Une lettre pour recoller les morceaux dans une équipe fâchée" },
+  rumeur:     { emoji: "👂", label: "Rumeur croustillante", tag: "rare", famille: "relations", desc: "Okuba laisse traîner une rumeur croustillante… pile ou face pour l'ambiance de l'équipe" },
+  photoequipe:{ emoji: "🤳", label: "Photo d'équipe", tag: "rare", famille: "relations", desc: "L'équipe prend une photo souvenir ensemble (Galerie) — et poser côte à côte, ça rapproche" },
+  mediation:  { emoji: "🕊️", label: "Médiation d'Okuba", tag: "legendaire", famille: "relations", desc: "Okuba en personne vient apaiser l'équipe : ambiance adoucie à coup sûr, et protégée jusqu'au retour" }
 };
-const COLIS_SIMPLES = ["encas", "dessert", "piece", "aimant", "panier", "sauvages", "recolte", "outil", "carte", "sablier", "ramen", "lettre", "potin", "photo"];
-const COLIS_RARES = ["royale", "fusee", "egaree"];
-const COLIS_LEGENDAIRES = ["proteine", "rapport", "duo"];
+const COLIS_SIMPLES = ["encas", "dessert", "piece", "aimant", "panier", "sauvages", "recolte", "outil", "carte", "sablier", "ramen", "lettre", "potin", "photo", "gouter", "cadeau", "piquenique", "rate", "boisson"];
+const COLIS_RARES = ["royale", "fusee", "egaree", "complice", "excuses", "rumeur", "photoequipe"];
+const COLIS_LEGENDAIRES = ["proteine", "rapport", "duo", "mediation"];
 const COLIS_RESERVE_MAX = 2;
 const COLIS_MIN_RESTANT_MS = 3600000; // amendement n°1 : au moins 1 h avant la fin de la mission
 const QUIZ_BAIES_REWARD = 5; // bonne réponse au quiz d'Okuba : +5 BAIES, créditées par l'appli au moment de la réponse (décision du joueur, 2026-12-02 — l'étude finance les boosters, en complément des crédits MJ). Un échec ne crédite rien.
@@ -5461,11 +5476,64 @@ function colisTargets() {
     .filter(x => x.m)
     .sort((a, b) => a.st.endsAt - b.st.endsAt);
 }
+/* ── Éligibilité « Relations » à l'envoi (2026-12-02) ──
+   Un colis de la famille Relations se partage entre coéquipiers :
+   il exige une équipe d'AU MOINS 2 Pokémon. Les deux colis
+   réservés exigent en plus une paire d'équipiers dont l'entente
+   franchit leur seuil — lue via relationLevel() dans la matrice
+   MJ, JAMAIS affichée : les messages de refus sont neutres et ne
+   révèlent aucun chiffre. L'appli ne modifie jamais la matrice :
+   l'effet du colis est tiré et appliqué par le MJ à l'envoi. */
+function colisIsRelations(id) { const d = COLIS[id]; return !!(d && d.famille === "relations"); }
+function teamPairs(team) {
+  const out = [];
+  for (let i = 0; i < team.length; i++) for (let j = i + 1; j < team.length; j++) out.push([team[i], team[j]]);
+  return out;
+}
+/* Message de refus si la mission `st` ne peut pas recevoir ce
+   colis ; null si elle le peut — ou si le colis n'est pas de la
+   famille Relations (aucune condition supplémentaire). */
+function colisRelationsRefus(colisId, st) {
+  const d = COLIS[colisId];
+  if (!d || d.famille !== "relations") return null;
+  const team = st ? missionTeam(st) : [];
+  if (team.length < 2) return "Ce colis se partage : il faut une équipe d'au moins 2 Pokémon.";
+  const pairs = teamPairs(team);
+  if (typeof d.pairMin === "number" && !pairs.some(([a, b]) => relationLevel(a, b) >= d.pairMin)) return "Ce colis a besoin d'une équipe déjà très complice.";
+  if (typeof d.pairMax === "number" && !pairs.some(([a, b]) => relationLevel(a, b) <= d.pairMax)) return "Ce colis sert à recoller une équipe fâchée.";
+  return null;
+}
+/* Cibles d'un colis DONNÉ : les missions éligibles au sens
+   général (colisTargets), filtrées par les conditions propres
+   au colis (famille Relations). Pour les autres colis, c'est
+   exactement colisTargets(). */
+function colisTargetsFor(colisId) {
+  return colisTargets().filter(({ st }) => colisRelationsRefus(colisId, st) === null);
+}
+/* Quand des missions sont éligibles en général mais AUCUNE pour
+   ce colis Relations : le message neutre qui explique pourquoi
+   (seuil de paire jamais atteint si au moins une équipe a la
+   taille requise ; sinon, équipes trop petites partout).
+   null s'il n'y a aucune cible générale ou si le colis n'est
+   pas de la famille. */
+function colisRelationsNoTargetMessage(colisId) {
+  const d = COLIS[colisId];
+  if (!d || d.famille !== "relations") return null;
+  const targets = colisTargets();
+  if (!targets.length) return null;
+  if (targets.some(({ st }) => missionTeam(st).length >= 2)) {
+    if (typeof d.pairMin === "number") return "Ce colis a besoin d'une équipe déjà très complice.";
+    if (typeof d.pairMax === "number") return "Ce colis sert à recoller une équipe fâchée.";
+  }
+  return "Ce colis se partage : il faut une équipe d'au moins 2 Pokémon.";
+}
 /* Tirage d'un emplacement, trois raretés (catalogue 2026-12-02) :
    5 % de légendaire (inchangé), 15 % de rare (probabilité
    intermédiaire choisie à la refonte : assez fréquent pour être
    vu régulièrement — environ 1 emplacement sur 7 — sans dévaluer
-   les simples), sinon un simple (80 %). */
+   les simples), sinon un simple (80 %). Les pools incluent la
+   famille Relations depuis le catalogue de 30 : les taux par
+   palier sont inchangés. */
 const COLIS_LEG_RATE = 0.05, COLIS_RARE_RATE = 0.15;
 function drawColisSlot(rand) {
   rand = rand || Math.random;
@@ -5538,7 +5606,7 @@ function updateQuizBadge() {
 let quizUI = null;
 function openQuiz() {
   if (!quizReady()) return;
-  quizUI = { step: "question", question: P.quizPool[0], pair: null, chosen: null, mid: null, fromReserve: null, fromReserveColis: null, doneText: "" };
+  quizUI = { step: "question", question: P.quizPool[0], pair: null, chosen: null, mid: null, fromReserve: null, fromReserveColis: null, doneText: "", reserveNote: null };
   $("#quiz-overlay").classList.remove("hidden");
   renderQuiz();
 }
@@ -5587,7 +5655,7 @@ function renderQuiz() {
     return;
   }
   if (q.step === "team") {
-    const targets = colisTargets();
+    const targets = colisTargetsFor(q.chosen.id); // filtrées par les conditions du colis choisi (famille Relations)
     const d = COLIS[q.chosen.id];
     box.innerHTML = `
       <p class="quiz-okuba">${d.emoji} <strong>${d.label}</strong> — à quelle équipe l'envoyer ? (missions en cours, sans colis, à plus d'1 h de leur fin)</p>
@@ -5612,6 +5680,7 @@ function renderQuiz() {
     const d = COLIS[q.chosen.id];
     box.innerHTML = `
       <p class="quiz-verdict ok">📦 En réserve !</p>
+      ${q.reserveNote ? `<p class="quiz-okuba">${q.reserveNote}</p>` : ""}
       <p class="quiz-okuba">${d.emoji} <strong>${d.label}</strong> attend dans la réserve (accueil ou tableau des missions) : tu pourras l'envoyer à une équipe en mission quand tu voudras.</p>
       <button class="action-btn" data-quiz-close="1">Fermer</button>`;
     bindQuizClose(box);
@@ -5675,10 +5744,13 @@ function chooseColis(i) {
 }
 function proceedColisDestination() {
   if (!quizUI || !quizUI.chosen) return;
-  if (colisTargets().length) { quizUI.step = "team"; renderQuiz(); return; }
-  // Aucune équipe éligible : le colis part en réserve (plafond déjà vérifié à la réponse).
+  if (colisTargetsFor(quizUI.chosen.id).length) { quizUI.step = "team"; renderQuiz(); return; }
+  // Aucune équipe éligible POUR CE COLIS : le colis part en réserve (plafond déjà vérifié à la réponse).
+  // Pour un colis Relations dont les conditions ne sont remplies par aucune équipe
+  // en mission, la note neutre explique pourquoi (jamais de chiffre).
   if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = [];
   if (P.quiz.reserve.length < COLIS_RESERVE_MAX) { P.quiz.reserve.push({ id: quizUI.chosen.id }); reviveReserveId(quizUI.chosen.id); }
+  quizUI.reserveNote = colisRelationsNoTargetMessage(quizUI.chosen.id);
   save(); renderHome();
   quizUI.step = "reserveDone"; renderQuiz();
 }
@@ -5692,11 +5764,17 @@ function chooseColisTeam(mid) {
 function openReserveSend(idx) {
   const c = P && P.quiz && Array.isArray(P.quiz.reserve) ? P.quiz.reserve[idx] : null;
   if (!c || !COLIS[c.id]) return;
-  if (!colisTargets().length) { toast("⏳ Aucune équipe en mission éligible pour recevoir un colis (mission en cours, sans colis, à plus d'1 h de sa fin)."); return; }
+  if (!colisTargetsFor(c.id).length) {
+    // Aucune cible pour CE colis : message spécifique neutre si c'est une
+    // condition Relations qui bloque (jamais de chiffre), sinon le message général.
+    const note = colisRelationsNoTargetMessage(c.id);
+    toast(note ? `📦 ${note}` : "⏳ Aucune équipe en mission éligible pour recevoir un colis (mission en cours, sans colis, à plus d'1 h de sa fin).");
+    return;
+  }
   // L'identité du colis (son id) est capturée ici : le retrait
   // de la réserve à l'envoi se fera par identité, jamais par index
   // (l'ordre de la réserve peut changer entre l'ouverture et l'envoi).
-  quizUI = { step: "team", question: null, pair: null, chosen: { id: c.id }, mid: null, fromReserve: idx, fromReserveColis: { id: c.id }, doneText: "" };
+  quizUI = { step: "team", question: null, pair: null, chosen: { id: c.id }, mid: null, fromReserve: idx, fromReserveColis: { id: c.id }, doneText: "", reserveNote: null };
   $("#quiz-overlay").classList.remove("hidden");
   renderQuiz();
 }
@@ -5740,8 +5818,12 @@ function sendColis(mid, colis, extra) {
   /* REVALIDATION complète de l'éligibilité, AVANT toute mutation :
      mission encore en cours, aucun colis déjà attaché (un colis
      arrivé entre-temps n'est jamais écrasé), et au moins 1 h avant
-     la fin (marge de préparation du MJ, amendement n°1). */
-  if (st.status !== "encours" || st.colis || (st.endsAt - Date.now()) < COLIS_MIN_RESTANT_MS) {
+     la fin (marge de préparation du MJ, amendement n°1). Pour la
+     famille Relations s'ajoutent les conditions du colis (équipe
+     ≥ 2, paire-seuil des colis réservés) — revérifiées ici aussi :
+     l'équipe ou la matrice ont pu changer pendant les étapes. */
+  const relRefus = colisRelationsRefus(colis.id, st);
+  if (st.status !== "encours" || st.colis || (st.endsAt - Date.now()) < COLIS_MIN_RESTANT_MS || relRefus) {
     const fromReserve = !!(quizUI && quizUI.fromReserveColis);
     let enReserve = fromReserve;
     // Colis gagné au quiz (pas encore en réserve) : il y part, le
@@ -5753,7 +5835,9 @@ function sendColis(mid, colis, extra) {
       save(); renderHome();
       enReserve = true;
     }
-    toast(`⏳ Envoi annulé : cette équipe n'est plus éligible (mission terminée, colis déjà en route, ou retour dans moins d'1 h). ${enReserve ? "Ton colis est en réserve — il n'est pas perdu." : "Choisis une autre équipe."}`, 4600);
+    toast(relRefus && st.status === "encours" && !st.colis && (st.endsAt - Date.now()) >= COLIS_MIN_RESTANT_MS
+      ? `📦 Envoi annulé : ${relRefus} ${enReserve ? "Ton colis est en réserve — il n'est pas perdu." : "Choisis une autre équipe."}`
+      : `⏳ Envoi annulé : cette équipe n'est plus éligible (mission terminée, colis déjà en route, ou retour dans moins d'1 h). ${enReserve ? "Ton colis est en réserve — il n'est pas perdu." : "Choisis une autre équipe."}`, 4600);
     if (quizUI) {
       quizUI.mid = null;
       quizUI.step = (enReserve && !fromReserve) ? "reserveDone" : "team"; // retour au choix d'équipe (ou confirmation de réserve)
@@ -5831,6 +5915,13 @@ function colisCompletionCalc(mid) {
     case "lettre": out.lines.push(`${head} la lettre est partie avec l'équipe — son retour se lira ici dès que le MJ l'aura déposé`); break;
     case "potin": out.lines.push(`${head} Okuba prépare un potin pour le retour de l'équipe`); break;
     case "photo": out.lines.push(`${head} l'équipe rapportera une photo (Galerie)`); break;
+    // Famille Relations : aucun montant, aucun effet côté appli —
+    // l'effet d'ambiance a été tiré et appliqué par le MJ dès
+    // l'envoi ; la scène de retour (déposée pendant la mission)
+    // le raconte, et se lit via le bloc retour ci-dessous.
+    case "gouter": case "cadeau": case "piquenique": case "rate": case "boisson":
+    case "complice": case "excuses": case "rumeur": case "photoequipe": case "mediation":
+      out.lines.push(`${head} l'ambiance de l'équipe a joué pendant la mission — le retour de l'équipe le racontera`); break;
     // egaree / duo / rapport : aucun montant dans le calcul pur —
     // voir applyColisCompletion (tirage de cartes / input au MJ).
   }
@@ -5956,10 +6047,21 @@ function renderReserveCard() {
   if (!card || !P) return;
   const reserve = (P.quiz && Array.isArray(P.quiz.reserve)) ? P.quiz.reserve : [];
   if (!reserve.length) { card.classList.add("hidden"); card.innerHTML = ""; return; }
+  /* Mise en page en COLONNE (correctif du 2026-12-02 au soir, bug
+     signalé par le joueur avec capture) : l'ancien markup en ligne
+     unique (hérité de la carte aparté, pensée pour UN bouton)
+     écrasait le texte dans une colonne étroite dès que la paire
+     Envoyer/Supprimer par colis occupait le reste de la carte.
+     Désormais : titre sur sa propre ligne, puis UN BLOC PAR COLIS —
+     ligne 1 : icône + nom lisible pleine largeur ; ligne 2 :
+     Envoyer (principal) et Supprimer (secondaire) côte à côte. */
   card.innerHTML = `
-    <span class="aa-emoji">📦</span>
-    <span class="aa-text"><strong>Colis en réserve (${reserve.length}/${COLIS_RESERVE_MAX})</strong><small>${reserve.map(c => { const d = COLIS[c.id]; return d ? `${d.emoji} ${d.label}` : ""; }).filter(Boolean).join(" · ")}</small></span>
-    <span class="reserve-btns">${reserve.map((c, i) => `<span class="reserve-btn-pair"><button class="action-btn aa-btn" data-reserve-send="${i}">Envoyer</button><button class="action-btn aa-btn reserve-del-btn" data-reserve-del="${i}">Supprimer</button></span>`).join("")}</span>`;
+    <div class="reserve-head"><span class="aa-emoji">📦</span><strong class="reserve-card-title">Colis en réserve (${reserve.length}/${COLIS_RESERVE_MAX})</strong></div>
+    ${reserve.map((c, i) => { const d = COLIS[c.id]; return `
+    <div class="reserve-row">
+      <div class="reserve-name">${d ? `${d.emoji} ${d.label}` : c.id}</div>
+      <div class="reserve-actions"><button class="action-btn aa-btn reserve-send-btn" data-reserve-send="${i}">Envoyer</button><button class="action-btn aa-btn reserve-del-btn" data-reserve-del="${i}">Supprimer</button></div>
+    </div>`; }).join("")}`;
   card.classList.remove("hidden");
   card.querySelectorAll("[data-reserve-send]").forEach(b => b.addEventListener("click", () => openReserveSend(+b.dataset.reserveSend)));
   card.querySelectorAll("[data-reserve-del]").forEach(b => b.addEventListener("click", () => askDeleteReserveColis(+b.dataset.reserveDel)));
