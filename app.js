@@ -3937,7 +3937,7 @@ function okubaLineText(id) {
     const arr = costumeLinesOf(m[1]);
     return (Array.isArray(arr) && arr[+m[2]]) ? arr[+m[2]] : null;
   }
-  const l = (okubaLines || []).find(x => x.id === id);
+  const l = (okubaLines || []).find(x => String(x.id) === String(id));
   return l ? l.text : null;
 }
 async function ensureOkubaDay() {
@@ -3951,10 +3951,18 @@ async function ensureOkubaDay() {
   const costume = okubaCostumeToday();
   const cl = costume ? costumeLinesOf(costume) : null;
   const mode = (costume && Array.isArray(cl) && cl.length) ? costume : null;
-  if (okubaDay && okubaDay.date === today && (okubaDay.costume || null) === mode) return;
+  /* Garde anti-tirage empoisonné (bug constaté le 2026-12-04) : un
+     tirage du jour fait depuis une source transitoire (phrases de
+     secours, ids « secours-* ») devient illisible quand la source
+     réelle (table) prend le relais — plus aucune phrase ne se
+     résout et le clic retombe sur le toast de secours jusqu'à
+     04:00. Un tirage n'est donc restauré que si au moins un de ses
+     ids se résout encore en texte ; sinon, on retire le jour. */
+  const dayUsable = (d) => d && d.date === today && (d.costume || null) === mode && Array.isArray(d.drawn) && Array.isArray(d.said) && d.drawn.some(id => okubaLineText(id) != null);
+  if (dayUsable(okubaDay)) return;
   try {
     const saved = JSON.parse(localStorage.getItem(OKUBA_DAY_KEY) || "null");
-    if (saved && saved.date === today && (saved.costume || null) === mode && Array.isArray(saved.drawn) && Array.isArray(saved.said)) { okubaDay = saved; return; }
+    if (dayUsable(saved)) { okubaDay = saved; return; }
   } catch (e) {}
   if (mode) {
     const idxs = costumeLineIndexes(today, mode, cl.length);
