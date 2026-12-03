@@ -84,9 +84,26 @@ img{image-rendering:auto}
    charnière en bas, voyants façon console. */
 #bandeau{
   position:sticky;top:0;z-index:40;
-  background:
+  /* Fond d'en-tête (règles du joueur, 2026-12-03) : image douce en
+     roulement hebdomadaire (variable --bandeau-img posée par
+     applyHeaderBg dans app.js), voile de lisibilité par-dessus, et
+     l'ancien dégradé bleu en secours dessous. ANCRAGE HAUT STRICT
+     (« sans déporter de l'image ») : la couche image est en
+     « 100% auto » — sa taille ne dépend que de la LARGEUR, qui ne
+     change jamais ; quand l'en-tête grandit (nouvelles rangées de
+     jauges), l'image ne se déplace ni ne se recadre ni ne change
+     d'échelle : son bas se dévoile simplement. Les fonds sont
+     générés avec une marge de hauteur pour cela. JAMAIS de
+     « cover » ni de centrage vertical sur cette couche. */
+  background-color:#24466B;
+  background-image:
+    linear-gradient(180deg, rgba(14,24,44,.44) 0%, rgba(14,24,44,.20) 52%, rgba(14,24,44,.36) 100%),
+    var(--bandeau-img, none),
     linear-gradient(115deg, rgba(255,255,255,.13) 0 16%, rgba(255,255,255,0) 34%),
     linear-gradient(180deg,#64809F 0%,#42638C 42%,#2C4E74 78%,#24466B 100%);
+  background-size:100% 100%, 100% auto, 100% 100%, 100% 100%;
+  background-position:top center;
+  background-repeat:no-repeat;
   color:var(--creme);
   padding:10px 12px 12px;
   border-bottom:5px solid #05070C;
@@ -105,7 +122,13 @@ img{image-rendering:auto}
   border-top:1px solid rgba(255,255,255,.18);
 }
 .bandeau-left{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-.bandeau-village{font-family:var(--font-jeu);font-weight:400;font-size:1.05rem;letter-spacing:.5px;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+/* Titre de l'en-tête (règle du joueur, 2026-12-03) : le logo titre
+   de l'accueil repris tel quel (même image, même traitement). */
+.bandeau-village{display:inline-flex;align-items:center;line-height:0}
+.bandeau-logo{height:34px;width:auto;display:block;image-rendering:pixelated;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
+/* Portefeuille (règle du joueur, 2026-12-03) : colonne de droite,
+   Potins en haut et Baies directement en dessous. */
+.bandeau-wallet{display:flex;flex-direction:column;align-items:stretch;gap:4px}
 .ds-leds{display:inline-flex;gap:5px;align-items:center;margin-left:auto;margin-right:2px}
 .ds-leds .led{width:8px;height:8px;border-radius:50%;border:1px solid rgba(0,0,0,.55);box-shadow:0 0 6px currentColor, inset 0 -1px 2px rgba(0,0,0,.45)}
 .ds-leds .led.r{background:#E2483A;color:#E2483A}
@@ -143,6 +166,14 @@ img{image-rendering:auto}
 .mg-plante .mg-fill{background:repeating-linear-gradient(90deg, rgba(255,255,255,.28) 0 5px, rgba(255,255,255,0) 5px 10px), linear-gradient(180deg,#A9C79B,var(--sauge-fonce))}
 .mg-eau .mg-fill{background:repeating-linear-gradient(90deg, rgba(255,255,255,.28) 0 5px, rgba(255,255,255,0) 5px 10px), linear-gradient(180deg,#9CC8DC,var(--eau-fonce))}
 .mg-psy .mg-fill{background:repeating-linear-gradient(90deg, rgba(255,255,255,.28) 0 5px, rgba(255,255,255,0) 5px 10px), linear-gradient(180deg,#B79BD6,var(--psy-fonce))}
+/* Couleurs des jauges des axes futurs (précâblage, 2026-12-03) :
+   la pastille d'un axe débloqué doit être complète dès son
+   apparition — remplissage aux couleurs de son type. */
+.mg-electrik .mg-fill{background:repeating-linear-gradient(90deg, rgba(255,255,255,.28) 0 5px, rgba(255,255,255,0) 5px 10px), linear-gradient(180deg,#F2D06B,#C9A227)}
+.mg-spectre .mg-fill{background:repeating-linear-gradient(90deg, rgba(255,255,255,.28) 0 5px, rgba(255,255,255,0) 5px 10px), linear-gradient(180deg,#9B8BD0,#5E4B8B)}
+.mg-sol .mg-fill{background:repeating-linear-gradient(90deg, rgba(255,255,255,.28) 0 5px, rgba(255,255,255,0) 5px 10px), linear-gradient(180deg,#D9B36C,#A67C44)}
+.mg-normal .mg-fill{background:repeating-linear-gradient(90deg, rgba(255,255,255,.28) 0 5px, rgba(255,255,255,0) 5px 10px), linear-gradient(180deg,#CFC8B8,#8F887A)}
+.mg-feu .mg-fill{background:repeating-linear-gradient(90deg, rgba(255,255,255,.28) 0 5px, rgba(255,255,255,0) 5px 10px), linear-gradient(180deg,#F0A05A,#C25E2E)}
 
 /* ── Structure générale ───────────────────────── */
 #app{
@@ -184,7 +215,24 @@ img{image-rendering:auto}
   background:linear-gradient(180deg,#F6ECD7,#F1E8D2);
   color:var(--texte-doux);font-size:.8rem;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;
 }
-.link-btn{background:none;border:none;color:var(--eau-fonce);font-weight:700;text-decoration:underline;font-size:.85rem}
+/* Pied d'écran au langage DS (volet C n°11) : les mentions vivent
+   dans un panneau crème à cadre DS (papier --ds-paper, liseré
+   --ds-lisere) et « Revoir la scène d'ouverture » devient un petit
+   bouton DS en DotGothic16 — plus de lien bleu souligné façon web.
+   La classe historique .link-btn n'est plus utilisée. */
+.footer-panel{
+  background:linear-gradient(180deg,#FFFFFF,var(--ds-paper) 60%,#F0EDDC);
+  border:var(--ds-frame);border-radius:12px;box-shadow:var(--ds-lisere);
+  padding:8px 13px;color:var(--texte);line-height:1.45;
+}
+.footer-line{display:block}
+.footer-replay-btn{
+  font-family:var(--font-jeu);font-weight:400;letter-spacing:.4px;font-size:.92rem;
+  background:linear-gradient(180deg,var(--nuit-clair),var(--nuit));color:var(--creme);
+  border:var(--ds-frame);border-radius:999px;padding:8px 16px;
+  box-shadow:var(--ds-btn), 0 3px 8px rgba(30,42,68,.25);cursor:pointer;
+}
+.footer-replay-btn:active{transform:translateY(2px);box-shadow:var(--ds-btn-presse), 0 1px 3px rgba(30,42,68,.25)}
 
 /* ── Accueil : LOGO-titre (choix du joueur, 2026-12-01) + bannière ──
    Le titre texte doré (jugé trop discret) est remplacé par le logo
@@ -271,6 +319,19 @@ img{image-rendering:auto}
 .bc-banner-caption small{opacity:.88;font-size:.82rem}
 .big-choice.opening{background:linear-gradient(150deg,#D98E63,var(--terre) 55%,var(--terre-fonce));color:#FFF7EA}
 .opening-cta{margin-top:14px}
+/* ── Harmonisation Bible Graphique, volet B (écart n°3, 2026-12-03) :
+   les cartes d'action de l'accueil reçoivent un FOND ILLUSTRÉ plein
+   cadre (aquarelle / vignettes) sous un voile de lisibilité teinté
+   de la couleur historique de chaque carte ; le contenu (texte,
+   sprites d'équipe, chevron, Okuba) passe au-dessus, inchangé. */
+.home-card-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;image-rendering:auto;z-index:0;pointer-events:none}
+.home-card-veil{position:absolute;inset:0;z-index:0;pointer-events:none}
+.opening-veil{background:linear-gradient(100deg, rgba(94,42,20,.90) 26%, rgba(94,42,20,.66) 62%, rgba(94,42,20,.48))}
+.missions-veil{background:linear-gradient(100deg, rgba(24,38,56,.94) 28%, rgba(24,38,56,.76) 62%, rgba(24,38,56,.48))}
+.progress-veil{background:linear-gradient(100deg, rgba(255,253,246,.95) 32%, rgba(255,253,246,.84) 68%, rgba(255,253,246,.70))}
+.big-choice.opening{overflow:hidden}
+.big-choice.opening>*:not(.home-card-bg):not(.home-card-veil){position:relative;z-index:1}
+.big-choice.opening::after{z-index:1}
 /* La carte « État du village » (.home-etat) a été retirée le
    2026-12-02 au soir à la demande du joueur : ses règles CSS
    spécifiques partent avec elle. */
@@ -470,8 +531,9 @@ img{image-rendering:auto}
   border:2.5px solid var(--ink);border-radius:999px;
   box-shadow:0 0 0 2px var(--ds-paper), 0 0 0 3.5px var(--ink);
 }
-/* Mention de synchro discrète (pied de page, état de secours seulement). */
-#sync-note{display:block;font-size:.72rem;color:#8A8FA3;margin-top:3px}
+/* Mention de synchro (pied de page, état de secours seulement) —
+   intégrée au panneau crème DS du pied (volet C n°11). */
+#sync-note{display:block;font-size:.72rem;color:var(--texte-doux);margin-top:3px}
 #sync-note.hidden{display:none}
 .drink-btn small{display:block;font-size:.72rem;opacity:.75;font-weight:400;margin-top:2px}
 /* ── Icônes pixel art de l'interface (2026-12-01) : objets officiels
@@ -646,6 +708,44 @@ img{image-rendering:auto}
   width:38px;height:38px;flex:none;padding:0;object-fit:cover;image-rendering:auto;
   background:rgba(255,253,246,.94);border:2px solid var(--ink);border-radius:9px;
 }
+/* ── Harmonisation Bible Graphique, volet B (écart n°5, 2026-12-03) :
+   onglets du village et boutons-panneaux en PLEIN CADRE — le fond
+   large illustré (assets/nav-wide/*.webp, 2240×1120) couvre tout le
+   bouton, le libellé passe en surimpression sur pastille sombre
+   (voile de lisibilité), dans l'esprit des .piece-btn de la maison.
+   Le .vtab nav-bazar est lui aussi branché en plein cadre
+   (assets/nav-wide/bazar.webp, rider du lot « Prix fixes + Fête »,
+   2026-12-03) : tous les onglets du village sont en vtab-wide. */
+.vtab.vtab-wide{
+  position:relative;overflow:hidden;min-height:60px;padding:10px 12px;
+}
+.vtab .vtab-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;image-rendering:auto;z-index:0}
+.vtab .vtab-veil{
+  position:absolute;inset:0;z-index:0;pointer-events:none;
+  background:linear-gradient(90deg, rgba(15,20,35,.52), rgba(15,20,35,.16) 58%, rgba(15,20,35,.04));
+}
+.vtab.vtab-wide .nav-label{
+  position:relative;z-index:1;
+  background:rgba(15,20,35,.74);color:#FFFDF6;text-shadow:0 1px 2px rgba(0,0,0,.5);
+  padding:5px 11px;border-radius:999px;font-size:.9rem;line-height:1.25;
+}
+/* État actif toujours distinguishable sur fond illustré : anneau
+   doré intérieur + pastille de libellé dorée au texte sombre. */
+.vtab.vtab-wide.active{
+  box-shadow:inset 0 0 0 3.5px var(--dore-clair), inset 0 0 0 7px rgba(19,28,48,.55), 0 3px 0 rgba(18,21,29,.85), 0 5px 10px rgba(30,42,68,.12);
+}
+.vtab.vtab-wide.active .nav-label{background:var(--dore);color:var(--nuit-fonce);text-shadow:none}
+.buy-btn.nav-panel-btn{position:relative;overflow:hidden;min-height:62px;padding:10px 14px}
+.buy-btn.nav-panel-btn::before{
+  content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
+  background:linear-gradient(90deg, rgba(15,20,35,.60), rgba(15,20,35,.22) 55%, rgba(15,20,35,.06));
+}
+.buy-btn.nav-panel-btn .nav-wide-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;image-rendering:auto;z-index:0}
+.buy-btn.nav-panel-btn .nav-panel-label{
+  position:relative;z-index:1;
+  background:rgba(15,20,35,.74);color:#FFFDF6;text-shadow:0 1px 2px rgba(0,0,0,.5);
+  padding:5px 12px;border-radius:999px;line-height:1.3;
+}
 .vpanel{animation:fadein .25s ease}
 @keyframes fadein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 
@@ -766,7 +866,7 @@ img{image-rendering:auto}
 }
 .mission-cat.cat-dispo{background:linear-gradient(180deg,#BCD2B6,var(--sauge) 80%)}
 .mission-cat.cat-encours{background:linear-gradient(180deg,#F2DE9E,var(--dore-clair) 82%)}
-.mission-cat.cat-terminee{background:linear-gradient(180deg,#5A6E8C,#44546E 82%);color:var(--creme)}
+.mission-cat.cat-terminee{background:linear-gradient(180deg,#2C3D5F,#1E2A44 82%);color:var(--creme)}
 /* Bannière « Terminées » DÉPLIABLE : c'est un bouton (la liste est
    cachée par défaut, chevron ▸/▾ à côté du titre). */
 .mission-cat.cat-toggle{cursor:pointer}
@@ -902,12 +1002,14 @@ img{image-rendering:auto}
    délais décalés d'un sprite à l'autre ; au repos (aucune
    mission), pas de sprites et mention sobre. */
 .home-missions-card{
+  position:relative;overflow:hidden;
   display:flex;align-items:center;gap:12px;margin-top:14px;width:100%;
   text-align:left;cursor:pointer;font:inherit;
   background:linear-gradient(150deg,#2E4A6B,#22354D 55%,#182638);color:#FFF3E2;
   border:var(--ds-frame);border-radius:var(--radius);
   box-shadow:var(--ds-lisere), 0 4px 14px rgba(30,42,68,.25);padding:13px 14px;
 }
+.home-missions-card>*:not(.home-card-bg):not(.home-card-veil){position:relative;z-index:1}
 .home-missions-card .aa-emoji{font-size:1.7rem}
 .home-missions-card .aa-text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
 .home-missions-card .aa-text strong{font-family:var(--font-jeu);font-weight:400;font-size:1.15rem;letter-spacing:.4px}
@@ -1076,6 +1178,10 @@ img{image-rendering:auto}
   margin-bottom:6px;
 }
 .lieu-hero-img{display:block;width:100%;height:190px;object-fit:cover;image-rendering:pixelated}
+/* Pièce verrouillée (écart n°4, volet B) : même désaturation que le
+   hub .piece-locked — l'illustration de la pièce ouvre l'écran,
+   cadenas + nom en surimpression dans .lieu-hero-text. */
+.lieu-hero-locked .lieu-hero-img{filter:grayscale(1) brightness(.72)}
 .lieu-hero-text{
   position:absolute;left:0;right:0;bottom:0;padding:30px 14px 10px;
   background:linear-gradient(180deg,transparent,rgba(20,24,38,.85) 58%);color:#FAF5E9;
@@ -1156,15 +1262,25 @@ img{image-rendering:auto}
 /* — Mode pause (2026-12-02) : bandeau d'accueil discret + carte et
    interrupteur de l'écran des saisies. — */
 .home-pause-banner{display:flex;align-items:center;gap:10px;margin-top:14px;background:linear-gradient(150deg,#2c3a5e,#1E2A44);color:#FAF5E9;border:2px solid #7FB3C8;border-radius:var(--radius);padding:11px 14px;font-size:.95rem}
-.home-pause-banner .hpb-ico{font-size:1.4rem}
+.home-pause-banner .hpb-ico{font-size:1.4rem;line-height:1;display:inline-flex}
+.home-pause-banner .hpb-ico .pix-icon{width:1.3em;height:1.3em}
 .pause-card{border:2px solid #7FB3C8}
 .pause-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:8px}
-.pause-switch{display:inline-flex;align-items:center;gap:10px;border:2px solid var(--nuit);background:#fff;color:var(--nuit);border-radius:999px;padding:7px 14px 7px 8px;font-weight:800;font-size:.95rem;cursor:pointer}
-.pause-switch-knob{width:34px;height:20px;border-radius:999px;background:#c8cede;position:relative;flex:none;transition:background .2s}
-.pause-switch-knob::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:left .2s}
-.pause-switch.on{background:var(--nuit);color:#fff}
-.pause-switch.on .pause-switch-knob{background:#7FB3C8}
-.pause-switch.on .pause-switch-knob::after{left:16px}
+/* Contrôle segmenté DS du Mode pause (volet C n°12, remplace
+   l'interrupteur générique .pause-switch, supprimé) : deux boutons
+   à cadre DS dans une fenêtre papier ; l'état courant est enfoncé
+   (dégradé bleu nuit, ombre interne --ds-btn-presse). */
+.pause-segmented{display:inline-flex;background:var(--ds-paper);border:var(--ds-frame);border-radius:12px;box-shadow:var(--ds-lisere);padding:4px;gap:4px}
+.pause-seg-btn{
+  font-family:var(--font-jeu);font-weight:400;letter-spacing:.4px;font-size:.95rem;
+  background:transparent;color:var(--nuit);border:2px solid transparent;border-radius:8px;
+  padding:8px 13px;cursor:pointer;
+}
+.pause-seg-btn.is-active{
+  background:linear-gradient(180deg,var(--nuit-clair),var(--nuit));color:var(--creme);
+  border-color:var(--ink-deep);box-shadow:var(--ds-btn-presse);
+}
+.pause-seg-btn:not(.is-active):active{transform:translateY(1px)}
 .pause-state{margin:0;font-size:.9rem;color:var(--nuit)}
 .home-event-banner .aa-emoji{font-size:1.7rem}
 .home-event-banner .aa-text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
@@ -1344,12 +1460,14 @@ img{image-rendering:auto}
    chiffres RÉELS, pas une carte du village. Même gabarit que les
    autres encarts (aa-emoji / aa-text / chevron). */
 .home-progress-card{
+  position:relative;overflow:hidden;
   display:flex;align-items:center;gap:12px;margin-top:14px;width:100%;
   text-align:left;cursor:pointer;font:inherit;
   background:linear-gradient(180deg,#FFFFFF,var(--ds-paper) 65%,#EFE7CF);color:var(--nuit);
   border:var(--ds-frame);border-radius:var(--radius);
   box-shadow:inset 0 0 0 2px rgba(201,162,39,.35), 0 4px 14px rgba(30,42,68,.13);padding:13px 14px;
 }
+.home-progress-card>*:not(.home-card-bg):not(.home-card-veil){position:relative;z-index:1}
 .home-progress-card .aa-emoji{font-size:1.7rem}
 .home-progress-card .aa-text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
 .home-progress-card .aa-text strong{font-family:var(--font-jeu);font-weight:400;font-size:1.15rem;letter-spacing:.4px}
@@ -1520,6 +1638,22 @@ button.colis-card:active{transform:translateY(2px);box-shadow:none}
   border:var(--ds-frame);border-radius:var(--radius);padding:10px 12px;margin-bottom:12px;
 }
 .reserve-title{font-family:var(--font-jeu);font-weight:400;letter-spacing:.4px;margin-bottom:6px}
+/* GRANDS CHANTIERS — choix de l'aspect de vie (refonte 2026-12-03) :
+   bandeau du tableau des missions + fenêtre de choix des aspects. */
+.chantier-choice-strip{
+  background:linear-gradient(165deg,#EAF6E3,#CFEBC4 150%);
+  border:var(--ds-frame);border-radius:var(--radius);padding:10px 12px;margin-bottom:12px;
+}
+.chantier-choice-note{margin:4px 0 8px;line-height:1.45}
+.chantier-aspect-btn{
+  display:flex;align-items:center;gap:12px;width:100%;text-align:left;
+  background:var(--hatch-widget-surface,#fff);border:var(--ds-frame);border-radius:var(--radius);
+  padding:12px 14px;margin:8px 0;cursor:pointer;font:inherit;color:inherit;
+}
+.chantier-aspect-btn:active{transform:translateY(2px)}
+.chantier-aspect-emoji{font-size:28px;line-height:1}
+.chantier-aspect-text{display:flex;flex-direction:column;gap:2px}
+.chantier-aspect-text small{opacity:.75}
 /* flex-wrap (correctif 2026-12-02 au soir, même famille de bug
    que la carte d'accueil) : à largeur téléphone, le nom et les
    deux boutons ne tiennent pas sur une ligne — le nom passe en
@@ -1938,26 +2072,38 @@ button.colis-card:active{transform:translateY(2px);box-shadow:none}
   background:linear-gradient(180deg,#A78BFA,#7C3AED 60%,#5B21B6);
   border:3px solid #3B1173;box-shadow:0 4px 0 #3B1173, inset 0 2px 0 rgba(255,255,255,.5);
 }
+/* ── Plein cadre (écart n°2, volet B, 2026-12-03) : l'illustration
+   couvre TOUT le bouton (span d'art en absolu), le libellé + le
+   chevron passent en surimpression sur un voile dégradé bas, dans
+   l'esprit des .piece-btn du menu maison. Le split Examen|Révision
+   garde ses deux zones tactiles distinctes. */
 .biblio-half{
+  position:relative;overflow:hidden;justify-content:flex-end;
   flex:1;display:flex;flex-direction:column;cursor:pointer;color:#FFF9EF;padding:0;font:inherit;
   background:transparent;border:0;min-width:0;
 }
 .biblio-half:active{background:rgba(255,255,255,.16)}
 .biblio-half-rev{border-left:2.5px solid rgba(255,255,255,.55)}
-.biblio-half-art{flex:1;min-height:52px;background-size:cover;background-position:center;box-shadow:inset 0 -8px 12px rgba(59,17,115,.35)}
+.biblio-half-art{position:absolute;inset:0;background-size:cover;background-position:center;box-shadow:inset 0 -8px 12px rgba(59,17,115,.35)}
 .biblio-half-label{
-  font-family:var(--font-jeu);font-size:1.05rem;letter-spacing:.4px;padding:6px 2px 8px;
-  text-shadow:0 2px 0 rgba(40,10,90,.45);
+  position:relative;z-index:1;
+  font-family:var(--font-jeu);font-size:1.05rem;letter-spacing:.4px;padding:20px 2px 8px;
+  text-shadow:0 2px 0 rgba(40,10,90,.45), 0 1px 4px rgba(0,0,0,.5);
+  background:linear-gradient(180deg, rgba(40,10,90,0) 0%, rgba(40,10,90,.55) 55%, rgba(40,10,90,.82) 100%);
 }
+.biblio-half-chev{font-weight:700;opacity:.85}
 .biblio-big{
+  position:relative;justify-content:flex-end;
   display:flex;flex-direction:column;cursor:pointer;font:inherit;color:#FFF9EF;padding:0;
   border-radius:18px;overflow:hidden;min-height:96px;
 }
 .biblio-big:active{transform:translateY(3px)}
-.biblio-big-art{flex:1;min-height:52px;background-size:cover;background-position:center}
+.biblio-big-art{position:absolute;inset:0;background-size:cover;background-position:center}
 .biblio-big-label{
-  font-family:var(--font-jeu);font-size:1.18rem;letter-spacing:.4px;padding:6px 4px 8px;
-  text-shadow:0 2px 0 rgba(0,0,0,.35);
+  position:relative;z-index:1;
+  font-family:var(--font-jeu);font-size:1.18rem;letter-spacing:.4px;padding:20px 4px 8px;
+  text-shadow:0 2px 0 rgba(0,0,0,.35), 0 1px 4px rgba(0,0,0,.5);
+  background:linear-gradient(180deg, rgba(10,20,40,0) 0%, rgba(10,20,40,.50) 55%, rgba(10,20,40,.78) 100%);
 }
 .biblio-album{
   background:linear-gradient(180deg,#6FC3FF,#2E7CD6 60%,#1D4E9E);
@@ -1965,17 +2111,29 @@ button.colis-card:active{transform:translateY(2px);box-shadow:none}
 }
 .biblio-album:active{box-shadow:0 1px 0 #14335F}
 .biblio-album .biblio-big-art{box-shadow:inset 0 -8px 12px rgba(20,51,95,.35)}
+.biblio-album .biblio-chev{
+  position:absolute;top:8px;right:10px;z-index:1;
+  width:32px;height:32px;display:flex;align-items:center;justify-content:center;
+  background:rgba(15,35,70,.62);border-radius:50%;color:#FFF9EF;line-height:1;
+}
 .biblio-troph{
-  grid-column:1 / -1;flex-direction:row;align-items:center;gap:12px;min-height:68px;padding:8px 14px 8px 8px;
+  grid-column:1 / -1;flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;min-height:76px;padding:10px 14px;
   background:linear-gradient(180deg,#FFE066,#F5A623 60%,#D9820F);
   border:3px solid #8A5410;box-shadow:0 4px 0 #8A5410, inset 0 2px 0 rgba(255,255,255,.55);
 }
 .biblio-troph:active{box-shadow:0 1px 0 #8A5410}
 .biblio-troph-art{
-  flex:none;width:92px;height:52px;border-radius:10px;background-size:cover;background-position:center;
-  box-shadow:inset 0 0 0 2px rgba(138,84,16,.45);
+  position:absolute;inset:0;background-size:cover;background-position:center;
 }
-.biblio-troph .biblio-big-label{flex:1;text-align:left;padding:0;text-shadow:0 2px 0 rgba(122,62,4,.5)}
+.biblio-troph .biblio-big-label{
+  flex:none;text-align:left;padding:5px 13px;text-shadow:0 2px 0 rgba(122,62,4,.5);
+  background:rgba(90,45,0,.58);border-radius:999px;color:#FFF9EF;
+}
+.biblio-troph .biblio-chev{
+  position:relative;z-index:1;margin-left:auto;
+  width:34px;height:34px;display:flex;align-items:center;justify-content:center;
+  background:rgba(90,45,0,.58);border-radius:50%;color:#FFF9EF;line-height:1;
+}
 .biblio-chev{font-size:1.7rem;font-weight:700;flex:none}
 
 /* Pokédex VERT à la Bibliothèque (façon maquette validée) */
@@ -2125,3 +2283,59 @@ svg.gauge-silhouette{filter:none}
 .piece-type-nom{margin-top:-6px;background:#FFFDF6;color:var(--nuit);font-size:.62rem;font-weight:800;letter-spacing:.6px;text-transform:uppercase;padding:2px 8px;border-radius:20px;border:2px solid #E8D9B5;box-shadow:0 3px 7px rgba(30,42,68,.25)}
 .piece-btn.piece-locked .piece-illu{filter:grayscale(1) brightness(.72)}
 .piece-btn.piece-locked .piece-cercle{filter:grayscale(.85);opacity:.85}
+
+/* ═══ FÊTE DU VILLAGE (2026-12-03) ═══
+   Carte dédiée de la Boutique (liseré doré, comme un événement),
+   encart d'accueil « Démarrer la fête » (base .home-aparte-card,
+   accent doré) et ruban des souvenirs de Fête. Correction au
+   rebasage : .home-fete-card repasse le texte en couleur sombre
+   (--nuit) — la base .home-aparte-card pose un texte clair sur
+   fond rouge foncé, illisible sur le dégradé clair de la Fête. */
+.fete-card{border:2px solid #C9A227;background:linear-gradient(180deg,#FFFDF4,#FBF3DC)}
+.home-fete-card{border:2px solid #C9A227;background:linear-gradient(90deg,#FFFDF4,#F7EBC8);color:var(--nuit)}
+.fete-ribbon{background:#C9A227}
+/* ── VISITES SURPRISE (2026-12-03) ──
+   Carte d'accueil visite (base .home-aparte-card, accent sauge —
+   famille des cartes d'accueil, Bible Graphique §4), carte bon de
+   fête gratuite à la Boutique (base .aparte-card, liseré doré
+   comme .fete-card) et ruban des souvenirs de visite. */
+.home-visite-card{border:2px solid var(--sauge-fonce);background:linear-gradient(90deg,#F4F8F0,#E4EFE0);color:var(--nuit)}
+.voucher-card{border:2px solid #C9A227;background:linear-gradient(180deg,#FFFDF4,#FBF3DC)}
+.voucher-confirm-note{margin-top:8px}
+.voucher-confirm-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.visite-ribbon{background:var(--sauge-fonce)}
+
+/* ── DÉPART / PLAFOND 5 PAR TYPE (2026-12-03, refonte « Départ +
+   lettres ») ───────────────────────────────────────────────────
+   Carte de choix de départ de l'accueil, carte « Un échange au
+   village », boîte aux lettres et pastille Parti du Registre et
+   des Absents. Palette Bible Graphique §4 (sauge / bleu nuit /
+   crème), titres en police de jeu comme les autres cartes
+   d'accueil. */
+/* Colonne OBLIGATOIRE : la base .home-aparte-card est un flex
+   LIGNE pensé pour un bouton — sans ce passage en colonne, le
+   texte de la carte est écrasé en file étroite et la grille des
+   candidats déborde de la carte. */
+.home-depart-choice-card { flex-direction: column; align-items: stretch; border: 2px solid var(--sauge-fonce); background: linear-gradient(180deg, #F4F8F0, #E4EFE0); color: var(--nuit); }
+.depart-choice-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.depart-choice-title { font-family: var(--font-jeu); font-weight: 400; font-size: 1.15rem; letter-spacing: .4px; }
+.depart-choice-note { margin: 4px 0 10px; line-height: 1.45; }
+.depart-cands { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.depart-cand { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border: 2px solid var(--sauge); border-radius: 12px; background: #fff; cursor: pointer; color: var(--texte); }
+.depart-cand img { width: 56px; height: 56px; image-rendering: pixelated; }
+.depart-cand-name { font-weight: 700; }
+.depart-confirm { margin-top: 10px; padding: 10px; border: 2px dashed var(--sauge-fonce); border-radius: 12px; background: #fff; }
+.depart-confirm-btns { display: flex; gap: 8px; margin-top: 8px; }
+.depart-sent { margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: #e6f4e6; line-height: 1.45; }
+.status-pill.parti { background: var(--nuit); color: #fff; }
+/* Carte « Un échange au village » (scène d'échange prête ou relisible) */
+.home-departure-card{border:2px solid var(--sauge-fonce);background:linear-gradient(90deg,#F4F8F0,#E4EFE0);color:var(--nuit)}
+/* Boîte aux lettres : carte d'accueil (badge non-lues), liste et lecteur lettre */
+.home-mailbox-card{border:2px solid var(--dore-fonce);background:linear-gradient(90deg,#FBF3DC,#F7EBC8);color:var(--nuit);cursor:pointer;text-align:left;width:100%}
+.mailbox-badge{display:inline-block;min-width:1.5em;text-align:center;background:#D83828;color:#fff;border-radius:999px;padding:0 6px;font-weight:700}
+.letter-row{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;background:var(--carte);border:2px solid var(--bord-carte);border-radius:12px;padding:10px 12px;margin-bottom:8px;cursor:pointer;color:var(--texte)}
+.letter-row.unread{border-color:var(--dore-fonce);background:#FBF3DC}
+.letter-row-meta{font-size:.85rem;color:var(--texte-doux)}
+.letter-box{background:#FBF9EF}
+.letter-meta{font-size:.9rem;color:var(--texte-doux);margin-bottom:10px}
+.letter-text{white-space:pre-wrap;line-height:1.6}

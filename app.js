@@ -46,6 +46,30 @@ const OKUBA_VN_EXPRS = ["neutre", "sourire", "rire", "serieux", "surpris", "gene
 const okubaVnArt = expr => "assets/okuba-vn/okuba-vn-" + (OKUBA_VN_EXPRS.includes(expr) ? expr : "neutre") + ".webp";
 
 const AXES = ["combat", "plante", "eau", "psy"];
+/* Ordre canonique d'AFFICHAGE des axes (en-tête) : les 9 axes du
+   jeu, actifs ou non. La zone des jauges de l'en-tête est pilotée
+   par les DONNÉES (voir renderBandeau) : cet ordre ne sert qu'à
+   trier l'affichage, jamais à décider ce qui s'affiche. */
+const AXES_ORDER = ["combat", "plante", "eau", "psy", "electrik", "spectre", "sol", "normal", "feu"];
+/* GRANDS CHANTIERS — ASPECTS DE VIE (refonte du joueur, 2026-12-03) :
+   l'ordre figé des déblocages est ABANDONNÉ. Le joueur choisit
+   l'aspect de vie qu'il veut améliorer ; chaque aspect vise un axe
+   encore verrouillé et son lieu. La fenêtre de choix (overlay
+   #chantier-overlay) ne liste que les aspects dont l'axe n'est pas
+   encore débloqué (axisUnlocked). Le choix émet l'input
+   `chantier_choix { id, axis, requestedAt, gameDate }` et pose
+   P.chantierChoice ; le guetteur publie ensuite le Grand Chantier
+   correspondant au tableau (difficulté crescendo selon le rang de
+   déblocage : durée 1→5 jours plafond, équipe = moitié du village,
+   compétences requises choisies parmi celles des résidents présents,
+   somme des compétences requises = taille d'équipe). */
+const CHANTIER_ASPECTS = [
+  { axis: "spectre",  aspect: "Mieux dormir",                   lieu: "La chambre", emoji: "🛏️" },
+  { axis: "electrik", aspect: "Marcher davantage",              lieu: "Le moulin",  emoji: "🌾" },
+  { axis: "normal",   aspect: "Reprendre contact avec les gens", lieu: "Le salon",   emoji: "🛋️" },
+  { axis: "feu",      aspect: "Cuisiner maison",                lieu: "La cuisine", emoji: "🍳" },
+  { axis: "sol",      aspect: "Mettre de l'ordre chez moi",     lieu: "L'atelier",  emoji: "🔨" }
+];
 const $  = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 
@@ -95,10 +119,19 @@ function defaultPlayer() {
     pokedexSeen: [],       // POKÉDEX (2026-12-01) : dexIds rencontrés HORS catalogue (visiteurs d'événements…), écrits par le MJ dans l'état partagé — lecture seule côté appli, absent = ignoré
     shopOffset: 0,
     shopSelection: null,   // BASSIN D'APARTÉS (2026-12-02) — sélection d'offres TIRÉE dans le bassin de titres MJ (MJ.aparteTitles) : [{id, title, imposed, tier, price, ultra}] (tier = palier 15/25/35/45, price = prix de BASE du palier — grille 2026-12-03 : 25/40/65/95) ; champ propre au joueur, le MJ ne l'écrit jamais (filet d'adoption dans syncPlayerFromMJ) ; null = pas encore tirée (tirage au premier affichage de la boutique) ; ignoré si le bassin est absent (repli : MJ.shop.offers + shopOffset)
-    aparteDay: { date: null, count: 0 }, // PRIX PROGRESSIFS DES APARTÉS (2026-12-03) — compteur des apartés PAYÉS de la journée de jeu : { date (journée de jeu, frontière 04:00), count } ; incrémenté à chaque demande payée (registerPaidAparte), jamais par l'aparté offert ; champ propre au joueur, le MJ ne l'écrit jamais (filet d'adoption dans syncPlayerFromMJ : la date la plus récente gagne, à date égale le plus grand compteur)
+    aparteDay: { date: null, count: 0 }, // CHAMP DORMANT (2026-12-03 au soir) — ancien compteur des « prix progressifs » des apartés, ABOLI par la décision « prix fixes » du joueur : il n'est plus ni lu ni écrit pour tarifer (les prix sont fixes 25/40/65/95) ; il reste dans l'état pour compatibilité des anciens instantanés, et son filet d'adoption historique est conservé tel quel
     watched: [],           // {scriptId, title, date}
     pendingApartes: [],    // demandes d'aparté en attente du MJ : {id, offerId, firstId, secondId, tier, title, requestedAt}
     readyApartes: [],      // apartés livrés (stock immédiat ou écrits par le MJ) : {id, requestId?, title, firstId, secondId, tier, script, readyAt, watched}
+    feteRequest: null,     // FÊTE DU VILLAGE (2026-12-03) — demande de Fête en préparation chez le MJ : {id, requestedAt, gameDate, price} posé par l'appli à l'achat (200 Potins débités) ; le MJ le lit dans player_state/player_inputs (kind fete_request) et l'efface en livrant la Fête dans readyFetes ; filet d'adoption dans syncPlayerFromMJ (une demande locale non livrée n'est jamais perdue)
+    chantierChoice: null,  // GRANDS CHANTIERS — CHOIX DU JOUEUR (2026-12-03, refonte) : {id, axis, requestedAt, gameDate} posé par l'appli quand le joueur choisit un aspect de vie dans la fenêtre « Améliorer ma qualité de vie » (input kind chantier_choix) ; le guetteur publie alors le Grand Chantier de l'axe choisi au tableau (difficulté crescendo selon le rang de déblocage) ; filet d'adoption dans syncPlayerFromMJ : le choix survit tant qu'aucun Grand Chantier n'est au tableau (dispo/en cours), il est soldé dès qu'un chantier paraît.
+    reserveChoiceSent: null, // DÉPART / PLAFOND 5 PAR TYPE (2026-12-03, refonte) — filet anti-réémission du choix de départ : { axis, residentId, at } posé par l'appli quand elle émet l'input reserve_choice ; tant qu'il est présent pour l'axe du choix en attente, l'appli ne réémet pas. Filet d'adoption dans syncPlayerFromMJ : une réponse MJ qui SOLDE le choix (pendingReserveChoice disparu) l'efface ; une réponse qui le CONTREDIT (choix toujours en attente sur le même axe) le conserve.
+    departAnnounced: null, // DÉPART ANNONCÉ (2026-12-03, amendement joueur) — suivi LOCAL de l'annonce : { axis, residentId, at } posé par l'appli à l'émission du choix de départ (emitDepartChoice, en même temps que le filet reserveChoiceSent) ; il survit au solde du choix en attente côté MJ (réserveChoiceSent, lui, s'efface alors) et ne s'efface que lorsque l'entrée readyDepartures CORRESPONDANTE arrive (departedId apparié — voir le filet d'adoption et renderDepartureCard) : tant qu'il est présent sans scène livrée, l'accueil affiche la carte « Départ annoncé » (état en préparation, aucun bouton de scène). Cas newcomerLeft : l'entrée livrée peut n'avoir AUCUN script (confirmText seul) — l'annonce s'efface pareil et le petit mot s'affiche directement, sans état « annoncé » prolongé.
+    readyDepartures: [],   // SCÈNES D'ÉCHANGE / DÉPARTS (2026-12-03) — scènes livrées par le guetteur quand un départ est appliqué : {id, departedId, departedName, arrivedId, arrivedName, newcomerLeft, confirmText, script:{lines:[...]}, readyAt, watched} — l'appli ne pose que le drapeau watched ; filet d'adoption par union par id, watched local prioritaire (même patron que readyVisites).
+    mailboxLetters: [],    // BOÎTE AUX LETTRES (2026-12-03) — lettres des partis livrées par le guetteur : {id, departId, fromId, fromName, numero (1|2|3), title, text, deliveredAt, read} — l'appli ne pose que le drapeau read ; filet d'adoption par union par id, read local prioritaire.
+    readyVisites: [],      // VISITES SURPRISE (2026-12-03) — visites de PNJ livrées par le MJ : {id, npcId, npcName, milestoneKg, npcSprite, script:{title, lines}, gift:{kind:"standard"}|{kind:"voucher", voucherId}, readyAt, watched} — l'appli ne pose que le drapeau watched ; carte d'accueil sans nom de PNJ tant qu'une visite n'est pas watched ; après visionnage, rejouable depuis l'album de souvenirs
+    feteVouchers: [],      // BONS DE FÊTE GRATUITE (2026-12-03) — bons offerts lors des visites surprise à palier multiple de 4 kg : {id, npcId, npcName, milestoneKg, receivedAt} — échangés à la Boutique contre une Fête gratuite (feteRequest price 0, invité = le PNJ du bon)
+    readyFetes: [],        // FÊTES LIVRÉES par le MJ : {id, requestId?, title, script:{title, lines}, closerPairs:[[idA,idB]…], readyAt, watched} — l'appli ne pose que le drapeau watched ; bouton « Démarrer la fête » sur l'accueil tant qu'une entrée n'est pas watched ; après visionnage, rejouable depuis l'album de souvenirs
     okubaCostume: null,    // costume d'Okuba du jour, constaté par l'appli : {date, costume} (traçabilité en base — voir « Costumes d'Okuba »)
     costumeLines: null,    // phrases des costumes rares, écrites par le MJ dans l'état partagé : {costumeId: [10 textes]} — lues par l'appli, jamais modifiées par elle
     exam: null,            // examen JLPT du jour, écrit par le MJ dans l'état partagé : {gameDate, title?, questions:[{q, choices:[4], answer, notion}]} — lu par l'appli, jamais généré par elle
@@ -116,10 +149,44 @@ function defaultPlayer() {
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [], reserveDeleted: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!Array.isArray(P.quiz.reserveDeleted)) P.quiz.reserveDeleted = []; if (!("shopSelection" in P)) P.shopSelection = null; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; P.aparteDay = normAparteDay(P.aparteDay); return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!("feteRequest" in P)) P.feteRequest = null; if (!("chantierChoice" in P)) P.chantierChoice = null; if (!("reserveChoiceSent" in P)) P.reserveChoiceSent = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!Array.isArray(P.readyFetes)) P.readyFetes = []; if (!Array.isArray(P.readyVisites)) P.readyVisites = []; if (!Array.isArray(P.readyDepartures)) P.readyDepartures = []; if (!Array.isArray(P.mailboxLetters)) P.mailboxLetters = []; if (!Array.isArray(P.feteVouchers)) P.feteVouchers = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [], reserveDeleted: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!Array.isArray(P.quiz.reserveDeleted)) P.quiz.reserveDeleted = []; if (!("shopSelection" in P)) P.shopSelection = null; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; P.aparteDay = normAparteDay(P.aparteDay); return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
+/* ── DÉPART / PLAFOND DE 5 RÉSIDENTS PAR TYPE (2026-12-03, refonte
+   « Départ + lettres » du joueur, qui REMPLACE l'ancien design
+   « Réserve » du même jour) ─────────────────────────────────────
+   Règle : 5 Pokémon par type (champ `axis` de la fiche) en statut
+   « resident » simultanés ; à l'arrivée d'un 6ᵉ, le JOUEUR choisit
+   lequel des 6 QUITTE le village — jamais de bascule automatique.
+   Le guetteur pose alors `pendingReserveChoice` dans
+   game_state.data (nom de champ conservé : le guetteur en vigueur
+   le connaît) ; l'appli le NORMALISE ici (objet valide ou null) et
+   l'affiche sur l'accueil (voir renderDepartChoiceCard).
+   Le partant passe en statut « parti » (fiche MJ) : il reste au
+   Registre à vie (trace permanente), ne compte plus dans le
+   plafond, n'est PLUS assignable aux missions ni choisissable en
+   aparté, et ses lettres arrivent à la boîte aux lettres de
+   l'accueil. Choix de schéma : la valeur technique a été renommée
+   proprement « reserve » → « parti » partout, car aucun départ
+   n'avait encore eu lieu en production (aucun statut « reserve »
+   réel persisté en base). */
+function normPendingReserveChoice(v, residents) {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  if (typeof v.axis !== "string" || !v.axis) return null;
+  if (typeof v.arrivedId !== "string" || !v.arrivedId) return null;
+  if (!Array.isArray(v.candidateIds) || v.candidateIds.length < 2) return null;
+  const ids = [...new Set(v.candidateIds.filter(x => typeof x === "string" && x))];
+  if (ids.length < 2 || !ids.includes(v.arrivedId)) return null;
+  if (Array.isArray(residents) && residents.length && !ids.every(id => residents.some(r => r && r.id === id))) return null;
+  return { axis: v.axis, arrivedId: v.arrivedId, candidateIds: ids, createdAt: typeof v.createdAt === "string" ? v.createdAt : null };
+}
+function normReserveChoiceSent(v) {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  if (typeof v.axis !== "string" || !v.axis || typeof v.residentId !== "string" || !v.residentId) return null;
+  return { axis: v.axis, residentId: v.residentId, at: typeof v.at === "string" ? v.at : null };
+}
+const axisLabelOf = axis => (MJ && MJ.gauges && MJ.gauges[axis] && MJ.gauges[axis].label) || axis;
 /* Frontière de journée de jeu : 04:00 JST (règle du joueur, 2026-12-01).
    La « date de jeu » d'un instant = la date civile de Tokyo MOINS
    4 heures : le 1er déc. à 01:30 JST appartient encore à la journée
@@ -279,6 +346,15 @@ async function syncPlayerFromMJ() {
     if (!(remoteRev > localRev || (P._fresh && remoteRev >= localRev))) return;
     const prevPending = Array.isArray(P.pendingApartes) ? P.pendingApartes : [];
     const prevReady = Array.isArray(P.readyApartes) ? P.readyApartes : [];
+    const prevFeteRequest = (P && P.feteRequest && typeof P.feteRequest === "object") ? P.feteRequest : null;
+    const prevChantierChoice = (P && P.chantierChoice && typeof P.chantierChoice === "object") ? P.chantierChoice : null;
+    const prevReserveChoiceSent = normReserveChoiceSent(P && P.reserveChoiceSent);
+    const prevReadyFetes = Array.isArray(P && P.readyFetes) ? P.readyFetes : [];
+    const prevReadyVisites = Array.isArray(P && P.readyVisites) ? P.readyVisites : [];
+    const prevReadyDepartures = Array.isArray(P && P.readyDepartures) ? P.readyDepartures : [];
+    const prevDepartAnnounced = (P && P.departAnnounced && typeof P.departAnnounced === "object") ? P.departAnnounced : null;
+    const prevMailboxLetters = Array.isArray(P && P.mailboxLetters) ? P.mailboxLetters : [];
+    const prevFeteVouchers = Array.isArray(P && P.feteVouchers) ? P.feteVouchers : [];
     const prevExamResults = Array.isArray(P.examResults) ? P.examResults : [];
     const prevHistory = Array.isArray(P.history) ? P.history : [];
     const prevWeightLog = Array.isArray(P.weightLog) ? P.weightLog : [];
@@ -314,6 +390,12 @@ async function syncPlayerFromMJ() {
     if (typeof P.mjRevision !== "number") P.mjRevision = remoteRev;
     if (!Array.isArray(P.pendingApartes)) P.pendingApartes = [];
     if (!Array.isArray(P.readyApartes)) P.readyApartes = [];
+    if (!("feteRequest" in P)) P.feteRequest = null; if (!("chantierChoice" in P)) P.chantierChoice = null; if (!("reserveChoiceSent" in P)) P.reserveChoiceSent = null;
+    if (!Array.isArray(P.readyFetes)) P.readyFetes = [];
+    if (!Array.isArray(P.readyVisites)) P.readyVisites = [];
+    if (!Array.isArray(P.readyDepartures)) P.readyDepartures = [];
+    if (!Array.isArray(P.mailboxLetters)) P.mailboxLetters = [];
+    if (!Array.isArray(P.feteVouchers)) P.feteVouchers = [];
     if (!("event" in P)) P.event = null;
     if (!Array.isArray(P.eventScenes)) P.eventScenes = [];
     if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {};
@@ -583,6 +665,111 @@ async function syncPlayerFromMJ() {
     for (const lr of prevReady) {
       if (!P.readyApartes.some(r => r.id === lr.id)) P.readyApartes.push(lr);
     }
+    /* Filet « Fête du village » (2026-12-03) : même esprit que le
+       filet des demandes d'aparté. (1) Une Fête livrée purement
+       locale (ou marquée watched localement) ne se perd jamais :
+       les entrées locales absentes de l'état adopté sont conservées,
+       et le drapeau watched local gagne sur les entrées partagées.
+       (2) La demande en préparation (feteRequest, champ posé par
+       l'appli à l'achat) survit à une adoption basée sur un
+       instantané antérieur à l'achat — SAUF si l'état adopté livre
+       déjà la Fête correspondante (requestId apparié) : la demande
+       est alors soldée, elle disparaît. */
+    for (const lf of prevReadyFetes) {
+      if (!lf || !lf.id) continue;
+      const rf = P.readyFetes.find(f => f && f.id === lf.id);
+      if (!rf) P.readyFetes.push(lf);
+      else if (lf.watched && !rf.watched) rf.watched = true;
+    }
+    if (prevFeteRequest) {
+      const delivered = P.readyFetes.some(f => f && (f.requestId === prevFeteRequest.id || f.id === prevFeteRequest.id));
+      if (delivered) { if (P.feteRequest && P.feteRequest.id === prevFeteRequest.id) P.feteRequest = null; }
+      else if (!P.feteRequest || P.feteRequest.id !== prevFeteRequest.id) P.feteRequest = prevFeteRequest;
+    }
+    /* Filet « choix de Grand Chantier » (2026-12-03, refonte des
+       chantiers) : le choix d'aspect du joueur (chantierChoice,
+       champ posé par l'appli) survit à une adoption basée sur un
+       instantané antérieur à son émission — SAUF si le catalogue MJ
+       adopté contient déjà un Grand Chantier au tableau (disponible
+       ou en cours) : le choix est alors soldé, le champ disparaît.
+       Un chantier TERMINÉ resté au catalogue ne solde pas un choix
+       nouveau (le joueur peut re-choisir pour les axes restants). */
+    if (prevChantierChoice) {
+      const published = (MJ.missions || []).some(m => m && m.type === "chantier" &&
+        ["dispo", "encours"].includes(((P.missions || {})[m.id] || {}).status || "dispo"));
+      if (published) { if (P.chantierChoice && P.chantierChoice.id === prevChantierChoice.id) P.chantierChoice = null; }
+      else if (!P.chantierChoice || P.chantierChoice.id !== prevChantierChoice.id) P.chantierChoice = prevChantierChoice;
+    }
+    /* Filet « Visites surprise » (2026-12-03) : même esprit que le
+       filet Fête — union par id des visites livrées (le watched
+       local gagne sur les entrées partagées, les entrées locales
+       absentes de l'état adopté sont conservées) et union par id
+       des bons de fête gratuite (une entrée partagée n'est jamais
+       perdue). */
+    for (const lv of prevReadyVisites) {
+      if (!lv || !lv.id) continue;
+      const rv = P.readyVisites.find(v => v && v.id === lv.id);
+      if (!rv) P.readyVisites.push(lv);
+      else if (lv.watched && !rv.watched) rv.watched = true;
+    }
+    /* Filet « Scènes d'échange » (2026-12-03) : union par id des
+       scènes de départ livrées — le watched local gagne sur les
+       entrées partagées, les entrées locales absentes de l'état
+       adopté sont conservées (même patron que readyVisites). */
+    for (const ld of prevReadyDepartures) {
+      if (!ld || !ld.id) continue;
+      const rd = P.readyDepartures.find(d => d && d.id === ld.id);
+      if (!rd) P.readyDepartures.push(ld);
+      else if (ld.watched && !rd.watched) rd.watched = true;
+    }
+    /* Filet « Départ annoncé » (2026-12-03) : l'annonce locale
+       survit à l'adoption (état adopté basé sur un instantané
+       antérieur à l'émission du choix) — SAUF si l'état adopté
+       livre déjà la scène d'échange correspondante (departedId
+       apparié à residentId) : l'annonce est alors soldée. */
+    if (prevDepartAnnounced && prevDepartAnnounced.residentId) {
+      const delivered = P.readyDepartures.some(d => d && d.departedId === prevDepartAnnounced.residentId);
+      if (delivered) { if (P.departAnnounced && P.departAnnounced.residentId === prevDepartAnnounced.residentId) P.departAnnounced = null; }
+      else if (!P.departAnnounced || P.departAnnounced.residentId !== prevDepartAnnounced.residentId) P.departAnnounced = prevDepartAnnounced;
+    }
+    /* Filet « Boîte aux lettres » (2026-12-03) : union par id des
+       lettres des partis — le read local gagne sur les entrées
+       partagées (une lettre lue ne redevient jamais non lue), les
+       entrées locales absentes de l'état adopté sont conservées. */
+    for (const ll of prevMailboxLetters) {
+      if (!ll || !ll.id) continue;
+      const rl = P.mailboxLetters.find(l => l && l.id === ll.id);
+      if (!rl) P.mailboxLetters.push(ll);
+      else if (ll.read && !rl.read) rl.read = true;
+    }
+    {
+      const byId = new Map();
+      for (const v of P.feteVouchers) if (v && v.id) byId.set(v.id, v);
+      for (const v of prevFeteVouchers) if (v && v.id && !byId.has(v.id)) byId.set(v.id, v);
+      P.feteVouchers = [...byId.values()];
+    }
+    /* Filet « choix de départ » (2026-12-03) : P.reserveChoiceSent
+       est le filet anti-réémission du choix de départ émis
+       par l'appli (input reserve_choice). Lecture
+       de la réponse MJ via le choix en attente de l'état MJ
+       (MJ.pendingReserveChoice, normalisé au chargement) :
+       - choix DISPARU (soldé par le MJ) → le filet est EFFACÉ :
+         le déménagement a été appliqué, une future attente pourra
+         recevoir un nouveau choix ;
+       - choix TOUJOURS en attente sur le MÊME axe (le MJ ne l'a
+         pas encore appliqué, ou sa réponse contredit le choix
+         émis) → le filet local est CONSERVÉ : l'appli ne réémet
+         pas et affiche le choix comme transmis ;
+       - choix en attente sur un AUTRE axe → l'ancien choix a été
+         soldé entre-temps : le filet est effacé. */
+    if (prevReserveChoiceSent) {
+      const pendMJ = (typeof MJ !== "undefined" && MJ) ? MJ.pendingReserveChoice : null;
+      if (!pendMJ) P.reserveChoiceSent = null;
+      else if (pendMJ.axis === prevReserveChoiceSent.axis) P.reserveChoiceSent = prevReserveChoiceSent;
+      else P.reserveChoiceSent = null;
+    } else {
+      P.reserveChoiceSent = normReserveChoiceSent(P.reserveChoiceSent);
+    }
     /* Filet « résultats d'examen » : un résultat local absent de
        l'état adopté (instantané MJ plus ancien que la complétion de
        l'examen) est conservé — l'examen d'une journée ne se refait
@@ -681,7 +868,13 @@ async function loadMJFromSupabase() {
     // (voir drawShopSelection) ; absent ou vide = null, et la
     // boutique retombe sur les offres publiées (shop_offers +
     // rotation shopOffset), comportement historique.
-    aparteTitles: (core.aparteTitles && typeof core.aparteTitles === "object" && !Array.isArray(core.aparteTitles)) ? core.aparteTitles : null
+    aparteTitles: (core.aparteTitles && typeof core.aparteTitles === "object" && !Array.isArray(core.aparteTitles)) ? core.aparteTitles : null,
+    // CHOIX DE DÉMÉNAGEMENT À LA RÉSERVE (2026-12-03) :
+    // game_state.data.pendingReserveChoice = { axis, arrivedId,
+    // candidateIds, createdAt } posé par le guetteur quand un type
+    // dépasse 5 résidents — NORMALISÉ (objet valide ou null) ;
+    // absent ou invalide = null, aucune carte sur l'accueil.
+    pendingReserveChoice: normPendingReserveChoice(core.pendingReserveChoice, clean(residents))
   };
 }
 /* ── Mention de synchro (correctif validé par le joueur, 2026-12-01) ──
@@ -755,12 +948,17 @@ function normAparteDay(v) {
 const pauseActive = () => !!(P && P.pauseMode && P.pauseMode.active === true);
 function renderPauseUI() {
   const on = pauseActive();
-  const btn = $("#btn-pause-toggle");
-  if (btn) {
-    btn.classList.toggle("on", on);
-    btn.setAttribute("aria-checked", String(on));
-    const lab = btn.querySelector(".pause-switch-label");
-    if (lab) lab.textContent = on ? "Village en pause" : "Village actif";
+  /* Contrôle segmenté DS (volet C n°12) : deux boutons, l'état
+     courant est enfoncé/actif (classe .is-active + aria-pressed). */
+  const btnActif = $("#btn-pause-actif");
+  if (btnActif) {
+    btnActif.classList.toggle("is-active", !on);
+    btnActif.setAttribute("aria-pressed", String(!on));
+  }
+  const btnPause = $("#btn-pause-pause");
+  if (btnPause) {
+    btnPause.classList.toggle("is-active", on);
+    btnPause.setAttribute("aria-pressed", String(on));
   }
   const state = $("#pause-state-line");
   if (state) {
@@ -773,23 +971,31 @@ function renderPauseUI() {
   const banner = $("#home-pause-banner");
   if (banner) {
     banner.classList.toggle("hidden", !on);
-    if (on) banner.innerHTML = `<span class="hpb-ico">🌙</span><span><strong>Village en pause</strong> — bon repos ! Rien ne se dégrade pendant ton absence.</span>`;
+    if (on) banner.innerHTML = `<span class="hpb-ico">${icon("moon-stone")}</span><span><strong>Village en pause</strong> — bon repos ! Rien ne se dégrade pendant ton absence.</span>`;
   }
 }
-function togglePauseMode() {
+function setPauseMode(on) {
   if (!P) return;
-  const on = !pauseActive();
+  if (on === pauseActive()) { renderPauseUI(); return; } // déjà dans l'état demandé : aucun journal, aucune bascule
   P.pauseMode = { active: on, since: on ? new Date().toISOString() : null };
   logInput("mode_pause", { active: on });
   save();
   renderPauseUI();
   toast(on ? "🌙 Village en pause — bon repos ! Rien ne se dégradera pendant ton absence." : "☀️ Le village se réveille — bon retour !", 4200);
 }
+function togglePauseMode() { setPauseMode(!pauseActive()); }
 
 /* ── Utilitaires ──────────────────────────────────────────────── */
 let toastTimer = null;
 function toast(msg, ms = 3400) {
-  const t = $("#toast"); t.textContent = msg; t.classList.remove("hidden");
+  const t = $("#toast");
+  /* Un toast peut porter UNE icône d'interface en tête via icon()
+     (HTML <img class="pix-icon">, volet C n°9) : dans ce seul cas le
+     message est rendu en HTML ; tout autre message reste en texte
+     brut (textContent), comme avant. */
+  if (typeof msg === "string" && msg.includes('<img class="pix-icon"')) t.innerHTML = msg;
+  else t.textContent = msg;
+  t.classList.remove("hidden");
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add("hidden"), ms);
 }
 function addPotins(n, label) {
@@ -826,6 +1032,7 @@ function showScreen(name) {
   if (name === "event") renderEvent();
   if (name === "progression") renderProgression();
   if (name === "galerie") renderGalerie();
+  if (name === "mailbox") renderMailbox();
   if (name === "pokedex") renderPokedex();
   if (name === "collection") renderCollection();
   if (name === "trophees") renderTropheesScreen();
@@ -839,12 +1046,55 @@ $("#home-progress-card").addEventListener("click", () => showScreen("progression
    le 2026-12-01 à la demande du joueur (deux entrées, c'était trop). */
 $("#home-banner").addEventListener("click", () => showScreen("village"));
 
+/* ── Fond d'en-tête en roulement hebdomadaire (choix du joueur,
+   2026-12-03) ───────────────────────────────────────────────────
+   Quatre fonds doux (assets/header-bg/) se relaient : 7 (village
+   à l'aube, volée de Roucool) → 8 (collines au crépuscule,
+   Ronflex endormi) → 11 (village au soir, Évoli sur un toit) →
+   12 (lac brumeux, Lokhlass) → retour à 7. Rotation DÉTERMINISTE
+   et 100 % automatique : le fond courant se déduit de la date,
+   bascule chaque VENDREDI à la frontière de journée de jeu
+   (04:00), sans aucune action du MJ ni du guetteur. ANCRE : le
+   vendredi 27 novembre 2026 (journée de jeu) ouvre le cycle sur
+   le fond 7 — la semaine d'intégration affiche donc le 7, puis
+   le 8 le vendredi suivant, etc. Si l'intégration glissait
+   au-delà du vendredi 4 décembre 2026 à 04:00, décaler l'ancre
+   de 7 jours pour conserver « première semaine = fond 7 ».
+   Côté CSS (voir #bandeau dans styles.css), l'image est ancrée
+   en haut en « 100% auto » : elle ne se déporte jamais quand
+   l'en-tête grandit. */
+const HEADER_BG_FILES = ["fond-7.jpg", "fond-8.jpg", "fond-11.jpg", "fond-12.jpg"];
+const HEADER_BG_ANCHOR = Date.UTC(2026, 10, 27); // vendredi 27 novembre 2026
+function headerBgFileFor(date) {
+  const g = new Date(date.getTime() - 4 * 3600 * 1000); // journée de jeu (bascule à 04:00)
+  const day = Date.UTC(g.getFullYear(), g.getMonth(), g.getDate());
+  const weeks = Math.floor((day - HEADER_BG_ANCHOR) / (7 * 86400 * 1000));
+  return HEADER_BG_FILES[((weeks % 4) + 4) % 4];
+}
+function applyHeaderBg() {
+  const b = $("#bandeau");
+  if (b) b.style.setProperty("--bandeau-img", `url("assets/header-bg/${headerBgFileFor(new Date())}")`);
+}
+
 /* ── Bandeau & accueil ────────────────────────────────────────── */
 function renderBandeau() {
+  applyHeaderBg();
   $("#bandeau-potins").innerHTML = `${icon("potins")} ${P.potins} Potins`;
   const bp = $("#bandeau-baies");
   if (bp) bp.innerHTML = `${baiesIconHTML()} ${typeof P.baies === "number" ? P.baies : 0} Baies`;
-  $("#bandeau-gauges").innerHTML = AXES.map(a => {
+  /* Jauges de l'en-tête ENTIÈREMENT pilotées par les données
+     (règle du joueur, 2026-12-03) : une pastille par axe ACTIF —
+     présent dans game_state.data.gauges (MJ.gauges) ET valorisé
+     dans les jauges du joueur — triées selon l'ordre canonique
+     AXES_ORDER ; un axe absent de l'ordre canonique (futur) se
+     range à la fin. Le jour où un axe se débloque, sa jauge
+     apparaît ici SANS aucun changement de code. La mise en page
+     (.mini-gauge en flex avec retour à la ligne) absorbe la
+     croissance jusqu'aux 9 axes : l'en-tête grandit en hauteur
+     et le fond, ancré en haut, ne bouge pas. */
+  const activeAxes = AXES_ORDER.filter(a => MJ.gauges[a] && typeof P.gauges[a] === "number")
+    .concat(Object.keys(MJ.gauges || {}).filter(a => !AXES_ORDER.includes(a) && typeof P.gauges[a] === "number"));
+  $("#bandeau-gauges").innerHTML = activeAxes.map(a => {
     const g = MJ.gauges[a], v = P.gauges[a];
     return `<button type="button" class="mini-gauge mg-${a}" data-gauge="${a}" title="Jauge ${g.label} — toucher pour le détail"><span class="mg-label"><span class="mg-name">${axisIcon(a, "ti-mini")}${g.label}</span><span>${v}/${g.seuil}</span></span><span class="mg-bar"><span class="mg-fill" style="width:${Math.min(100, v / g.seuil * 100)}%"></span></span></button>`;
   }).join("");
@@ -907,7 +1157,7 @@ $$("[data-shop-back]").forEach(b => b.addEventListener("click", () => setShopVie
 function openGauge(axis) {
   const g = MJ.gauges[axis];
   if (!g) return;
-  const v = P.gauges[axis], reste = g.seuil - v;
+  const v = P.gauges[axis], reste = Math.max(0, g.seuil - v);
   const pct = Math.min(100, Math.round(v / g.seuil * 100));
   $("#gauge-content").innerHTML = `
     <div class="gauge-modal">
@@ -920,7 +1170,9 @@ function openGauge(axis) {
       </div>
       <div class="gauge-bar mg-${axis}"><span class="mg-bar"><span class="mg-fill" style="width:${pct}%"></span></span></div>
       <p class="fiche-row"><span class="fiche-label">Progression</span><span><strong>${v}/${g.seuil}</strong> points</span></p>
-      <p class="fiche-row"><span class="fiche-label">Avant l'arrivée</span><span>${reste > 1 ? `Plus que <strong>${reste} points</strong>` : `Plus que <strong>1 point</strong> !`}</span></p>
+      ${v >= g.seuil
+        ? `<p class="fiche-row"><span class="fiche-label">Avant l'arrivée</span><span>Jauge pleine — <strong>un Pokémon arrive !</strong></span></p>`
+        : `<p class="fiche-row"><span class="fiche-label">Avant l'arrivée</span><span>${reste > 1 ? `Plus que <strong>${reste} points</strong>` : `Plus que <strong>1 point</strong> !`}</span></p>`}
       <p class="gauge-how">Se remplit avec ${AXIS_REAL[axis]}.</p>
       ${P.arrivalsPending ? `<p class="gauge-how">${icon("lucky-egg")} Une arrivée est déjà en attente — le MJ l'annoncera très bientôt !</p>` : ""}
     </div>`;
@@ -970,8 +1222,13 @@ function renderHome() {
   $("#home-opening-cta").classList.toggle("hidden", P.openingSeen);
   renderPauseUI(); // bandeau « Village en pause » de l'accueil (mode pause)
   renderAparteAlert();
+  renderFeteCard();
+  renderVisiteCard();
   renderReturnCard();
   renderReserveCard();
+  renderDepartChoiceCard();
+  renderDepartureCard();
+  renderMailboxCard();
   renderEventBanner();
   renderDayResults();
   renderAbsenceCard();
@@ -1367,6 +1624,7 @@ function renderHomeMissionsCard() {
   }).join("");
   const more = teamIds.length > shown.length ? `<span class="hmc-more">+${teamIds.length - shown.length}</span>` : "";
   card.innerHTML = `
+    <img class="home-card-bg" src="assets/vignettes/vignette-missions.png" alt="" aria-hidden="true"><span class="home-card-veil missions-veil" aria-hidden="true"></span>
     <span class="aa-emoji">${iconXL("hammer")}</span>
     <span class="aa-text"><strong>Missions en cours</strong><small>${list.length ? `${list.length} mission${list.length > 1 ? "s" : ""} en cours — toucher pour le détail` : "Tout le monde est au village"}</small></span>
     ${teamIds.length ? `<span class="hmc-sprites">${sprites}${more}</span>` : ""}
@@ -3738,10 +3996,19 @@ async function showOkubaBubble() {
    autres résidents actuels du village (fiche au statut « resident »,
    y compris ceux partis en mission : on peut parler d'un absent).
    Elle change au changement de journée de jeu.
-   PHRASE : tirée au hasard À CHAQUE CLIC parmi les 4 phrases du
-   niveau d'entente SECRET de la paire (cliqué ↔ cible), lu dans
+   PHRASE : UNE ligne par journée de jeu et par Pokémon (règle du
+   joueur, 2026-12-03) : le choix parmi les 4 phrases du niveau
+   d'entente SECRET de la paire (cliqué ↔ cible), lu dans
    game_state.data.relations (clé = ids triés joints par « | »,
-   valeur 1–8). AUCUN nombre n'est jamais affiché : la bulle ne
+   valeur 1–8), est DÉTERMINISTE — hash FNV-1a de « relations-phrase:
+   <date de jeu>:<id du cliqué>:<id de la cible>:<niveau> » — donc
+   STABLE à tous les clics de la journée tant que le niveau de la
+   paire ne bouge pas. SEULE exception, voulue par le joueur : si la
+   relation de la paire ÉVOLUE en cours de journée (aparté, colis
+   Relations, fête, évolution…), le niveau relu change, le hash
+   change avec lui, et la bulle affiche la NOUVELLE phrase, issue de
+   la table du NOUVEAU niveau, toujours sur la même cible du jour.
+   AUCUN nombre n'est jamais affiché : la bulle ne
    révèle l'entente que qualitativement, par le ton de la phrase —
    c'est voulu et validé par le joueur. Replis : matrice absente ou
    paire introuvable → niveau 5 ; village à un seul résident (ou
@@ -3809,7 +4076,11 @@ function relationLevel(aId, bId) {
 }
 /* Cible du jour d'un résident : déterministe par (date de jeu, id).
    Le paramètre dateStr ne sert qu'aux tests ; en jeu, la journée
-   courante fait foi. Renvoie null s'il n'y a aucun autre résident. */
+   courante fait foi. Renvoie null s'il n'y a aucun autre résident.
+   EXCLUSION « parti » (2026-12-03) : les candidats sont filtrés sur
+   le statut « resident » — un Pokémon passé « parti » n'est donc
+   JAMAIS cible d'une bulle de relation, dès son changement de
+   statut (ses paires ne servent à aucun affichage joueur). */
 function relationDailyTarget(clickedId, dateStr) {
   const cands = (MJ.residents || []).filter(r => r.id !== clickedId && r.status === "resident").map(r => r.id).sort();
   if (!cands.length) return null;
@@ -3818,15 +4089,23 @@ function relationDailyTarget(clickedId, dateStr) {
 }
 /* Phrase de bulle pour un clic : { targetId, level, text } ou null
    (pas de bulle : village à un résident, cible introuvable…). Le
-   niveau n'est exposé QUE pour les tests — jamais affiché. */
-function relationPhraseFor(clickedId) {
-  const targetId = relationDailyTarget(clickedId);
+   niveau n'est exposé QUE pour les tests — jamais affiché.
+   Choix de la phrase DÉTERMINISTE (règle du joueur, 2026-12-03) :
+   même date de jeu + même paire + même niveau ⇒ même phrase à
+   chaque clic de la journée ; le niveau entrant dans le hash, une
+   évolution de la relation en cours de journée fait basculer sur la
+   phrase déterministe du nouveau niveau (même cible du jour). Le
+   paramètre dateStr ne sert qu'aux tests. */
+function relationPhraseFor(clickedId, dateStr) {
+  const date = dateStr || todayStr();
+  const targetId = relationDailyTarget(clickedId, date);
   if (!targetId) return null;
   const target = residentById(targetId);
   if (!target) return null;
   const level = relationLevel(clickedId, targetId);
   const pool = RELATION_PHRASES[level];
-  const raw = pool[Math.floor(Math.random() * pool.length)];
+  const h = costumeHash("relations-phrase:" + date + ":" + clickedId + ":" + targetId + ":" + level);
+  const raw = pool[h % pool.length];
   return { targetId, level, text: raw.split("XXX").join(target.name) };
 }
 let relationBubbleTimer = null, relationSeqBusy = false;
@@ -4046,7 +4325,21 @@ function initWalkers() {
 }
 function residentStatus(id) {
   const m = Object.entries(P.missions).find(([, v]) => v.status === "encours" && missionTeam(v).includes(id));
-  return m ? "mission" : "resident";
+  if (m) return "mission";
+  const r = residentById(id);
+  return (r && r.status === "parti") ? "parti" : "resident";
+}
+/* Assignable aux missions : résident au village SEULEMENT — un
+   « parti » a quitté le village, il ne part plus en mission (et
+   « en mission » rend indisponible). */
+const missionAssignable = r => residentStatus(r.id) === "resident";
+/* Pastille de statut des fiches (Registre, fiche détail) : le
+   statut « parti » a SA pastille, distincte. */
+function statusPillHTML(r) {
+  const st = residentStatus(r.id);
+  if (st === "mission") return `<span class="status-pill mission">En mission</span>${retourPillHTML(r.id)}`;
+  if (st === "parti") return `<span class="status-pill parti">Parti</span>`;
+  return `<span class="status-pill">Au village</span>`;
 }
 /* Équipe d'une mission, quel que soit le format d'état : nouveau
    format `team: [ids]` ; ancien format `assignee: id` (missions
@@ -4281,6 +4574,7 @@ function ficheInfoHTML(r) {
       <p class="fiche-row"><span class="fiche-label">Type</span><span>${axisIcon(r.axis, "ti-sm")} ${(MJ.gauges[r.axis] || {}).label || r.axis} · ${(MJ.gauges[r.axis] || {}).lieu || ""}</span></p>
       <p class="fiche-row"><span class="fiche-label">Compétence</span><span><strong>${r.skill}</strong> <span class="skill-dots">${"●".repeat(r.skillLevel)}${"○".repeat(3 - r.skillLevel)}</span> niv. ${r.skillLevel}/3</span></p>
       <p class="fiche-row"><span class="fiche-label">Caractère</span><span>${caractereRevele(r) ? r.caracterePublic : "Inconnu"}</span></p>
+      ${r.feteTitle && r.feteTitle.title ? `<p class="fiche-row"><span class="fiche-label">Titre de fête</span><span>🎉 ${r.feteTitle.title}</span></p>` : ""}
       ${jalonChecklistHTML(r)}`;
 }
 /* ── Fiche d'habitant (modale, même contenu que la fiche du Registre) ── */
@@ -4294,8 +4588,8 @@ function openFiche(id) {
         <img class="fiche-sprite" src="${villageSprite(r.dex)}" alt="${r.name}">
         <div>
           <h4>${r.name}</h4>
-          <span class="status-pill ${st === "mission" ? "mission" : ""}">${st === "mission" ? "En mission" : "Au village"}</span>${st === "mission" ? retourPillHTML(r.id) : ""}
-          <p class="res-note">${r.arrivedNote}</p>
+          ${statusPillHTML(r)}
+          <p class="res-note">${r.arrivedNote}</p>${st === "parti" ? `<p class="res-note">Il a quitté le village — ses lettres arrivent à la boîte aux lettres. Il reste au Registre pour toujours.</p>` : ""}
         </div>
       </div>
       ${ficheInfoHTML(r)}
@@ -4304,6 +4598,8 @@ function openFiche(id) {
 }
 function closeFiche() { $("#fiche-overlay").classList.add("hidden"); }
 $("#btn-close-fiche").addEventListener("click", closeFiche);
+$("#btn-close-letter").addEventListener("click", closeLetter);
+$("#letter-overlay").addEventListener("click", e => { if (e.target.id === "letter-overlay") closeLetter(); });
 $("#fiche-overlay").addEventListener("click", e => { if (e.target.id === "fiche-overlay") closeFiche(); });
 function lieuAction(b) {
   if (!b) return;
@@ -4582,7 +4878,7 @@ function openLieu(id) {
   const nom = lieuNom(id);
   const roomLocked = !!(meta.piece && !axisUnlocked(meta.axis)); // pièce dont l'axe n'est pas encore débloqué : écran d'état verrouillé, ni jauge ni panneau
   currentLieu = id;
-  let action = "", actionTitle = "Ici, on peut…";
+  let action = "", actionTitle = ""; // ancien titre générique des lieux retiré (demande du joueur, 2026-12-03) : chaque branche qui veut un titre pose le sien (ex. pièce verrouillée)
   if (id === "pointeuse") {
     const n = (P.dayLog || []).filter(e => e.date === todayStr()).length;
     action = `<div class="lieu-action-card">
@@ -4637,46 +4933,52 @@ function openLieu(id) {
     const auTableau = !!(room && Array.isArray(MJ.missions) && MJ.missions.some(m => m && m.id === room.chantierId));
     action = `<div class="lieu-action-card">
       <p>🔒 <strong>${room ? room.nom : nom}</strong> n'est pas encore aménagée. C'est la pièce de l'axe <strong>${room ? room.axisLabel : meta.axis}</strong> : son pointage et ses habitants arriveront avec elle.</p>
-      <p>Elle s'ouvrira à la fin de son Grand Chantier — <strong>« ${room ? room.chantierTitre : ""} »</strong> — une mission du tableau de la Maison Commune (équipe de 6 Pokémon, dont un Bâtisseur, 3 jours).</p>
+      <p>Elle s'ouvrira à la fin de son Grand Chantier — <strong>« ${room ? room.chantierTitre : ""} »</strong> — une mission du tableau de la Maison Commune. Sa durée, son équipe et ses compétences requises sont affichées sur la carte du chantier (elles dépendent du nombre d'axes déjà débloqués et des habitants présents).</p>
       ${auTableau
         ? `<p>📋 <strong>Bonne nouvelle : ce Grand Chantier est actuellement au tableau des missions !</strong></p>`
-        : `<p>Le Grand Chantier apparaîtra au tableau quand la chaîne des chantiers l'atteindra (ordre : Électrik, Spectre, Sol, Normal, Feu).</p>`}
+        : `<p>Ce Grand Chantier apparaîtra au tableau quand tu choisiras l'aspect de vie correspondant via le bouton « Améliorer ma qualité de vie » du tableau des missions — c'est toi qui décides de l'ordre des déblocages.</p>`}
       <button class="action-btn" id="lieu-go-missions">Voir le tableau des missions</button>
     </div>`;
   } else if (meta.axis) {
     // La jauge de l'axe vit désormais dans la CARTE « CHEMIN » en
     // haut de l'écran (lieuGaugeCardHTML, insérée plus bas) — la
     // carte d'action ne garde que le texte de pointage sur place.
+    // Encart d'explication du pointage sur place RETIRÉ
+    // (demande du joueur, 2026-12-03) : seul le visuel (titre +
+    // boîte) disparaît. Le PANNEAU DE POINTAGE DIRECT reste en
+    // place, inchangé : #lieu-axis-slot est rempli plus bas par
+    // renderLieuAxisPanel — pointer depuis un lieu fonctionne
+    // exactement comme avant.
     action = meta.noPanel
       ? `<div class="lieu-action-card">
       <p>Ici, <strong>rien à pointer</strong> : le MJ juge tes repas <strong>fait maison</strong> à la clôture de la journée, à partir des repas déjà pointés (photos, tickets, discussions). Repas maison simple = 2 points, élaboré = 3, session cuisine = 5 — restaurant, konbini et livraison ne rapportent rien, sans punition.</p>
     </div>`
-      : `<div class="lieu-action-card">
-      <p>Pointe directement ici, sans passer par la Pointeuse : c'est la même carte, avec les mêmes effets.</p>
-    </div>
-    <div class="lieu-slot" id="lieu-axis-slot"></div>`;
+      : `<div class="lieu-slot" id="lieu-axis-slot"></div>`;
   } else {
-    action = `<div class="lieu-action-card"><p>🔨 Ce lieu est <strong>en chantier</strong>. Il s'ouvrira quand le village aura grandi — les travaux passent par le tableau des missions de la Maison Commune.</p>
+    action = `<div class="lieu-action-card"><p>🔨 Ce lieu est <strong>en chantier</strong>. Il s'ouvrira à la fin de son Grand Chantier — choisis l'aspect « Marcher davantage » via le bouton « Améliorer ma qualité de vie » du tableau des missions de la Maison Commune pour le lancer.</p>
     ${id === "moulin" ? `<button class="action-btn" id="lieu-go-missions">Voir le tableau des missions</button>` : ""}</div>`;
   }
   // Sprite décoratif du lieu (planche Okuba) ; aux Jardins, l'arrosage
   // (06) et le râteau d'automne (22) alternent selon le jour du mois.
   const decoFile = id === "jardins" ? (Number(todayStr().slice(8, 10)) % 2 ? "okuba-06.png" : "okuba-22.png") : meta.deco; // jour du mois de la DATE DE JEU (Tokyo, lot C1)
   // Bannière du lieu : intérieur illustré si le lieu en a un (écart
-  // n°1) — sauf pièce encore verrouillée, dont l'écran d'état reste
-  // sans bannière ici (son illustration désaturée est le volet B) ;
+  // n°1) ; pièce VERROUILLÉE (écart n°4, volet B) : l'illustration de
+  // la pièce du hub (assets/maison/<id>.jpg) DÉSATURÉE, cadenas + nom
+  // en surimpression — plus de cadre .lieu-hero vide replié (qui
+  // formait aussi la fine barre vide bordée sous le bouton retour) ;
   // sinon l'illustration historique, ou rien (noHero).
-  const heroSrc = LIEU_INTERIEURS.has(id) && !roomLocked ? `assets/interieurs/${id}.webp`
+  const heroSrc = roomLocked ? `assets/maison/${id}.jpg`
+    : LIEU_INTERIEURS.has(id) ? `assets/interieurs/${id}.webp`
     : meta.noHero ? null : `assets/lieux/${id}.png`;
   $("#lieu-body").innerHTML = `
-    <div class="lieu-hero" style="--lieu-accent:${meta.accent}">
+    <div class="lieu-hero${roomLocked ? " lieu-hero-locked" : ""}" style="--lieu-accent:${meta.accent}">
       ${heroSrc ? `<img class="lieu-hero-img" src="${heroSrc}" alt="Illustration : ${nom}" onerror="this.style.display='none'">` : ""}
-      <div class="lieu-hero-text"><span class="lieu-kicker">Lieu du village</span><h2>${nom}</h2><p>${meta.tagline}</p></div>
+      <div class="lieu-hero-text"><span class="lieu-kicker">${roomLocked ? "🔒 Pièce à aménager" : "Lieu du village"}</span><h2>${roomLocked ? `🔒 ${nom}` : nom}</h2><p>${meta.tagline}</p></div>
     </div>
     ${decoFile ? `<img class="okuba-deco" src="assets/okuba/${decoFile}" alt="" aria-hidden="true">` : ""}
     <h3 class="lieu-h3" style="--lieu-accent:${meta.accent}">Habitants présents</h3>
     ${lieuPresenceHTML(id)}
-    <h3 class="lieu-h3" style="--lieu-accent:${meta.accent}">${actionTitle}</h3>
+    ${actionTitle ? `<h3 class="lieu-h3" style="--lieu-accent:${meta.accent}">${actionTitle}</h3>` : ""}
     ${action}`;
   const gaugeAxis = lieuGaugeAxis(id, meta);
   if (gaugeAxis && !roomLocked) $("#lieu-body").insertAdjacentHTML("afterbegin", lieuGaugeCardHTML(gaugeAxis)); // CARTE JAUGE « CHEMIN » tout en haut du lieu à axe (jamais pour une pièce verrouillée)
@@ -4701,16 +5003,17 @@ function openLieu(id) {
       <div class="biblio-split" role="group" aria-label="Examen et Révision">
         <button type="button" class="biblio-half biblio-half-exam" id="biblio-exam-half">
           <span class="biblio-half-art" style="background-image:url('assets/biblio/examen.png')" aria-hidden="true"></span>
-          <span class="biblio-half-label">Examen</span>
+          <span class="biblio-half-label">Examen <span class="biblio-half-chev" aria-hidden="true">›</span></span>
         </button>
         <button type="button" class="biblio-half biblio-half-rev" id="biblio-rev-half">
           <span class="biblio-half-art" style="background-image:url('assets/biblio/revision.png')" aria-hidden="true"></span>
-          <span class="biblio-half-label">Révision</span>
+          <span class="biblio-half-label">Révision <span class="biblio-half-chev" aria-hidden="true">›</span></span>
         </button>
       </div>
       <button type="button" class="biblio-big biblio-album" id="biblio-album-btn">
         <span class="biblio-big-art" style="background-image:url('assets/nav/nav-classeur.png')" aria-hidden="true"></span>
         <span class="biblio-big-label">Album</span>
+        <span class="biblio-chev" aria-hidden="true">›</span>
       </button>
       <button type="button" class="biblio-big biblio-troph" id="biblio-troph-btn">
         <span class="biblio-troph-art" style="background-image:url('assets/biblio/trophees.png')" aria-hidden="true"></span>
@@ -4815,9 +5118,12 @@ async function showSaisiesOkubaLine() {
   saisiesOkubaTimer = setTimeout(() => b.classList.add("hidden"), 5200);
 }
 $("#saisies-okuba-chip").addEventListener("click", () => { if (quizReady()) openQuiz(); else showSaisiesOkubaLine(); });
-/* Interrupteur du MODE PAUSE (écran des saisies) : bascule l'état,
-   journalise l'input mode_pause et rafraîchit bandeau + libellés. */
-$("#btn-pause-toggle").addEventListener("click", togglePauseMode);
+/* Contrôle segmenté du MODE PAUSE (écran des saisies, volet C
+   n°12) : chaque bouton pose SON état (« Village actif » coupe la
+   pause, « Village en pause » l'active) ; journalise l'input
+   mode_pause et rafraîchit bandeau + libellés via setPauseMode. */
+const btnPauseActif = $("#btn-pause-actif"); if (btnPauseActif) btnPauseActif.addEventListener("click", () => setPauseMode(false));
+const btnPausePause = $("#btn-pause-pause"); if (btnPausePause) btnPausePause.addEventListener("click", () => setPauseMode(true));
 $$(".lieu-back").forEach(b => b.addEventListener("click", () => showScreen("village")));
 document.addEventListener("DOMContentLoaded", () => {
   const cv = $("#village-canvas");
@@ -4963,9 +5269,9 @@ function renderRegistre() {
   $("#vpanel-registre").innerHTML = `
     <div class="reg-head"><img class="okuba-deco-sm" src="assets/okuba/okuba-03.png" alt="" aria-hidden="true">${icon("book")} <strong>Registre du Village</strong> — ${MJ.residents.length} espèce(s) rencontrée(s) sur le périmètre Gén. 1–4 (493). Le Registre garde la trace de tous les habitants, pour toujours.
       <div class="reg-head-btns">
-        <button class="buy-btn nav-panel-btn nav-pokedex" id="btn-go-pokedex"><img class="nav-motif" src="assets/nav/nav-pokedex.png" alt="" aria-hidden="true"> Pokédex du village</button>
-        <button class="buy-btn nav-panel-btn nav-galerie" id="btn-go-galerie"><img class="nav-motif" src="assets/nav/nav-galerie.png" alt="" aria-hidden="true"> Galerie des missions</button>
-        <button class="buy-btn nav-panel-btn nav-classeur" id="btn-go-collection"><img class="nav-motif" src="assets/nav/nav-classeur.png" alt="" aria-hidden="true"> Classeur de cartes</button>
+        <button class="buy-btn nav-panel-btn nav-pokedex" id="btn-go-pokedex"><img class="nav-wide-bg" src="assets/nav-wide/pokedex.webp" alt="" aria-hidden="true"><span class="nav-panel-label">Pokédex du village</span></button>
+        <button class="buy-btn nav-panel-btn nav-galerie" id="btn-go-galerie"><img class="nav-wide-bg" src="assets/nav-wide/galerie.webp" alt="" aria-hidden="true"><span class="nav-panel-label">Galerie des missions</span></button>
+        <button class="buy-btn nav-panel-btn nav-classeur" id="btn-go-collection"><img class="nav-wide-bg" src="assets/nav-wide/classeur.webp" alt="" aria-hidden="true"><span class="nav-panel-label">Classeur de cartes</span></button>
       </div>
     </div>
     ${MJ.residents.map(r => {
@@ -4973,7 +5279,7 @@ function renderRegistre() {
       return `<div class="resident-card">
         <img class="res-sprite" src="${villageSprite(r.dex)}" alt="${r.name}">
         <div class="fiche-body">
-          <h4>${r.name} <span class="status-pill ${st === "mission" ? "mission" : ""}">${st === "mission" ? "En mission" : "Au village"}</span>${st === "mission" ? retourPillHTML(r.id) : ""}</h4>
+          <h4>${r.name} ${statusPillHTML(r)}</h4>
           ${ficheInfoHTML(r)}
           <p class="res-note">${r.arrivedNote}</p>
         </div></div>`;
@@ -4984,9 +5290,12 @@ function renderRegistre() {
 }
 function renderAbsents() {
   const enMission = MJ.residents.filter(r => residentStatus(r.id) === "mission");
+  const partis = MJ.residents.filter(r => r.status === "parti" && residentStatus(r.id) !== "mission");
   $("#vpanel-absents").innerHTML = `
-    <div class="reg-head"><img class="okuba-deco-sm" src="assets/okuba/okuba-01.png" alt="" aria-hidden="true">${icon("house")} <strong>Absents</strong> — les habitants en mission, à la Réserve ou en attente de retour. Personne n'est jamais perdu.</div>
-    ${enMission.length ? enMission.map(r => `<div class="resident-card"><img class="res-sprite" src="${villageSprite(r.dex)}" alt="${r.name}"><div><h4>${r.name}</h4><p class="res-meta">En mission pour le village.${retourPillHTML(r.id)}</p></div></div>`).join("") : `<p class="empty-note">Aucun absent pour le moment : tout le monde est au village.</p>`}`;
+    <div class="reg-head"><img class="okuba-deco-sm" src="assets/okuba/okuba-01.png" alt="" aria-hidden="true">${icon("house")} <strong>Absents</strong> — les habitants en mission ou partis du village. Personne n'est jamais perdu.</div>
+    ${enMission.map(r => `<div class="resident-card"><img class="res-sprite" src="${villageSprite(r.dex)}" alt="${r.name}"><div><h4>${r.name}</h4><p class="res-meta">En mission pour le village.${retourPillHTML(r.id)}</p></div></div>`).join("")}
+    ${partis.map(r => `<div class="resident-card"><img class="res-sprite" src="${villageSprite(r.dex)}" alt="${r.name}"><div><h4>${r.name} <span class="status-pill parti">Parti</span></h4><p class="res-meta">Il a quitté le village — ses lettres arrivent à la boîte aux lettres.</p></div></div>`).join("")}
+    ${!enMission.length && !partis.length ? `<p class="empty-note">Aucun absent pour le moment : tout le monde est au village.</p>` : ""}`;
 }
 
 /* ═══════════════ MISSIONS (3 catégories) ═══════════════ */
@@ -5084,9 +5393,74 @@ function fmtRemaining(ms) {
   if (m > 0) return `${m} min ${String(sec).padStart(2, "0")} s restantes`;
   return `${sec} s restantes`;
 }
+/* ── GRANDS CHANTIERS — CHOIX DU JOUEUR (refonte 2026-12-03) ──────
+   Un Grand Chantier est « au tableau » tant qu'une mission de type
+   "chantier" du catalogue est disponible ou en cours. Tant qu'il y
+   en a un, ni bouton ni fenêtre de choix : un seul chantier à la
+   fois. Un chantier TERMINÉ resté au catalogue ne bloque pas un
+   nouveau choix (axes restants). */
+function chantierAuTableau() {
+  return (MJ.missions || []).some(m => m && m.type === "chantier" &&
+    ["dispo", "encours"].includes(missionState(m).status));
+}
+function chantierAspectsRestants() { return CHANTIER_ASPECTS.filter(a => !axisUnlocked(a.axis)); }
+/* Bandeau du tableau des missions : trois états — (1) choix déjà
+   envoyé : le chantier est en préparation chez le MJ ; (2) aucun
+   chantier au tableau et des axes restent verrouillés : le bouton
+   « Améliorer ma qualité de vie » ; (3) sinon : rien. */
+function chantierChoiceStripHTML() {
+  if (chantierAuTableau()) return "";
+  const restants = chantierAspectsRestants();
+  if (P.chantierChoice && P.chantierChoice.axis) {
+    const a = CHANTIER_ASPECTS.find(x => x.axis === P.chantierChoice.axis);
+    return `<div class="chantier-choice-strip">
+      <h4 class="reserve-title">🌱 Ton Grand Chantier est en préparation</h4>
+      <p class="chantier-choice-note">Tu as choisi : <strong>${a ? `${a.emoji} ${a.aspect}` : P.chantierChoice.axis}</strong>. Le MJ prépare le chantier — il apparaîtra ici au tableau, avec sa durée, son équipe et ses compétences requises affichées sur sa carte.</p>
+    </div>`;
+  }
+  if (!restants.length) return "";
+  return `<div class="chantier-choice-strip">
+    <h4 class="reserve-title">🌱 Un nouvel aspect de ta vie à améliorer ?</h4>
+    <p class="chantier-choice-note">Choisis ce que tu veux améliorer en ce moment : le Grand Chantier correspondant apparaîtra au tableau. C'est toi qui décides de l'ordre des déblocages.</p>
+    <button class="buy-btn" id="btn-chantier-choice">Améliorer ma qualité de vie</button>
+  </div>`;
+}
+/* Fenêtre de choix : uniquement les aspects des axes ENCORE
+   verrouillés. Un toucher = le choix part au MJ (input
+   chantier_choix + P.chantierChoice), la fenêtre se ferme et le
+   tableau affiche l'état « en préparation ». */
+function openChantierChoice() {
+  if (chantierAuTableau() || P.chantierChoice) return;
+  const list = $("#chantier-aspects");
+  if (!list) return;
+  const restants = chantierAspectsRestants();
+  list.innerHTML = restants.map(a => `
+    <button class="chantier-aspect-btn" data-chantier-axis="${a.axis}">
+      <span class="chantier-aspect-emoji">${a.emoji}</span>
+      <span class="chantier-aspect-text"><strong>${a.aspect}</strong><small>Débloquera ${a.lieu.toLowerCase()}</small></span>
+    </button>`).join("") || `<p class="empty-note">Tous les aspects sont déjà débloqués — bravo !</p>`;
+  list.querySelectorAll("[data-chantier-axis]").forEach(b => b.addEventListener("click", () => chooseChantierAspect(b.dataset.chantierAxis)));
+  $("#chantier-overlay").classList.remove("hidden");
+}
+function closeChantierChoice() { const o = $("#chantier-overlay"); if (o) o.classList.add("hidden"); }
+function chooseChantierAspect(axis) {
+  if (P.chantierChoice || chantierAuTableau() || axisUnlocked(axis)) return;
+  P.chantierChoice = {
+    id: "chantier-choix-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+    axis, requestedAt: new Date().toISOString(), gameDate: todayStr()
+  };
+  logInput("chantier_choix", { id: P.chantierChoice.id, axis, requestedAt: P.chantierChoice.requestedAt, gameDate: P.chantierChoice.gameDate });
+  save();
+  closeChantierChoice();
+  renderMissions();
+  const a = CHANTIER_ASPECTS.find(x => x.axis === axis);
+  toast(`🌱 C'est noté : « ${a ? a.aspect : axis} » ! Le MJ prépare ton Grand Chantier — il apparaîtra au tableau des missions.`, 5000);
+}
 function openMissions() { renderMissions(); $("#missions-overlay").classList.remove("hidden"); fitMissionFigures($("#missions-list")); }
 $("#btn-missions").addEventListener("click", openMissions);
 $("#btn-close-missions").addEventListener("click", () => $("#missions-overlay").classList.add("hidden"));
+$("#btn-close-chantier").addEventListener("click", closeChantierChoice);
+$("#chantier-overlay").addEventListener("click", e => { if (e.target.id === "chantier-overlay") closeChantierChoice(); });
 $("#missions-overlay").addEventListener("click", e => { if (e.target.id === "missions-overlay") $("#missions-overlay").classList.add("hidden"); });
 
 function missionState(m) { return P.missions[m.id] || { status: "dispo" }; }
@@ -5111,12 +5485,14 @@ function renderMissions() {
   // Bandeau « Colis en réserve » (quiz d'Okuba) : les colis gagnés
   // sans équipe éligible attendent ici ; bouton « Envoyer » vers une
   // mission en cours éligible (sans colis, ≥ 1 h avant sa fin).
+  const chantierStrip = chantierChoiceStripHTML();
   const reserve = (P.quiz && Array.isArray(P.quiz.reserve)) ? P.quiz.reserve : [];
   const reserveStrip = reserve.length ? `<div class="reserve-strip">
       <h4 class="reserve-title">📦 Colis en réserve (${reserve.length}/2)</h4>
       ${reserve.map((c, i) => { const def = COLIS[c.id]; return def ? `<div class="reserve-item"><span class="reserve-colis">${def.emoji} ${def.label}</span><button class="buy-btn reserve-send" data-reserve-send="${i}">Envoyer à une équipe</button><button class="buy-btn reserve-del" data-reserve-del="${i}">Supprimer</button></div>` : ""; }).join("")}
     </div>` : "";
   $("#missions-list").innerHTML = `
+    ${chantierStrip}
     ${reserveStrip}
     ${quests.length ? `<h4 class="mission-cat quest-cat">${icon("moon-stone")} Quêtes d'évolution <span class="count">(${quests.length})</span></h4>
     ${quests.map(missionCardHTML).join("")}` : ""}
@@ -5127,6 +5503,8 @@ function renderMissions() {
     <h4 class="mission-cat cat-terminee cat-toggle" data-cat-toggle="terminee" role="button" tabindex="0" aria-expanded="false" aria-controls="missions-term-body">${icon("check")} Terminées <span class="cat-chevron" aria-hidden="true">▸</span> <span class="count">(${cats.terminee.length})</span></h4>
     <div class="cat-body hidden" id="missions-term-body">${cats.terminee.map(missionCardHTML).join("") || `<p class="empty-note">Aucune mission terminée pour l'instant.</p>`}</div>`;
   bindMissionCards($("#missions-list"));
+  const btnChantier = $("#missions-list #btn-chantier-choice");
+  if (btnChantier) btnChantier.addEventListener("click", openChantierChoice);
   fitMissionFigures($("#missions-list")); // no-op si le tableau est masqué : openMissions le rappelle après affichage
   $$("#missions-list [data-reserve-send]").forEach(b => b.addEventListener("click", () => openReserveSend(+b.dataset.reserveSend)));
   $$("#missions-list [data-reserve-del]").forEach(b => b.addEventListener("click", () => askDeleteReserveColis(+b.dataset.reserveDel)));
@@ -5243,7 +5621,7 @@ function fitMissionFigures(root) {
    s'affiche SANS contrôles d'assignation (voir eventMissionClosed). */
 function missionCardHTML(m) {
     const st = missionState(m);
-    const libres = MJ.residents.filter(r => residentStatus(r.id) === "resident");
+    const libres = MJ.residents.filter(missionAssignable); // résidents au village seulement (un « parti » ne part plus en mission)
     if (st.status === "encours") {
       const team = missionTeam(st);
       return `<div class="${missionCardCls(m)}">
@@ -5276,7 +5654,8 @@ function missionCardHTML(m) {
     // Quête d'évolution : le Pokémon concerné (mustInclude) est pré-coché.
     const sel = (m.mustInclude && libres.some(r => r.id === m.mustInclude) && !selLibres.includes(m.mustInclude))
       ? [m.mustInclude, ...selLibres] : selLibres;
-    const manqueHabitants = size - MJ.residents.length;
+    const residentCount = MJ.residents.filter(r => r.status === "resident").length; // compteur « résidents » : statut resident seulement (les partis ne comptent pas)
+    const manqueHabitants = size - residentCount;
     return `<div class="${missionCardCls(m)}">
       <div class="mission-vignette">${m.emoji}</div>
       <div class="mission-body"><h4>${m.title}${missionEventBadge(m)}${missionQuestBadge(m)}</h4>
@@ -5290,7 +5669,7 @@ function missionCardHTML(m) {
         <span class="team-count" data-team-count="${m.id}">${icon("team")} Équipe : ${sel.length}/${size}</span>
         ${Object.keys(missionReqCombo(m)).length ? `<span class="req-line">Requis : ${Object.entries(missionReqCombo(m)).map(([sk, n]) => n > 1 ? `${sk} ×${n}` : sk).join(" · ")}</span>` : ""}
         ${Object.keys(missionReqCombo(m)).map(sk => `<span class="req-skill" data-req-skill="${sk}" data-mission="${m.id}"></span>`).join("")}
-        ${manqueHabitants > 0 ? `<span class="team-block">Équipe requise : ${size} Pokémon (village : ${MJ.residents.length}) — encore ${manqueHabitants} habitant${manqueHabitants > 1 ? "s" : ""} nécessaire${manqueHabitants > 1 ? "s" : ""}</span>` : ""}
+        ${manqueHabitants > 0 ? `<span class="team-block">Équipe requise : ${size} Pokémon (village : ${residentCount}) — encore ${manqueHabitants} habitant${manqueHabitants > 1 ? "s" : ""} nécessaire${manqueHabitants > 1 ? "s" : ""}</span>` : ""}
       </div>
       <button class="assign-btn" data-assign-btn="${m.id}" disabled>Assigner et lancer la mission</button>
       </div></div>`;
@@ -5323,7 +5702,7 @@ function bindMissionCards(root) {
   root.querySelectorAll(".assign-btn").forEach(b => b.addEventListener("click", () => {
     const mid = b.dataset.assignBtn;
     const m = MJ.missions.find(x => x.id === mid);
-    const team = (assignSel[mid] || []).filter(id => residentStatus(id) === "resident");
+    const team = (assignSel[mid] || []).filter(id => { const rr = residentById(id); return rr && missionAssignable(rr); });
     if (!m || team.length !== missionTeamSize(m) || !skillsCoveredBy(m, team)) return;
     const now = Date.now(); // un seul « maintenant » : fin − début = durée annoncée, à la ms près
     P.missions[mid] = { status: "encours", team: [...team], assignee: team[0], startedAt: now, endsAt: now + missionDurationMs(m) };
@@ -5342,7 +5721,7 @@ function refreshAssignUI(mid) {
   const m = MJ.missions.find(x => x.id === mid);
   if (!m) return;
   const size = missionTeamSize(m);
-  const libresIds = MJ.residents.filter(r => residentStatus(r.id) === "resident").map(r => r.id);
+  const libresIds = MJ.residents.filter(missionAssignable).map(r => r.id);
   const sel = assignSel[mid] = (assignSel[mid] || []).filter(id => libresIds.includes(id));
   // Quête d'évolution : le Pokémon concerné (mustInclude), s'il est
   // disponible, est TOUJOURS dans l'équipe — pré-coché et non
@@ -6103,6 +6482,264 @@ function playReturnScene(id) {
   apPlayer.play(lines, {});
 }
 
+/* ── Carte « Un 6e Pokémon vient d'arriver » (DÉPART / PLAFOND 5
+   PAR TYPE, 2026-12-03 — refonte « Départ + lettres ») ──────────
+   Affichée sur l'accueil, SOUS les deux cadres fixes (conteneur
+   créé dynamiquement dans la zone des éléments dynamiques),
+   UNIQUEMENT quand MJ.pendingReserveChoice est non nul (nom de
+   champ conservé : le guetteur en vigueur le pose ainsi). Elle
+   liste les 6 désignables — nouvel arrivant ET ambassadeurs
+   compris, dit explicitement — ; un tap sur un Pokémon ouvre une
+   confirmation INLINE en deux temps (« X va quitter le village ? »
+   → Confirmer/Annuler) ; la confirmation émet l'input
+   `reserve_choice { axis, residentId }` dans player_inputs (même
+   mécanique que les autres inputs joueur : logInput) et pose le
+   filet anti-réémission P.reserveChoiceSent (l'ancien input de
+   retour par échange a été SUPPRIMÉ par la refonte).
+   AUCUNE bascule d'affichage optimiste du statut : seul le MJ
+   applique le départ (statut « parti » + scène d'échange livrée
+   dans P.readyDepartures). */
+let departChoiceConfirmId = null; // candidat en attente de confirmation (départ)
+function ensureDepartChoiceContainer() {
+  let el = $("#home-depart-choice-card");
+  if (el) return el;
+  el = document.createElement("div");
+  el.id = "home-depart-choice-card";
+  el.className = "home-aparte-card home-depart-choice-card hidden";
+  el.setAttribute("aria-label", "Choix de départ du village");
+  const anchor = $("#home-reserve-card") || $("#home-event-banner");
+  if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(el, anchor.nextSibling);
+  else { const home = $("#screen-home"); if (home) home.appendChild(el); }
+  return el;
+}
+function emitDepartChoice(residentId) {
+  const pend = MJ && MJ.pendingReserveChoice;
+  if (!pend) return;
+  if (P.reserveChoiceSent && P.reserveChoiceSent.axis === pend.axis && P.reserveChoiceSent.residentId === residentId) {
+    toast("🏡 Ton choix a déjà été transmis à Okuba — le MJ l'appliquera à son prochain passage. Aucune urgence !");
+    return;
+  }
+  P.reserveChoiceSent = { axis: pend.axis, residentId, at: new Date().toISOString() };
+  P.departAnnounced = { axis: pend.axis, residentId, at: new Date().toISOString() };
+  logInput("reserve_choice", { axis: pend.axis, residentId });
+  save();
+  departChoiceConfirmId = null;
+  renderHome();
+  const r = residentById(residentId);
+  toast(`🏡 Choix transmis à Okuba : ${r ? r.name : "le Pokémon choisi"} quittera le village dès que le MJ l'aura appliqué. Rien ne bouge avant, et il restera au Registre pour toujours.`, 5600);
+}
+function renderDepartChoiceCard() {
+  if (!P || !MJ) return;
+  const card = ensureDepartChoiceContainer();
+  const pend = MJ.pendingReserveChoice;
+  if (!pend) {
+    card.classList.add("hidden"); card.innerHTML = "";
+    departChoiceConfirmId = null;
+    return;
+  }
+  const cands = pend.candidateIds.map(residentById).filter(Boolean);
+  const arrived = residentById(pend.arrivedId);
+  const sent = (P.reserveChoiceSent && P.reserveChoiceSent.axis === pend.axis) ? P.reserveChoiceSent : null;
+  const candBtn = r => `<button class="depart-cand" data-depart-cand="${r.id}"><img src="${villageSprite(r.dex)}" alt=""><span class="depart-cand-name">${r.name}</span><small>${r.species}${r.id === pend.arrivedId ? " · nouvel arrivant" : ""}${(r.arrivedNote || "").includes("Ambassadeur") ? " · ambassadeur" : ""}</small></button>`;
+  let confirmHTML = "";
+  if (sent) {
+    const sr = residentById(sent.residentId);
+    confirmHTML = `<p class="depart-sent">✓ Ton choix a été transmis à Okuba${sr ? ` : <strong>${sr.name}</strong> quittera le village` : ""}. Le MJ l'appliquera à son prochain passage — aucune urgence, rien ne bougera avant.</p>`;
+  } else if (departChoiceConfirmId) {
+    const cr = residentById(departChoiceConfirmId);
+    confirmHTML = `<div class="depart-confirm"><p><strong>${cr ? cr.name : ""}</strong> va quitter le village ? Il restera au Registre pour toujours, et ses lettres arriveront à la boîte aux lettres.</p><div class="depart-confirm-btns"><button class="action-btn aa-btn" data-depart-confirm="1">Confirmer</button><button class="action-btn aa-btn" data-depart-cancel="1">Annuler</button></div></div>`;
+  }
+  card.innerHTML = `
+    <div class="depart-choice-head"><span class="aa-emoji">🏡</span><strong class="depart-choice-title">Un 6e Pokémon de type ${axisLabelOf(pend.axis)} vient d'arriver</strong></div>
+    <p class="depart-choice-note">${arrived ? `<strong>${arrived.name}</strong> vient d'arriver` : "Un nouvel arrivant vient d'arriver"} : le village compte maintenant ${cands.length} résidents de type ${axisLabelOf(pend.axis)}, pour un plafond de 5. Choisis lequel des ${cands.length} va quitter le village — le nouvel arrivant comme les ambassadeurs peuvent être désignés. Personne ne partira tant que tu n'auras pas confirmé, et il n'y a aucune urgence.</p>
+    <div class="depart-cands">${cands.map(candBtn).join("")}</div>
+    ${confirmHTML}`;
+  card.classList.remove("hidden");
+  card.querySelectorAll("[data-depart-cand]").forEach(b => b.addEventListener("click", () => {
+    departChoiceConfirmId = b.dataset.departCand;
+    renderDepartChoiceCard();
+  }));
+  const cf = card.querySelector("[data-depart-confirm]");
+  if (cf) cf.addEventListener("click", () => emitDepartChoice(departChoiceConfirmId));
+  const cx = card.querySelector("[data-depart-cancel]");
+  if (cx) cx.addEventListener("click", () => { departChoiceConfirmId = null; renderDepartChoiceCard(); });
+}
+
+/* ── SCÈNE D'ÉCHANGE + MOT DE CONFIRMATION (2026-12-03) ────────
+   Quand le MJ applique un départ, le guetteur livre une scène
+   d'échange dans P.readyDepartures : arrivée du nouveau, départ
+   de l'ancien (ou départ immédiat du nouvel arrivant si
+   newcomerLeft). Carte d'accueil « Un échange au village » (sous
+   les deux bannières fixes) → lecteur VN existant (même mécanisme
+   que les visites/apartés : speakers résidents + okuba). Le
+   confirmText (petit mot nommant arrivée et départ) s'affiche en
+   panneau de fin de scène (comme les panneaux cadeau des visites)
+   ET en texte de la carte après visionnage. Rejeu : depuis la
+   carte tant que la scène n'est pas archivée par le guetteur
+   (même garde readyEntryArchived que visites/fêtes). */
+function departurePrete() {
+  return (P.readyDepartures || []).find(d => d && !d.watched) || null;
+}
+/* Une entrée d'échange a-t-elle une SCÈNE jouable ? Cas
+   newcomerLeft (amendement joueur 2026-12-03) : le nouvel arrivant
+   repart aussitôt — il n'a jamais habité le village, donc NI scène
+   NI lettres ; le guetteur peut livrer l'entrée avec le seul
+   confirmText, sans script. */
+function departureHasScript(entry) {
+  if (!entry) return false;
+  const lines = Array.isArray(entry.script) ? entry.script : (entry.script && entry.script.lines);
+  return Array.isArray(lines) && lines.length > 0;
+}
+function ensureDepartureContainer() {
+  let el = $("#home-departure-card");
+  if (el) return el;
+  el = document.createElement("div");
+  el.id = "home-departure-card";
+  el.className = "home-aparte-card home-departure-card hidden";
+  el.setAttribute("aria-label", "Échange au village");
+  const anchor = $("#home-visite-card") || $("#home-return-card") || $("#home-reserve-card");
+  if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(el, anchor.nextSibling);
+  else { const home = $("#screen-home"); if (home) home.appendChild(el); }
+  return el;
+}
+/* FLUX EN DEUX ÉTATS (amendement joueur 2026-12-03) — tout est
+   piloté par les données, aucun geste intermédiaire requis :
+   (a) choix émis (P.departAnnounced posé à l'émission) et scène
+       pas encore livrée → carte « Départ annoncé », état en
+       préparation, AUCUN bouton de scène ;
+   (b) entrée readyDepartures livrée → l'annonce est soldée
+       (effacée ici même si l'adoption ne l'a pas fait) et la carte
+       passe en état prêt : bouton « Assister au départ » (scène
+       avec script) — ou, cas newcomerLeft sans script, le petit
+       mot affiché DIRECTEMENT sur la carte, sans bouton de scène.
+   Après visionnage, la carte garde le confirmText + le rejeu
+   (scènes avec script seulement). */
+function renderDepartureCard() {
+  if (!P || !MJ) return;
+  const card = ensureDepartureContainer();
+  // Solde local de l'annonce dès que l'entrée correspondante est là.
+  if (P.departAnnounced && P.departAnnounced.residentId &&
+      (P.readyDepartures || []).some(d => d && d.departedId === P.departAnnounced.residentId)) {
+    P.departAnnounced = null; save();
+  }
+  const d = departurePrete();
+  if (d) {
+    if (!departureHasScript(d)) {
+      // newcomerLeft sans scène : le petit mot, directement, et un
+      // simple accusé de lecture — jamais de bouton de scène.
+      card.innerHTML = `
+    <span class="aa-emoji">🔄</span>
+    <span class="aa-text"><strong>Un échange au village</strong><small>${d.confirmText || "Le nouvel arrivant a décidé de repartir."}</small></span>
+    <button class="action-btn aa-btn" id="btn-note-departure">J'ai lu</button>`;
+      card.classList.remove("hidden");
+      card.querySelector("#btn-note-departure").addEventListener("click", () => {
+        d.watched = true; save(); renderHome();
+      });
+      return;
+    }
+    card.innerHTML = `
+    <span class="aa-emoji">🔄</span>
+    <span class="aa-text"><strong>Un échange au village</strong><small>Un habitant est arrivé, un autre est parti — Okuba a tout noté.</small></span>
+    <button class="action-btn aa-btn" id="btn-start-departure">Assister au départ</button>`;
+    card.classList.remove("hidden");
+    card.querySelector("#btn-start-departure").addEventListener("click", () => playDeparture(d.id));
+    return;
+  }
+  if (P.departAnnounced && P.departAnnounced.residentId) {
+    const who = residentById(P.departAnnounced.residentId);
+    card.innerHTML = `
+    <span class="aa-emoji">🏡</span>
+    <span class="aa-text"><strong>Départ annoncé</strong><small>${who ? `<strong>${who.name}</strong> quittera le village` : "Un habitant quittera le village"} — Okuba prépare l'échange, la scène du départ arrivera ici dès qu'elle sera prête.</small></span>`;
+    card.classList.remove("hidden");
+    return;
+  }
+  const watched = (P.readyDepartures || []).filter(x => x && x.watched);
+  if (!watched.length) { card.classList.add("hidden"); card.innerHTML = ""; return; }
+  const last = watched[watched.length - 1];
+  card.innerHTML = `
+    <span class="aa-emoji">🔄</span>
+    <span class="aa-text"><strong>Un échange au village</strong><small>${last.confirmText || ""}</small></span>
+    ${departureHasScript(last) ? `<button class="action-btn aa-btn" id="btn-replay-departure">Revoir la scène</button>` : ""}`;
+  card.classList.remove("hidden");
+  const rb = card.querySelector("#btn-replay-departure");
+  if (rb) rb.addEventListener("click", () => playDeparture(last.id));
+}
+function departureConfirmLine(entry) {
+  if (!entry || !entry.confirmText) return null;
+  return { speaker: "narrateur", text: entry.confirmText };
+}
+function playDeparture(id) {
+  const entry = (P.readyDepartures || []).find(d => d && d.id === id);
+  if (!entry) return;
+  if (readyEntryArchived(entry)) { toast("🗄 Cette scène a été archivée — seul son souvenir reste."); return; }
+  currentPlay = { kind: "departure", id };
+  setAparteEventMode(false);
+  const lines = Array.isArray(entry.script) ? entry.script : (entry.script && entry.script.lines) || [];
+  const sc = { title: (entry.script && entry.script.title) || "Un échange au village", lines, pair: entry.script && entry.script.pair };
+  playScriptObject(sc, "Un échange au village", [departureConfirmLine(entry)].filter(Boolean), "Échange au village");
+}
+
+/* ── BOÎTE AUX LETTRES (2026-12-03) ─────────────────────────────
+   Les partis écrivent au village : le guetteur dépose leurs
+   lettres dans P.mailboxLetters (3 par départ, numérotées).
+   Carte « 📬 Boîte aux lettres » sur l'accueil, EN DESSOUS des
+   deux bannières fixes, avec badge du nombre de non-lues ; clic →
+   écran liste (expéditeur, n°, date, lu/non-lu) → lecture dans un
+   lecteur LETTRE simple (panneau texte, pas le lecteur VN) ;
+   marquage lu persistant (save() — canaux habituels ; filet
+   d'adoption : read local prioritaire, voir syncPlayerFromMJ). */
+function mailboxUnread() {
+  return (P.mailboxLetters || []).filter(l => l && !l.read).length;
+}
+function ensureMailboxContainer() {
+  let el = $("#home-mailbox-card");
+  if (el) return el;
+  el = document.createElement("button");
+  el.id = "home-mailbox-card";
+  el.className = "home-aparte-card home-mailbox-card hidden";
+  el.setAttribute("aria-label", "Boîte aux lettres");
+  const anchor = $("#home-reserve-card") || $("#home-event-banner");
+  if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(el, anchor.nextSibling);
+  else { const home = $("#screen-home"); if (home) home.appendChild(el); }
+  return el;
+}
+function renderMailboxCard() {
+  if (!P) return;
+  const card = ensureMailboxContainer();
+  const letters = (P.mailboxLetters || []).filter(l => l && l.id);
+  if (!letters.length) { card.classList.add("hidden"); card.innerHTML = ""; return; }
+  const unread = mailboxUnread();
+  card.innerHTML = `
+    <span class="aa-emoji">📬</span>
+    <span class="aa-text"><strong>📬 Boîte aux lettres${unread ? ` <span class="mailbox-badge">${unread}</span>` : ""}</strong><small>${unread ? `${unread} lettre${unread > 1 ? "s" : ""} non lue${unread > 1 ? "s" : ""} — les partis écrivent au village.` : "Les lettres des partis, à relire quand tu veux."}</small></span>
+    <span class="action-btn aa-btn">Ouvrir</span>`;
+  card.classList.remove("hidden");
+  card.onclick = () => showScreen("mailbox");
+}
+function renderMailbox() {
+  const body = $("#mailbox-body");
+  if (!body || !P) return;
+  const letters = [...(P.mailboxLetters || [])].filter(l => l && l.id)
+    .sort((a, b) => String(b.deliveredAt || "").localeCompare(String(a.deliveredAt || "")));
+  if (!letters.length) { body.innerHTML = `<p class="empty-note">Aucune lettre pour le moment. Quand un habitant quittera le village, ses lettres arriveront ici.</p>`; return; }
+  body.innerHTML = letters.map(l => `
+    <button class="letter-row${l.read ? "" : " unread"}" data-letter-open="${l.id}">
+      <span class="letter-row-main"><strong>${l.fromName || "Un ancien habitant"}</strong> — lettre n°${l.numero || 1}${l.title ? ` · « ${l.title} »` : ""}</span>
+      <span class="letter-row-meta">${l.deliveredAt ? new Date(l.deliveredAt).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" }) : ""} · ${l.read ? "Lue" : "Non lue"}</span>
+    </button>`).join("");
+  body.querySelectorAll("[data-letter-open]").forEach(b => b.addEventListener("click", () => openLetter(b.dataset.letterOpen)));
+}
+function openLetter(id) {
+  const l = (P.mailboxLetters || []).find(x => x && x.id === id);
+  if (!l) return;
+  $("#letter-title").textContent = l.title ? `« ${l.title} »` : `Lettre de ${l.fromName || "un ancien habitant"}`;
+  $("#letter-meta").textContent = `De ${l.fromName || "un ancien habitant"} · lettre n°${l.numero || 1}${l.deliveredAt ? ` · reçue le ${new Date(l.deliveredAt).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}` : ""}`;
+  $("#letter-text").textContent = l.text || "";
+  $("#letter-overlay").classList.remove("hidden");
+  if (!l.read) { l.read = true; save(); renderMailbox(); renderMailboxCard(); }
+}
+function closeLetter() { $("#letter-overlay").classList.add("hidden"); }
+
 /* ── Encart « Colis en réserve » de l'accueil ── */
 function renderReserveCard() {
   const card = $("#home-reserve-card");
@@ -6319,7 +6956,15 @@ function apartesVusPar(residentId) {
   return n;
 }
 function caractereRevele(r) {
-  return !!(r && r.caracterePublic) && apartesVusPar(r.id) >= 4;
+  if (!(r && r.caracterePublic)) return false;
+  /* Évolution = nouvelle personnalité (règle MJ) : le champ
+     evoApartesBase (nombre d'apartés pondérés déjà vécus au moment
+     de l'évolution) est retranché du compteur — après une
+     évolution, le nouveau caractère reste « Inconnu » jusqu'à 4
+     NOUVEAUX apartés vécus. Champ absent ou invalide → base 0,
+     comportement historique inchangé. */
+  const base = (typeof r.evoApartesBase === "number" && Number.isFinite(r.evoApartesBase) && r.evoApartesBase > 0) ? r.evoApartesBase : 0;
+  return (apartesVusPar(r.id) - base) >= 4;
 }
 
 /* ═══════════════ POKÉDEX DU VILLAGE — PAR AXES DU JEU (demande du joueur, 2026-12-01 ; amendement n°5) ═══════════════
@@ -6331,7 +6976,7 @@ function caractereRevele(r) {
    aucun type d'axe (Dragon pur, Glace pure…) n'apparaissent nulle
    part : assumé, elles ne sont pas collectionnables dans ce jeu.
    « Rencontré » est GLOBAL à l'espèce : union des dex du catalogue
-   (tout statut : resident + réserve/déménagés) et du champ MJ
+   (tout statut : resident + partis) et du champ MJ
    optionnel P.pokedexSeen (visiteurs d'événements). Pastille verte
    ✓ = l'espèce VIT ACTUELLEMENT au village (statut « resident »).
    Le sélecteur liste les 9 axes (libellé d'axe, type, couleur du
@@ -6447,8 +7092,9 @@ $("#btn-pokedex-back").addEventListener("click", () => {
      prévient le joueur dans le fil.
    Une scène déjà dans l'album de souvenirs se relit gratuitement,
    comme avant. Les paliers restent 15/25/35/45 ; les prix payés
-   suivent la grille du rééquilibrage 2026-12-03 (base 25/40/65/95,
-   progressivité dans la journée — voir aparteEffectivePrice). */
+   suivent la grille du rééquilibrage 2026-12-03 (25/40/65/95),
+   FIXES depuis la décision du joueur du même soir (la progressivité
+   dans la journée a été abolie — voir aparteEffectivePrice). */
 let shopSelection = {}; // offerId -> partnerId choisi
 /* ═══════════════ BASSIN DE TITRES D'APARTÉS (2026-12-02) ═══════
    Validé par le joueur après le bug de la relance (des apartés
@@ -6482,25 +7128,25 @@ function shopAllTitles(pool) {
 }
 /* ═══ RÉÉQUILIBRAGE ÉCONOMIQUE DES APARTÉS (2026-12-03, décision
    du joueur : « trop riche d'un coup », les apartés chers étaient
-   dévalués) — DEUX mesures combinées :
-   A. NOUVEAUX PRIX DE BASE : les paliers 15/25/35/45 Potins
-      deviennent 25/40/65/95 Potins. Le PALIER reste l'identifiant
-      (15/25/35/45) partout où la mécanique en dépend : pools de
-      titres (t35/t45), combo « ≥ 35 compte double », photo au
-      palier 45, crédit « aparté offert palier 25 » (freeAparte25).
-      Seul le PRIX PAYÉ change, via APARTE_TIER_PRICES.
-   B. PRIX PROGRESSIFS DANS LA JOURNÉE DE JEU (frontière 04:00) :
-      1er aparté PAYÉ du jour = prix de base ; 2e = base × 1,5
-      (arrondi à l'entier le plus proche) ; 3e et suivants = base
-      × 2. Compteur P.aparteDay { date, count } (champ joueur,
-      incrémenté par registerPaidAparte à chaque demande payée —
-      demande au MJ comme livraison immédiate de stock ; l'aparté
-      OFFERT ne coûte rien et n'incrémente pas). Le prix réellement
-      débité est TOUJOURS recalculé à la demande par
-      aparteEffectivePrice (jamais un prix affiché périmé) ; la
-      carte affiche ce même prix effectif, avec une mention
-      discrète quand la majoration s'applique. La relance (reroll,
-      5 Potins) est HORS progressivité. */
+   dévalués) :
+   A. NOUVEAUX PRIX : les paliers 15/25/35/45 Potins deviennent
+      25/40/65/95 Potins. Le PALIER reste l'identifiant (15/25/35/45)
+      partout où la mécanique en dépend : pools de titres (t35/t45),
+      combo « ≥ 35 compte double », photo au palier 45, crédit
+      « aparté offert palier 25 » (freeAparte25). Seul le PRIX PAYÉ
+      change, via APARTE_TIER_PRICES.
+   B. PRIX FIXES (décision du joueur, 2026-12-03 au soir — elle
+      ABOLIT la progressivité dans la journée appliquée le matin
+      même : ×1,5 au 2e aparté du jour, ×2 ensuite) : le prix d'un
+      palier est le MÊME à toute heure et quel que soit le nombre
+      d'apartés déjà payés dans la journée — le prix affiché sur la
+      carte est le prix débité, sans mention de majoration. Le
+      compteur P.aparteDay devient DORMANT (ni lu ni écrit pour
+      tarifer ; champ et filet d'adoption conservés pour les anciens
+      états). La relance (reroll, 5 Potins) reste fixe elle aussi.
+      L'absorption du surplus de Potins se fait désormais par la
+      deuxième dépense : la FÊTE DU VILLAGE (200 Potins, voir plus
+      bas, section « Fête du village »). */
 const APARTE_TIERS = [15, 25, 35, 45];
 const APARTE_TIER_PRICES = { 15: 25, 25: 40, 35: 65, 45: 95 };
 /* Palier d'une offre : champ `tier` explicite (offres tirées
@@ -6519,31 +7165,28 @@ function aparteBasePrice(o) {
   if (t) return APARTE_TIER_PRICES[t];
   return (o && typeof o.price === "number") ? o.price : 0;
 }
-/* Nombre d'apartés déjà PAYÉS dans la journée de jeu courante
-   (0 si le compteur date d'une autre journée : remise à zéro
-   automatique au changement de journée, frontière 04:00). */
+/* Nombre d'apartés déjà PAYÉS dans la journée de jeu courante —
+   CONSERVÉ pour compatibilité (anciens états, tests historiques) :
+   depuis les PRIX FIXES (2026-12-03 au soir), plus rien ne s'en
+   sert pour tarifer. */
 function apartePaidTodayCount() {
   const d = normAparteDay(P && P.aparteDay);
   return d.date === todayStr() ? d.count : 0;
 }
 /* Prix qui SERA payé pour cette offre si la demande part
-   maintenant : { base, mult, rank (1 = premier du jour…), price }.
-   rank/mult dérivent du compteur du jour ; price = base × mult
-   arrondi à l'entier le plus proche (× 1,5 sur 25 → 38). */
+   maintenant : le prix FIXE du palier, à toute heure et quel que
+   soit le nombre d'apartés déjà payés aujourd'hui. La forme de
+   retour { base, mult, rank, price } est conservée (mult = 1,
+   rank = 1) pour ne rien casser aux affichages existants. */
 function aparteEffectivePrice(o) {
   const base = aparteBasePrice(o);
-  const n = apartePaidTodayCount();
-  const mult = n <= 0 ? 1 : n === 1 ? 1.5 : 2;
-  return { base, mult, rank: n + 1, price: Math.round(base * mult) };
+  return { base, mult: 1, rank: 1, price: base };
 }
-/* À appeler à chaque débit d'aparté PAYÉ (et seulement là) :
-   le compteur du jour avance d'un cran ; si la journée a changé
-   depuis le dernier débit, il repart de 1 pour la nouvelle. */
-function registerPaidAparte() {
-  const today = todayStr();
-  const d = normAparteDay(P && P.aparteDay);
-  P.aparteDay = { date: today, count: (d.date === today ? d.count : 0) + 1 };
-}
+/* Ancien compteur de progressivité : devenu un NO-OP délibéré
+   (décision « prix fixes ») — les appels existants sont conservés
+   pour ne rien casser, mais le compteur P.aparteDay n'avance plus
+   et ne sert plus à rien. */
+function registerPaidAparte() { /* dormant : prix fixes, aucun compteur */ }
 /* Palier d'une offre tirée : proportions de l'ancien bassin fixe
    (15 : 30 %, 25 : 30 %, 35 : 20 %, 45 : 20 %). */
 function drawShopTier() {
@@ -6561,14 +7204,14 @@ function titlesForTier(pool, tier) {
    carte affichée doit proposer au moins un partenaire frais
    (demande / stock / pret / encours sont acceptés). */
 function offerFullyVu(title, imposed) {
-  const partners = (MJ.residents || []).filter(r => r.id !== imposed);
+  const partners = (MJ.residents || []).filter(r => r.id !== imposed && r.status === "resident");
   if (!partners.length) return false;
   const probe = { id: "__probe__", title, imposed, price: 15 };
   return partners.every(p => aparteStateFor(probe, p.id).etat === "vu");
 }
 let shopDrawSeq = 0;
 function drawOneOffer(pool, usedTitles, usedPairs, applyFilter) {
-  const residents = MJ.residents || [];
+  const residents = (MJ.residents || []).filter(r => r.status === "resident"); // tirages d'apartés : résidents « resident » seulement
   if (!residents.length) return null;
   for (let attempt = 0; attempt < 40; attempt++) {
     const tier = drawShopTier();
@@ -6950,8 +7593,8 @@ function renderBoosters() {
       <p class="bst-intro">Chaque paquet : <strong>${BOOSTER_SIZE} cartes nouvelles</strong> (jamais de doublon), ${BOOSTER_PRICE} Baies — la monnaie de l'étude, gagnée avec ton japonais et tes missions. La boutique ne vend que le <strong>set en cours</strong> ; l'examen de la Bibliothèque pioche dans <strong>toute ta collection</strong>, le quiz d'Okuba dans le <strong>set en cours</strong> seulement.</p>
       <div class="bst-head-row">
         <span class="bst-counter">Ta collection : <strong>${ownedCount} / ${setCardsAll.length}</strong> cartes</span>
-        ${(P.freeBoosters || 0) > 0 ? `<span class="bst-counter trophy-credit">🎁 <strong>${P.freeBoosters} booster${P.freeBoosters > 1 ? "s" : ""} offert${P.freeBoosters > 1 ? "s" : ""}</strong> — le prochain achat coûte 0 Baie (crédit de trophée, consommé en priorité)</span>` : ""}
-        <button class="buy-btn" id="btn-open-classeur">📚 Ouvrir le classeur</button>
+        ${(P.freeBoosters || 0) > 0 ? `<span class="bst-counter trophy-credit">🎁 <strong>${P.freeBoosters} booster${P.freeBoosters > 1 ? "s" : ""} offert${P.freeBoosters > 1 ? "s" : ""}</strong> — le prochain achat coûte 0 Baie (booster offert, consommé en priorité)</span>` : ""}
+        <button class="buy-btn" id="btn-open-classeur">${icon("book")} Ouvrir le classeur</button>
       </div>
     </div>
     <div class="bst-grid">
@@ -6959,7 +7602,7 @@ function renderBoosters() {
         const remain = bcRemainingIn(catId);
         let btn, note;
         if (complete) { btn = `<button class="buy-btn bst-buy" data-booster="${catId}" disabled>Collection complète ! 🎉</button>`; note = "Collection complète ! La mission d'ouverture du prochain set t'attend à la Maison Commune."; }
-        else if ((P.freeBoosters || 0) > 0) { btn = `<button class="buy-btn bst-buy" data-booster="${catId}">Ouvrir — 🎁 offert (crédit trophée)</button>`; note = catId === "mixte" ? "Au moins une carte de chaque catégorie." : `Plus que ${remain} carte(s) à découvrir dans cette catégorie.`; }
+        else if ((P.freeBoosters || 0) > 0) { btn = `<button class="buy-btn bst-buy" data-booster="${catId}">Ouvrir — 🎁 offert</button>`; note = catId === "mixte" ? "Au moins une carte de chaque catégorie." : `Plus que ${remain} carte(s) à découvrir dans cette catégorie.`; }
         else if ((P.baies || 0) < BOOSTER_PRICE) { btn = `<button class="buy-btn bst-buy" data-booster="${catId}" disabled>Il te manque ${BOOSTER_PRICE - (P.baies || 0)} Baies</button>`; note = catId === "mixte" ? "Au moins une carte de chaque catégorie." : `Plus que ${remain} carte(s) à découvrir dans cette catégorie.`; }
         else { btn = `<button class="buy-btn bst-buy" data-booster="${catId}">Ouvrir — ${BOOSTER_PRICE} Baies</button>`; note = catId === "mixte" ? "Au moins une carte de chaque catégorie." : (remain > 0 ? `Plus que ${remain} carte(s) à découvrir dans cette catégorie.` : "Catégorie complétée : ce paquet piochera dans les autres catégories du set."); }
         return `<div class="bst-pack">${boosterPackHTML(catId, "shop-" + catId)}<p class="bst-note">${note}</p>${btn}</div>`;
@@ -7446,7 +8089,7 @@ function renderBoosterCeremony() {
     </div>
     <p class="bst-hint">Ces cartes rejoignent ton classeur — et tes prochains tests de la Bibliothèque pourront les utiliser.</p>
     <div class="bst-recap-btns">
-      <button class="buy-btn" id="bst-recap-classeur">📚 Voir mon classeur</button>
+      <button class="buy-btn" id="bst-recap-classeur">${icon("book")} Voir mon classeur</button>
       <button class="buy-btn replay" id="bst-recap-close">Fermer</button>
     </div>`;
   $("#bst-recap-close").addEventListener("click", closeBoosterCeremony);
@@ -7736,9 +8379,11 @@ function renderShop() {
   renderBoosters();
   renderShopReady();
   renderShopPending();
+  renderShopFete();
+  renderShopVouchers();
   $("#shop-list").innerHTML = visibleOffers().map(o => {
     const imp = residentById(o.imposed);
-    const partners = MJ.residents.filter(r => r.id !== o.imposed); // TOUS les résidents actuels : choix libre
+    const partners = MJ.residents.filter(r => r.id !== o.imposed && r.status === "resident"); // apartés : résidents « resident » seulement (les partis n'y figurent pas) ; choix libre parmi eux
     // Partenaire par défaut (2026-12-02) : le premier dont l'état
     // n'est PAS « vu » — la carte s'ouvre sur une proposition
     // fraîche quand il en existe une (à défaut, le premier
@@ -7747,10 +8392,9 @@ function renderShop() {
       : (partners.find(r => aparteStateFor(o, r.id).etat !== "vu") || partners[0])?.id;
     shopSelection[o.id] = sel;
     const st = aparteStateFor(o, sel);
-    // Prix EFFECTIF de la carte (rééquilibrage 2026-12-03) : prix de
-    // base du palier, majoré par la progressivité du jour si un ou
-    // plusieurs apartés ont déjà été payés aujourd'hui. C'est ce
-    // prix — recalculé à la demande — qui sera débité.
+    // Prix de la carte : le prix FIXE du palier (25/40/65/95 —
+    // rééquilibrage 2026-12-03, progressivité abolie le même soir).
+    // C'est ce prix — recalculé à la demande — qui sera débité.
     const tier = offerTier(o);
     const eff = aparteEffectivePrice(o);
     // Le titre affiché est celui de la scène RÉELLEMENT livrée pour
@@ -7779,7 +8423,6 @@ function renderShop() {
         <span><strong>${imp.name}</strong><br><small>proposé par le MJ — choisis LIBREMENT son partenaire de scène :</small></span>
         <span class="aparte-price">${eff.price} ${icon("potins")}</span>
       </div>
-      ${eff.mult > 1 ? `<p class="aparte-prog-note">${eff.rank}ᵉ aparté du jour — prix majoré ×${String(eff.mult).replace(".", ",")} (prix de base : ${eff.base} Potins)</p>` : ""}
       <div class="partner-row">
         ${partners.map(r => `<button class="partner-chip ${r.id === sel ? "selected" : ""}" data-offer="${o.id}" data-partner="${r.id}"><img src="${villageSprite(r.dex)}" alt="">${r.name}</button>`).join("")}
       </div>
@@ -7837,18 +8480,17 @@ function requestAparte(offerId) {
   if (st.etat === "pret") { playReadyAparte(st.ready.id); return; }
   if (st.etat === "encours") { toast("⏳ Cette demande est déjà chez le MJ — encore un peu de patience."); return; }
   // Prix RÉELLEMENT débité, recalculé à l'instant de la demande
-  // (rééquilibrage 2026-12-03 : base du palier × progressivité du
-  // jour — jamais le prix affiché, qui peut dater d'un rendu plus
-  // ancien). Crédit « aparté offert » (trophée Set complet —
-  // maîtrise) : consommé à la demande d'un aparté de PALIER 25 —
-  // AUCUN débit, et le compteur de progressivité n'avance pas.
+  // (prix FIXE du palier — jamais le prix affiché, qui peut dater
+  // d'un rendu plus ancien). Crédit « aparté offert » (trophée Set
+  // complet — maîtrise) : consommé à la demande d'un aparté de
+  // PALIER 25 — AUCUN débit dans ce cas.
   const tier = offerTier(o);
   const eff = aparteEffectivePrice(o);
   const useFreeAparte = tier === 25 && (typeof P.freeAparte25 === "number" ? P.freeAparte25 : 0) > 0;
   const pricePaid = useFreeAparte ? 0 : eff.price;
   if (!useFreeAparte && P.potins < pricePaid) { toast(`🪙 Il te manque ${pricePaid - P.potins} Potins. Les missions et la salle sont tes amies…`); return; }
   if (useFreeAparte) P.freeAparte25 -= 1;
-  else { P.potins -= pricePaid; registerPaidAparte(); } // débit immédiat, comme un achat + compteur de progressivité
+  else { P.potins -= pricePaid; registerPaidAparte(); } // débit immédiat, comme un achat (registerPaidAparte : no-op depuis les prix fixes)
   if (st.etat === "stock") {
     const sc = st.stock.script;
     P.readyApartes.push({
@@ -7899,11 +8541,224 @@ $("#btn-reroll").addEventListener("click", () => {
   save(); renderBandeau(); renderShop();
   toast("🔀 Nouvelle sélection à la boutique. Okuba n'a rien vu, évidemment.");
 });
+/* ═══════════════ FÊTE DU VILLAGE (2026-12-03, décision du joueur —
+   deuxième dépense des Potins, réglée détail par détail avec lui ;
+   spec : work/fete/spec-fete-village.md) ═══════════════════════
+   200 Potins FIXES, achat libre à la Boutique (carte dédiée,
+   ci-dessous) : débit immédiat + demande journalisée
+   (kind fete_request) + P.feteRequest posé. Le MJ prépare la Fête
+   de son côté (scène en montage avec tout le village + Okuba + un
+   invité surprise, photos, titres honorifiques, jets de relations)
+   — JAMAIS prête le jour de la commande : au plus tôt la journée
+   de jeu suivante. Il la dépose dans P.readyFetes (mjRevision
+   incrémenté, feteRequest soldé) ; un bouton « Démarrer la fête »
+   apparaît alors sur l'ACCUEIL, et le joueur la visionne quand il
+   veut (lecteur VN des apartés). En fin de visionnage : panneau
+   photo de groupe (si liée) puis MESSAGE listant les paires qui se
+   sont rapprochées (closerPairs écrit par le MJ — qualitatif,
+   aucun chiffre). Après visionnage, la Fête rejoint l'album de
+   souvenirs (rejouable) et la carte redevient achetable. Une seule
+   Fête à la fois : en préparation OU prête non visionnée. */
+const FETE_PRICE = 200;
+function fetePrete() {
+  return (P.readyFetes || []).find(f => f && !f.watched) || null;
+}
+/* Carte dédiée de la Boutique : trois états pilotés par l'état
+   partagé — achetable / en préparation / prête. Jamais de clic
+   sans réaction (règle du joueur) : chaque bouton répond. */
+function renderShopFete() {
+  const box = $("#shop-fete"); if (!box || !P) return;
+  if (fetePrete()) {
+    box.innerHTML = `<div class="aparte-card fete-card">
+      <h4>🎉 Fête du village</h4>
+      <p class="res-meta">Ta fête est PRÊTE — tout le village t'attend.</p>
+      <span class="scene-badge ready">${icon("curtains")} Prête à lancer, sur l'accueil</span>
+      <button class="buy-btn" id="btn-fete-goto-home">Aller à l'accueil pour la lancer</button>
+    </div>`;
+    box.querySelector("#btn-fete-goto-home").addEventListener("click", () => showScreen("home"));
+    return;
+  }
+  if (P.feteRequest) {
+    box.innerHTML = `<div class="aparte-card fete-card">
+      <h4>🎉 Fête du village</h4>
+      <p class="res-meta">Commandée le ${new Date(P.feteRequest.requestedAt).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })} · ${P.feteRequest.price === 0 ? "Échangé contre un bon de fête gratuite" : `${FETE_PRICE} ${icon("potins")} payés`}</p>
+      <span class="scene-badge pending">${icon("hourglass")} En préparation chez le MJ — jamais prête le jour même : il lui faut le temps de tout préparer</span>
+      <button class="buy-btn" id="btn-fete-wait">Fête en préparation…</button>
+    </div>`;
+    box.querySelector("#btn-fete-wait").addEventListener("click", () => toast("⏳ Le MJ prépare ta Fête de son côté — la scène, les photos, l'invité surprise… Tu seras prévenu quand elle sera prête, et le bouton « Démarrer la fête » apparaîtra sur l'accueil.", 5200));
+    return;
+  }
+  box.innerHTML = `<div class="aparte-card fete-card">
+    <h4>🎉 Fête du village</h4>
+    <p class="res-meta">Une grande fête pour TOUT le village : tous les habitants, Okuba… et un <strong>invité surprise</strong> choisi par le MJ. Scène en montage, photo de groupe et photos volées pour ta Galerie, titres honorifiques pour les habitants — et peut-être des amitiés qui se resserrent.</p>
+    <p class="res-meta">${icon("hourglass")} Le MJ la prépare de son côté : elle n'est <strong>jamais prête le jour de la commande</strong> (au plus tôt le lendemain).</p>
+    <button class="buy-btn" id="btn-fete-buy">Commander la Fête — ${FETE_PRICE} Potins</button>
+  </div>`;
+  box.querySelector("#btn-fete-buy").addEventListener("click", requestFete);
+}
+/* Achat de la Fête : débit immédiat de 200 Potins, demande posée
+   (P.feteRequest) et journalisée (fete_request) — le guetteur la
+   traitera à ses passages, sans aucune autre intervention. */
+function requestFete() {
+  if (fetePrete()) { toast("🎉 Ta Fête est déjà prête — elle t'attend sur l'accueil !"); return; }
+  if (P.feteRequest) { toast("⏳ Ta Fête est déjà en préparation chez le MJ — encore un peu de patience."); return; }
+  if (P.potins < FETE_PRICE) { toast(`🪙 Il te manque ${FETE_PRICE - P.potins} Potins pour commander la Fête du village. Les missions et la salle sont tes amies…`); return; }
+  P.potins -= FETE_PRICE;
+  P.feteRequest = {
+    id: "fete-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+    requestedAt: new Date().toISOString(), gameDate: todayStr(), price: FETE_PRICE
+  };
+  logInput("fete_request", { id: P.feteRequest.id, requestedAt: P.feteRequest.requestedAt, gameDate: P.feteRequest.gameDate, price: FETE_PRICE });
+  save(); renderBandeau(); renderShop(); renderHome();
+  toast("🎉 Commande transmise à Okuba ! Le MJ prépare ta Fête du village de son côté — jamais prête le jour même. Le bouton « Démarrer la fête » apparaîtra sur l'accueil quand tout sera prêt.", 6000);
+}
+/* Carte d'accueil « Démarrer la fête » : visible UNIQUEMENT quand
+   une Fête livrée attend son visionnage. Ni le thème ni l'invité
+   ne sont jamais affichés ici (surprise jusqu'au visionnage). */
+function renderFeteCard() {
+  const card = $("#home-fete-card");
+  if (!card || !P) return;
+  const f = fetePrete();
+  if (!f) { card.classList.add("hidden"); card.innerHTML = ""; return; }
+  card.innerHTML = `
+    <span class="aa-emoji">${iconXL("sun-stone")}</span>
+    <span class="aa-text"><strong>🎉 Ta Fête du village est prête !</strong><small>Tout le village t'attend — lance-la quand tu veux.</small></span>
+    <button class="action-btn aa-btn" id="btn-start-fete">Démarrer la fête</button>`;
+  card.classList.remove("hidden");
+  card.querySelector("#btn-start-fete").addEventListener("click", () => playFete(f.id));
+}
+/* Photo de groupe d'une Fête livrée : lien explicite d'abord
+   (entrée.photoId, ou gallery.feteId — la photo de groupe porte
+   groupe: true, les « volées » le même feteId sans ce drapeau) ;
+   jamais une photo tombstonée. */
+function feteGalleryPhoto(entry) {
+  if (!entry || !P || !Array.isArray(P.gallery)) return null;
+  if (entry.photoId) { const ph = galleryPhotoById(entry.photoId); if (ph) return ph; }
+  const del = galleryDeletedSet();
+  const cands = P.gallery.filter(ph => ph && ph.feteId && ph.feteId === entry.id && !del.has(ph.id));
+  if (!cands.length) return null;
+  return cands.find(ph => ph.groupe === true) || cands[0];
+}
+/* MESSAGE POST-FÊTE (règle du joueur, 2026-12-03) : en tout dernier
+   panneau du visionnage, la liste des paires qui se sont
+   rapprochées pendant la Fête — le MJ les écrit sur l'entrée
+   livrée (closerPairs : [[idA, idB], …], SENS seulement, aucun
+   chiffre, jamais). Aucune paire → une ligne douce. */
+function feteRelationLine(entry) {
+  const pairs = Array.isArray(entry && entry.closerPairs) ? entry.closerPairs : [];
+  const texts = [];
+  for (const pr of pairs) {
+    if (!Array.isArray(pr) || pr.length < 2) continue;
+    const r1 = MJ ? residentById(pr[0]) : null, r2 = MJ ? residentById(pr[1]) : null;
+    if (r1 && r2) texts.push(`Pendant la fête, ${r1.name} et ${r2.name} se sont rapprochés.`);
+  }
+  if (!texts.length) texts.push("La fête a fait du bien à tout le monde — aucun rapprochement particulier, juste une belle soirée partagée.");
+  return { speaker: "narrateur", text: texts.join(" ") };
+}
+/* Lecture d'une Fête livrée (accueil, ou relecture depuis
+   l'album) : même lecteur que les apartés ; panneaux finaux, dans
+   cet ordre : photo de groupe liée, puis message des relations.
+   La lecture complète marque watched via le onEnd du lecteur
+   (kind « fete ») et ajoute l'album de souvenirs. */
+function playFete(id) {
+  const entry = (P.readyFetes || []).find(f => f && f.id === id);
+  if (!entry) return;
+  if (readyEntryArchived(entry)) { toast("🗄 Cette fête a été archivée — seul son souvenir reste dans l'album."); return; }
+  currentPlay = { kind: "fete", id };
+  setAparteEventMode(false);
+  if (entry.npcSprite) sceneGuestArt = { src: entry.npcSprite, name: entry.npcName || "Invité" };
+  const finals = [scenePhotoLine(feteGalleryPhoto(entry), entry.title), feteRelationLine(entry)].filter(Boolean);
+  playScriptObject(entry.script, entry.title, finals, "Fête du village", !!entry.npcSprite);
+}
+/* ═══════════════ VISITES SURPRISE (2026-12-03) ═══════════════
+   Mécanique « Visite surprise » des paliers de pesée : le guetteur
+   livre une visite de PNJ dans P.readyVisites (script + cadeau).
+   Carte d'accueil SANS nom de PNJ ; lecture via le lecteur VN
+   (speaker fixe « invite », art = npcSprite via sceneGuestArt) ;
+   panneau final cadeau : standard (booster offert + 50 Potins,
+   déjà crédités par le guetteur — l'appli ne crédite RIEN) ou bon
+   de fête gratuite (voucher, échangé à la Boutique). */
+function visitePrete() {
+  return (P.readyVisites || []).find(v => v && !v.watched) || null;
+}
+function renderVisiteCard() {
+  const card = $("#home-visite-card");
+  if (!card || !P) return;
+  const v = visitePrete();
+  if (!v) { card.classList.add("hidden"); card.innerHTML = ""; return; }
+  card.innerHTML = `
+    <span class="aa-emoji">🚪</span>
+    <span class="aa-text"><strong>🚪 Un visiteur t'attend à la Maison Commune !</strong><small>Quelqu'un est venu spécialement pour te féliciter…</small></span>
+    <button class="action-btn aa-btn" id="btn-start-visite">Aller le rencontrer</button>`;
+  card.classList.remove("hidden");
+  card.querySelector("#btn-start-visite").addEventListener("click", () => playVisite(v.id));
+}
+function visiteGiftLine(entry) {
+  const name = entry.npcName || "Ton visiteur";
+  if (entry.gift && entry.gift.kind === "voucher") {
+    return { speaker: "narrateur", text: `🎟 ${name} t'a offert un BON POUR UNE FÊTE GRATUITE ! Échange-le à la Boutique quand tu veux : la fête sera organisée en son honneur, et il en sera l'invité.` };
+  }
+  return { speaker: "narrateur", text: `🎁 ${name} t'a offert un cadeau : 1 booster mixte du set en cours (déjà ajouté à tes boosters offerts, à la Boutique) + 50 Potins. Merci pour ta visite, ${name} !` };
+}
+function playVisite(id) {
+  const entry = (P.readyVisites || []).find(v => v && v.id === id);
+  if (!entry) return;
+  if (readyEntryArchived(entry)) { toast("🗄 Cette visite a été archivée — seul son souvenir reste dans l'album."); return; }
+  currentPlay = { kind: "visite", id };
+  setAparteEventMode(false);
+  sceneGuestArt = entry.npcSprite ? { src: entry.npcSprite, name: entry.npcName || "Invité" } : null;
+  playScriptObject(entry.script, entry.script && entry.script.title, [visiteGiftLine(entry)], "Visite surprise", true);
+}
+/* ── BOUTIQUE — BONS DE FÊTE GRATUITE ───────────────────────────
+   Un bon s'échange contre une Fête gratuite : mêmes verrous que
+   requestFete (fête prête / demande en cours), SANS consommer le
+   bon si l'échange est refusé. Confirmation en deux temps sur la
+   carte (mini-état cohérent avec l'appli, pas de confirm()). */
+let voucherConfirmId = null;
+function renderShopVouchers() {
+  const box = $("#shop-vouchers"); if (!box || !P) return;
+  const bons = Array.isArray(P.feteVouchers) ? P.feteVouchers : [];
+  if (!bons.length) { box.innerHTML = ""; voucherConfirmId = null; return; }
+  box.innerHTML = `
+    <h4 class="shop-section-title">🎟 Bons pour une fête gratuite</h4>
+    ${bons.map(b => {
+      const visite = (P.readyVisites || []).find(v => v && v.gift && v.gift.kind === "voucher" && v.gift.voucherId === b.id);
+      const nomme = !visite || visite.watched;
+      const inviteTxt = nomme ? `Invité : <strong>${b.npcName || "Invité surprise"}</strong>` : "invité : surprise — rencontre d'abord ton visiteur !";
+      const confirming = voucherConfirmId === b.id;
+      return `<div class="aparte-card voucher-card">
+      <h4>🎟 Bon pour une fête gratuite</h4>
+      <p class="res-meta">Offert pour un palier de pesée franchi${typeof b.milestoneKg === "number" ? ` (${b.milestoneKg} kg)` : ""} · ${inviteTxt}</p>
+      <span class="scene-badge ready">🎉 Une Fête du village complète, sans dépenser de Potins</span>
+      ${confirming ? `<p class="res-meta voucher-confirm-note">Échanger ce bon maintenant ? La Fête sera organisée avec cet invité — elle ne sera jamais prête le jour même.</p>
+      <div class="voucher-confirm-btns"><button class="buy-btn" data-voucher-confirm="${b.id}">Oui, échanger ce bon</button><button class="buy-btn replay" data-voucher-cancel="1">Pas encore</button></div>`
+      : `<button class="buy-btn" data-voucher-exchange="${b.id}">Échanger ce bon</button>`}
+    </div>`; }).join("")}`;
+  box.querySelectorAll("[data-voucher-exchange]").forEach(btn => btn.addEventListener("click", () => { voucherConfirmId = btn.dataset.voucherExchange; renderShopVouchers(); }));
+  box.querySelectorAll("[data-voucher-cancel]").forEach(btn => btn.addEventListener("click", () => { voucherConfirmId = null; renderShopVouchers(); }));
+  box.querySelectorAll("[data-voucher-confirm]").forEach(btn => btn.addEventListener("click", () => exchangeVoucher(btn.dataset.voucherConfirm)));
+}
+function exchangeVoucher(voucherId) {
+  const bon = (P.feteVouchers || []).find(b => b && b.id === voucherId);
+  if (!bon) { voucherConfirmId = null; renderShopVouchers(); return; }
+  if (fetePrete()) { toast("🎉 Ta Fête est déjà prête — elle t'attend sur l'accueil !"); return; }
+  if (P.feteRequest) { toast("⏳ Une Fête est déjà en préparation chez le MJ — encore un peu de patience."); return; }
+  P.feteVouchers = (P.feteVouchers || []).filter(b => b && b.id !== voucherId);
+  voucherConfirmId = null;
+  P.feteRequest = {
+    id: "fete-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+    requestedAt: new Date().toISOString(), gameDate: todayStr(), price: 0,
+    voucherId: bon.id, guestNpcId: bon.npcId, guestNpcName: bon.npcName
+  };
+  logInput("fete_request", { id: P.feteRequest.id, requestedAt: P.feteRequest.requestedAt, gameDate: P.feteRequest.gameDate, price: 0, voucherId: bon.id, guestNpcId: bon.npcId, guestNpcName: bon.npcName });
+  save(); renderBandeau(); renderShop(); renderHome();
+  toast(`🎉 Bon échangé ! Le MJ organisera ta Fête du village avec ${bon.npcName || "ton invité"} en invité d'honneur — jamais prête le jour même. Le bouton « Démarrer la fête » apparaîtra sur l'accueil quand tout sera prêt.`, 6000);
+}
 function renderSouvenirs() {
   const evScenes = eventScenesAll();
   $("#vpanel-souvenirs").innerHTML = `
     <div class="reg-head"><img class="okuba-deco-sm" src="assets/okuba/okuba-17.png" alt="" aria-hidden="true">${icon("heart-scale")} <strong>Album de souvenirs</strong> — les apartés que tu as vécus et les scènes de conclusion des événements restent ici, à revoir quand tu veux.
-      <div class="reg-head-btns"><button class="buy-btn nav-panel-btn nav-galerie" id="btn-go-galerie-souv"><img class="nav-motif" src="assets/nav/nav-galerie.png" alt="" aria-hidden="true"> Galerie des missions</button></div>
+      <div class="reg-head-btns"><button class="buy-btn nav-panel-btn nav-galerie" id="btn-go-galerie-souv"><img class="nav-wide-bg" src="assets/nav-wide/galerie.webp" alt="" aria-hidden="true"><span class="nav-panel-label">Galerie des missions</span></button></div>
     </div>
     ${evScenes.length ? `<h4 class="shop-section-title">${icon("sun-stone")} Scènes d'événement</h4>
     ${evScenes.map(s => `<div class="aparte-card event-scene-card">
@@ -7912,7 +8767,7 @@ function renderSouvenirs() {
       <p class="res-meta">Scène de conclusion d'événement${s.at ? ` · écrite le ${new Date(s.at).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}` : ""}${s.watched ? " · déjà lue" : " · pas encore lue"}</p>
       <button class="buy-btn event-read-btn" data-event-scene="${s.id}">${icon("curtains")} ${s.watched ? "Relire la scène" : "Lire la scène"}</button>
     </div>`).join("")}` : ""}
-    ${P.watched.length ? P.watched.map(w => { const duo = souvenirDuo(w); return `<div class="aparte-card"><h4>« ${w.title} »</h4><p class="res-meta">${duo ? `<span class="souv-duo">${duo.map(id => { const r = residentById(id); return r ? `<img class="souv-duo-img" src="${villageSprite(r.dex)}" alt="${r.name}">` : ""; }).join("")}<span class="souv-duo-names">${duoNames(duo[0], duo[1])}</span></span> · ` : ""}Vu le ${new Date(w.date).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}</p>${souvenirArchived(w) ? `<span class="souv-archived">🗄 Scène archivée — seul le souvenir reste</span>` : `<button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button>`}</div>`; }).join("") : (evScenes.length ? "" : `<p class="empty-note">Aucun souvenir pour l'instant. Le Bazar est ouvert, juste à côté.</p>`)}`;
+    ${P.watched.length ? P.watched.map(w => { const duo = souvenirDuo(w); return `<div class="aparte-card">${w.fete ? `<span class="event-ribbon fete-ribbon">🎉 Fête du village</span>` : ""}${w.visite ? `<span class="event-ribbon visite-ribbon">🚪 Visite surprise</span>` : ""}<h4>« ${w.title} »</h4><p class="res-meta">${duo ? `<span class="souv-duo">${duo.map(id => { const r = residentById(id); return r ? `<img class="souv-duo-img" src="${villageSprite(r.dex)}" alt="${r.name}">` : ""; }).join("")}<span class="souv-duo-names">${duoNames(duo[0], duo[1])}</span></span> · ` : ""}Vu le ${new Date(w.date).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}</p>${souvenirArchived(w) ? `<span class="souv-archived">🗄 Scène archivée — seul le souvenir reste</span>` : `<button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button>`}</div>`; }).join("") : (evScenes.length ? "" : `<p class="empty-note">Aucun souvenir pour l'instant. Le Bazar est ouvert, juste à côté.</p>`)}`;
   const bgs = $("#btn-go-galerie-souv"); if (bgs) bgs.addEventListener("click", () => showScreen("galerie"));
   $$("#vpanel-souvenirs [data-replay]").forEach(b => b.addEventListener("click", () => replayAparte(b.dataset.replay)));
   $$("#vpanel-souvenirs [data-event-scene]").forEach(b => b.addEventListener("click", () => playEventScene(b.dataset.eventScene)));
@@ -7935,10 +8790,17 @@ function souvenirDuo(w) {
    dont l'id sert de scriptId dans P.watched). */
 function replayAparte(id) {
   if (MJ.scripts[id]) playAparte(id);
+  else if ((P.readyFetes || []).some(f => f && f.id === id)) playFete(id);
+  else if ((P.readyVisites || []).some(v => v && v.id === id)) playVisite(id);
   else playReadyAparte(id);
 }
 
 /* ═══════════════ LECTEURS VISUAL NOVEL ═══════════════ */
+/* Override d'art de scène pour le speaker fixe « invite » (visites
+   surprise, et Fêtes dont l'entrée porte un npcSprite) : posé par
+   playVisite / playFete, consulté par speakerArt, nettoyé quand
+   une autre scène démarre sans invité (voir playScriptObject). */
+let sceneGuestArt = null; // { src, name } | null
 function makePlayer(prefix, onEnd, opts) {
   let lines = [], idx = 0, sides = {}, shown = { left: null, right: null };
   /* Mise en scène à TROIS (2026-12-02, choix du joueur) : dès qu'une
@@ -7960,6 +8822,7 @@ function makePlayer(prefix, onEnd, opts) {
   const solo = !!(opts && opts.solo); // voir show() : locuteur seul à l'écran
   function speakerArt(sp, line) {
     if (sp === "narrateur") return null;
+    if (sp === "invite") return sceneGuestArt ? { src: sceneGuestArt.src, name: sceneGuestArt.name } : null;
     if (sp === "okuba") {
       // Sprite VN par expression : une ligne portant `expr` (scènes
       // à trois écrites par le MJ) affiche le buste correspondant ;
@@ -8210,6 +9073,36 @@ const apPlayer = makePlayer("ap", () => {
       toast("💭 Aparté ajouté à ton album de souvenirs.");
     }
   }
+  if (currentPlay && currentPlay.kind === "fete") {
+    const entry = (P.readyFetes || []).find(f => f && f.id === currentPlay.id);
+    if (entry && !entry.watched) {
+      entry.watched = true;
+      if (!P.watched.some(w => w.scriptId === entry.id)) {
+        P.watched.push({ scriptId: entry.id, title: entry.title, date: new Date().toISOString(), fete: true });
+      }
+      save(); renderHome(); renderShop(); // le bouton « Démarrer la fête » disparaît, la carte redevient achetable
+      toast("🎉 Fête ajoutée à ton album de souvenirs.");
+    }
+  }
+  if (currentPlay && currentPlay.kind === "visite") {
+    const entry = (P.readyVisites || []).find(v => v && v.id === currentPlay.id);
+    if (entry && !entry.watched) {
+      entry.watched = true;
+      if (!P.watched.some(w => w.scriptId === entry.id)) {
+        P.watched.push({ scriptId: entry.id, title: entry.title || (entry.script && entry.script.title) || "Visite surprise", date: new Date().toISOString(), visite: true });
+      }
+      save(); renderHome(); renderShop();
+      toast("🚪 Visite ajoutée à ton album de souvenirs.");
+    }
+  }
+  if (currentPlay && currentPlay.kind === "departure") {
+    const entry = (P.readyDepartures || []).find(d => d && d.id === currentPlay.id);
+    if (entry && !entry.watched) {
+      entry.watched = true;
+      save(); renderHome();
+      toast("🔄 Échange noté par Okuba — le mot de confirmation reste lisible sur la carte de l'accueil.");
+    }
+  }
   if (currentPlay && currentPlay.kind === "event-scene") {
     const scene = eventScenesAll().find(s => s.id === currentPlay.sceneId);
     if (scene && !scene.watched) {
@@ -8257,10 +9150,12 @@ const apPlayer = makePlayer("ap", () => {
      lecture qui vient de finir) part aussitôt qu'il se referme. */
   setTimeout(() => checkEventScenes(), 60);
 }, { okubaPoses: true }); // apartés + événements : poses animées, comme l'ouverture (purge du rendu 3D, 2026-12-01)
-function playScriptObject(sc, fallbackTitle, finalLine) {
+function playScriptObject(sc, fallbackTitle, finalLine, header, keepGuest) {
+  if (!keepGuest) sceneGuestArt = null;
   const sides = {}; if (Array.isArray(sc.pair)) { sides[sc.pair[0]] = "left"; sides[sc.pair[1]] = "right"; }
-  // carte de titre du plateau (première « ligne »)
-  const lines = [{ speaker: "narrateur", text: `Aparté — « ${sc.title || fallbackTitle} »` }, ...sc.lines];
+  // carte de titre du plateau (première « ligne ») — « Aparté » par
+  // défaut ; la Fête du village passe son propre en-tête.
+  const lines = [{ speaker: "narrateur", text: `${header || "Aparté"} — « ${sc.title || fallbackTitle} »` }, ...sc.lines];
   // Lignes finales optionnelles : une ligne seule (forme historique —
   // photo liée) ou un TABLEAU de lignes ajoutées dans l'ordre donné
   // (apartés livrés : photo PUIS message de relation, 2026-12-03).
@@ -8297,6 +9192,10 @@ function souvenirArchived(w) {
   const sid = String((w && w.scriptId) || "");
   const base = sid.startsWith("stock-") ? sid.slice("stock-".length) : sid;
   if (base && MJ.scripts[base]) return false; // script publié : toujours rejouable
+  const rf = (P.readyFetes || []).find(x => x && x.id === sid);
+  if (rf) return readyEntryArchived(rf); // souvenir de Fête : même garde d'archivage que les apartés livrés
+  const rv = (P.readyVisites || []).find(x => x && x.id === sid);
+  if (rv) return readyEntryArchived(rv); // souvenir de visite : même garde d'archivage
   const r = (P.readyApartes || []).find(x => x.id === sid || x.id === "stock-" + base);
   return readyEntryArchived(r);
 }
@@ -8323,7 +9222,7 @@ $("#ap-close").addEventListener("click", () => {
     toast("★ C'est la scène d'un événement : elle se lit jusqu'au bout, une seule fois.", 2600);
     return;
   }
-  $("#aparte-overlay").classList.add("hidden"); setAparteEventMode(false); currentPlay = null;
+  $("#aparte-overlay").classList.add("hidden"); setAparteEventMode(false); currentPlay = null; sceneGuestArt = null;
   setTimeout(() => checkEventScenes(), 60); // une scène différée par ce lecteur peut partir
 });
 
@@ -8428,6 +9327,7 @@ function hideSplash() {
 async function boot() {
   setTimeout(() => { bootFlips = false; }, 3000); // fin de la fenêtre « absence » : les bascules suivantes versent aussitôt
   MJ = await loadMJState(); // Supabase d'abord, repli automatique sur state.json
+  if (MJ) MJ.pendingReserveChoice = normPendingReserveChoice(MJ.pendingReserveChoice, MJ.residents); // RÉSERVE : normalisation aussi sur le repli state.json (la voie Supabase la fait déjà)
   if (!MJ) {
     document.body.innerHTML = `<div style="color:#FAF5E9;padding:30px;font-family:sans-serif"><h1>Bourg Pointage</h1><p>Impossible de charger l'état du village (ni Supabase, ni state.json). L'appli doit être servie en HTTP (serveur local ou GitHub Pages), pas ouverte en fichier local.</p></div>`;
     return;
@@ -8447,7 +9347,7 @@ async function boot() {
   checkEventScenes(); // scènes d'événement inmanquables : l'introduction non vue s'impose AVANT tout accès au village ou à la Pointeuse (et avant les pop-ups d'histoire)
   checkMissionStoryPopups(); // pop-ups d'histoire des missions déjà terminées (récits écrits par le MJ dès leur départ) ; celles qui basculent au ticker du boot suivront par le même chemin
   checkTrophies(); // TROPHÉES : premier passage = RÉTROACTIVITÉ (les paliers déjà atteints par la collection et les cardStats existants se débloquent et créditent ici, une seule fois)
-  if (!P.openingSeen) setTimeout(() => toast("🎬 Bienvenue ! Commence par la scène d'ouverture : Okuba t'attend devant la pointeuse."), 400);
+  if (!P.openingSeen) setTimeout(() => toast(`${icon("curtains")} Bienvenue ! Commence par la scène d'ouverture : Okuba t'attend devant la pointeuse.`), 400);
   // Boucle MJ : retenter les écritures en attente et pousser l'état joueur.
   flushSbQueue(); pushPlayerState();
   hideSplash();

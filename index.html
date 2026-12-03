@@ -79,10 +79,17 @@
 <!-- ══════════ BANDEAU ÉTAT (toujours visible) ══════════ -->
 <header id="bandeau">
   <div class="bandeau-left">
-    <span class="bandeau-village"><span class="pokeball" aria-hidden="true"></span> Bourg Pointage</span>
+    <!-- Titre de l'en-tête (règle du joueur, 2026-12-03) : le logo
+         titre de la page d'accueil (assets/title-logo.png), repris
+         tel quel — même traitement que sur l'accueil. -->
+    <span class="bandeau-village"><img class="bandeau-logo" src="assets/title-logo.png" alt="Bourg Pointage"></span>
     <span class="ds-leds" aria-hidden="true"><i class="led r"></i><i class="led g"></i><i class="led b"></i></span>
-    <button type="button" class="bandeau-potins" id="bandeau-potins" title="Tes Potins — toucher pour ouvrir la boutique des apartés du Bazar" aria-label="Tes Potins — ouvrir la boutique des apartés"><img class="pix-icon" src="assets/icons/potins.png" alt="" aria-hidden="true"> 0 Potins</button>
-    <button type="button" class="bandeau-potins bandeau-baies" id="bandeau-baies" title="Tes Baies — la monnaie des boosters de cartes ; toucher pour ouvrir la boutique des boosters du Bazar" aria-label="Tes Baies — ouvrir la boutique des boosters"><img class="pix-icon" src="assets/baies-icon.png" alt="" aria-hidden="true"> 0 Baies</button>
+    <!-- Portefeuille (règle du joueur, 2026-12-03) : colonne de
+         droite — Potins en haut, Baies DIRECTEMENT en dessous. -->
+    <div class="bandeau-wallet">
+      <button type="button" class="bandeau-potins" id="bandeau-potins" title="Tes Potins — toucher pour ouvrir la boutique des apartés du Bazar" aria-label="Tes Potins — ouvrir la boutique des apartés"><img class="pix-icon" src="assets/icons/potins.png" alt="" aria-hidden="true"> 0 Potins</button>
+      <button type="button" class="bandeau-potins bandeau-baies" id="bandeau-baies" title="Tes Baies — la monnaie des boosters de cartes ; toucher pour ouvrir la boutique des boosters du Bazar" aria-label="Tes Baies — ouvrir la boutique des boosters"><img class="pix-icon" src="assets/baies-icon.png" alt="" aria-hidden="true"> 0 Baies</button>
+    </div>
   </div>
   <div class="bandeau-gauges" id="bandeau-gauges"></div>
 </header>
@@ -101,15 +108,37 @@
       <p class="home-sub" id="home-okuba-line">Okuba tient la pointeuse. Le village t'attend.</p>
     </div>
 
+    <!-- ═══ ORDRE DE L'ACCUEIL — RÈGLE PERMANENTE DU JOUEUR
+         (2026-12-03, capture à l'appui) : les DEUX CADRES FIXES —
+         bannière Village (« Entrer au village », dans .home-hero
+         ci-dessus) puis bannière Pointeuse (« À la pointeuse ! »,
+         ci-dessous) — occupent TOUJOURS les deux premières
+         positions, dans cet ordre, sans exception. TOUT élément
+         dynamique (cartes de célébration, aparté prêt, Fête prête,
+         retour à lire, colis en réserve, événement, pause,
+         absence, résultats…) se range EN DESSOUS des deux cadres.
+         Tout futur élément dynamique de l'accueil se place donc
+         après ce bloc, jamais entre les deux bannières. ═══ -->
+    <div class="home-choices">
+      <button class="banner-choice" id="btn-go-saisies" aria-label="À la pointeuse ! — ouvrir l'écran des saisies">
+        <img class="bc-banner-img" src="assets/banniere-pointeuse.png" alt="La Pointeuse en gros plan, illustration aquarelle : la machine en laiton, son cadran à chiffres romains, ses engrenages et sa manivelle">
+        <span class="bc-banner-caption">
+          <strong>À la pointeuse !</strong>
+        </span>
+      </button>
+    </div>
+
     <!-- Cartes « Mission terminée » (demande du joueur, 2026-12-01) :
-         petit événement ponctuel tout en haut de l'accueil, sous la
-         bannière du village et avant les cartes d'action — une carte
-         par mission fraîchement terminée (récompense en attente),
-         affichée une seule fois (voir renderCelebrationCards). -->
+         petit événement ponctuel — une carte par mission fraîchement
+         terminée (récompense en attente), affichée une seule fois
+         (voir renderCelebrationCards). Depuis la règle d'ordre du
+         2026-12-03, elles se rangent SOUS les deux cadres fixes,
+         comme tous les éléments dynamiques de l'accueil. -->
     <div id="home-celebration-cards" class="home-celebration-cards hidden" aria-label="Mission terminée"></div>
 
     <div id="home-opening-cta" class="opening-cta hidden">
       <button class="big-choice opening" id="btn-opening">
+        <img class="home-card-bg" src="assets/banniere-pointeuse.png" alt="" aria-hidden="true"><span class="home-card-veil opening-veil" aria-hidden="true"></span>
         <span class="bc-emoji"><img class="pix-icon-xl" src="assets/icons/curtains.png" alt="" aria-hidden="true"></span>
         <span class="bc-text"><strong>Scène d'ouverture</strong><small>Okuba t'accueille au village (première fois)</small></span>
         <img class="okuba-deco-btn" src="assets/okuba/okuba-05.png" alt="" aria-hidden="true">
@@ -117,6 +146,18 @@
     </div>
 
     <div id="home-aparte-card" class="home-aparte-card hidden" aria-label="Aparté prêt à regarder"></div>
+
+    <!-- Encart « Fête du village prête » (2026-12-03) : visible quand
+         une Fête livrée par le MJ attend son visionnage ; le bouton
+         « Démarrer la fête » lance la scène (lecteur VN) au moment
+         choisi par le joueur. Ni thème ni invité ne sont affichés
+         ici : la surprise dure jusqu'au visionnage. Placé dans la
+         zone des éléments dynamiques existants, sans réordonner
+         les bannières. -->
+    <div id="home-fete-card" class="home-aparte-card home-fete-card hidden" aria-label="Fête du village prête"></div>
+
+    <!-- Encart « Visite surprise » (2026-12-03) : visible quand une visite de PNJ livrée par le MJ attend son visionnage ; AUCUN nom de PNJ ici — la surprise dure jusqu'à la rencontre. -->
+    <div id="home-visite-card" class="home-aparte-card home-visite-card hidden" aria-label="Visite surprise"></div>
 
     <!-- Encart « Un retour à lire » (colis lettre / potin, 2026-12-01) :
          une scène de retour ou un potin déposé par le MJ dans
@@ -137,15 +178,6 @@
 
     <!-- Action en attente : bien visible en haut (ce n'est pas un bilan) -->
     <div id="home-absence-card" class="home-absence-card hidden" aria-label="Missions terminées pendant ton absence"></div>
-
-    <div class="home-choices">
-      <button class="banner-choice" id="btn-go-saisies" aria-label="À la pointeuse ! — ouvrir l'écran des saisies">
-        <img class="bc-banner-img" src="assets/banniere-pointeuse.png" alt="La Pointeuse en gros plan, illustration aquarelle : la machine en laiton, son cadran à chiffres romains, ses engrenages et sa manivelle">
-        <span class="bc-banner-caption">
-          <strong>À la pointeuse !</strong>
-        </span>
-      </button>
-    </div>
 
     <!-- Troisième encart de l'accueil (demande du joueur, 2026-12-01) :
          les missions en cours — compteur + sprites sautillants des
@@ -170,6 +202,7 @@
          player_state.data.history / weightLog (écrits par le MJ,
          lus par l'appli : voir renderProgression dans app.js). -->
     <button id="home-progress-card" class="home-progress-card" aria-label="Ma progression — tes vrais chiffres">
+      <img class="home-card-bg" src="assets/vignettes/vignette-progression.png" alt="" aria-hidden="true"><span class="home-card-veil progress-veil" aria-hidden="true"></span>
       <span class="aa-emoji"><img class="pix-icon-xl" src="assets/icons/chart.png" alt="" aria-hidden="true"></span>
       <span class="aa-text"><strong>Ma progression</strong><small>Tes vrais chiffres : japonais, sport, alimentation</small></span>
       <span class="hmc-chevron" aria-hidden="true">›</span>
@@ -201,13 +234,13 @@
          de conséquences et les événements ; les pointages restent
          possibles. État : P.pauseMode (voir renderPauseUI). -->
     <div class="card saisie-card pause-card" id="card-pause">
-      <h3>🌙 Mode pause</h3>
+      <h3><img class="pix-icon" src="assets/icons/moon-stone.png" alt="" aria-hidden="true"> Mode pause</h3>
       <p class="card-note">Tu pars quelques jours ? Mets le village en pause : rien ne se dégrade pendant ton absence. Tu peux continuer à pointer si tu veux — seule la dégradation du village s'arrête.</p>
       <div class="pause-row">
-        <button type="button" class="pause-switch" id="btn-pause-toggle" role="switch" aria-checked="false" aria-label="Activer ou couper le mode pause">
-          <span class="pause-switch-knob" aria-hidden="true"></span>
-          <span class="pause-switch-label">Village actif</span>
-        </button>
+        <div class="pause-segmented" role="group" aria-label="État du village : actif ou en pause">
+          <button type="button" class="pause-seg-btn is-active" id="btn-pause-actif" aria-pressed="true">Village actif</button>
+          <button type="button" class="pause-seg-btn" id="btn-pause-pause" aria-pressed="false">Village en pause</button>
+        </div>
         <p class="pause-state" id="pause-state-line">Le village vit normalement.</p>
       </div>
     </div>
@@ -417,6 +450,20 @@
        Les photos sont générées par le MJ pendant les missions et
        déposées dans player_state.data.gallery ; l'appli ne fait que
        les afficher (grille + plein écran au toucher). -->
+  <!-- ══════════ ÉCRAN BOÎTE AUX LETTRES (2026-12-03) ══════════
+       Les lettres des habitants partis, déposées par le MJ dans
+       player_state.data.mailboxLetters : liste (expéditeur, n°,
+       date, lu/non-lu) puis lecture dans le lecteur lettre
+       (#letter-overlay, panneau texte simple — pas le lecteur VN). -->
+  <section id="screen-mailbox" class="screen hidden">
+    <button class="back-btn" data-back="home">← Accueil</button>
+    <img class="okuba-deco" src="assets/okuba/okuba-01.png" alt="" aria-hidden="true">
+    <h2>📬 Boîte aux lettres</h2>
+    <p class="screen-sub">Les lettres des habitants qui ont quitté le village — ils pensent à Bourg Pointage, et ils écrivent.</p>
+    <div id="mailbox-body"></div>
+    <button class="back-btn bottom-back" data-back="home">← Retour à l'accueil</button>
+  </section>
+
   <section id="screen-galerie" class="screen hidden">
     <button class="back-btn" data-back="village">← Village</button>
     <img class="okuba-deco" src="assets/okuba/okuba-10.png" alt="" aria-hidden="true">
@@ -439,7 +486,7 @@
     <button class="back-btn" data-back="village">← Village</button>
     <img class="okuba-deco" src="assets/okuba/okuba-03.png" alt="" aria-hidden="true">
     <h2>Pokédex du village</h2>
-    <p class="screen-sub">Un Pokédex par axe du village : chaque espèce rencontrée s'inscrit dans le ou les Pokédex de ses types — habitantes actuelles, anciennes habitantes parties à la Réserve, visiteuses d'événements.</p>
+    <p class="screen-sub">Un Pokédex par axe du village : chaque espèce rencontrée s'inscrit dans le ou les Pokédex de ses types — habitantes actuelles, anciennes habitantes parties du village, visiteuses d'événements.</p>
     <div class="card pokedex-head">
       <p class="pokedex-count" id="pokedex-count">0 espèce rencontrée</p>
       <p class="card-note"><span class="dex-dot-demo" aria-hidden="true">✓</span> = vit actuellement au village</p>
@@ -545,10 +592,10 @@
     </div>
 
     <div class="village-tabs" role="tablist">
-      <button class="vtab nav-registre active" data-vtab="registre"><span class="nav-medal"><img class="nav-motif" src="assets/nav/nav-registre.png" alt="" aria-hidden="true"></span><span class="nav-label">Registre des habitants</span></button>
-      <button class="vtab nav-absents" data-vtab="absents"><span class="nav-medal"><img class="nav-motif" src="assets/nav/nav-absents.png" alt="" aria-hidden="true"></span><span class="nav-label">Absents</span></button>
-      <button class="vtab nav-bazar" data-vtab="boutique"><span class="nav-medal"><img class="nav-motif" src="assets/nav/nav-bazar.png" alt="" aria-hidden="true"></span><span class="nav-label">Le Bazar</span></button>
-      <button class="vtab nav-souvenirs" data-vtab="souvenirs"><span class="nav-medal"><img class="nav-motif" src="assets/nav/nav-souvenirs.png" alt="" aria-hidden="true"></span><span class="nav-label">Souvenirs</span></button>
+      <button class="vtab vtab-wide nav-registre active" data-vtab="registre"><img class="vtab-bg" src="assets/nav-wide/registre.webp" alt="" aria-hidden="true"><span class="vtab-veil" aria-hidden="true"></span><span class="nav-label">Registre des habitants</span></button>
+      <button class="vtab vtab-wide nav-absents" data-vtab="absents"><img class="vtab-bg" src="assets/nav-wide/absents.webp" alt="" aria-hidden="true"><span class="vtab-veil" aria-hidden="true"></span><span class="nav-label">Absents</span></button>
+      <button class="vtab vtab-wide nav-bazar" data-vtab="boutique"><img class="vtab-bg" src="assets/nav-wide/bazar.webp" alt="" aria-hidden="true"><span class="vtab-veil" aria-hidden="true"></span><span class="nav-label">Le Bazar</span></button>
+      <button class="vtab vtab-wide nav-souvenirs" data-vtab="souvenirs"><img class="vtab-bg" src="assets/nav-wide/souvenirs.webp" alt="" aria-hidden="true"><span class="vtab-veil" aria-hidden="true"></span><span class="nav-label">Souvenirs</span></button>
     </div>
 
     <div id="vpanel-registre" class="vpanel"></div>
@@ -601,6 +648,12 @@
         </div>
         <div id="shop-ready"></div>
         <div id="shop-pending"></div>
+        <!-- Carte FÊTE DU VILLAGE (2026-12-03) : carte dédiée, rendue
+             par renderShopFete() — états achetable / en préparation /
+             prête, pilotés par l'état partagé. -->
+        <div id="shop-fete"></div>
+        <!-- Bons de FÊTE GRATUITE (2026-12-03) : bons offerts lors des visites surprise, rendus par renderShopVouchers() au voisinage de la carte Fête. -->
+        <div id="shop-vouchers"></div>
         <div id="shop-list"></div>
       </div>
     </div>
@@ -641,6 +694,18 @@
         <button class="close-btn" id="btn-close-missions">✕</button>
       </div>
       <div id="missions-list"></div>
+    </div>
+  </div>
+
+  <!-- ══════════ GRAND CHANTIER — CHOIX DE L'ASPECT DE VIE (refonte 2026-12-03) ══════════ -->
+  <div id="chantier-overlay" class="overlay center hidden">
+    <div class="overlay-box fiche-box">
+      <div class="overlay-head">
+        <h3>🌱 Améliorer ma qualité de vie</h3>
+        <button class="close-btn" id="btn-close-chantier">✕</button>
+      </div>
+      <p class="chantier-choice-note">Quel aspect de ta vie veux-tu améliorer en ce moment ? Le Grand Chantier correspondant apparaîtra au tableau des missions — sa durée, son équipe et ses compétences requises seront affichées sur sa carte.</p>
+      <div id="chantier-aspects"></div>
     </div>
   </div>
 
@@ -749,6 +814,21 @@
         <button class="action-btn gallery-del-confirm" id="btn-colis-del-confirm">Supprimer</button>
         <button class="action-btn" id="btn-colis-del-cancel">Annuler</button>
       </div>
+    </div>
+  </div>
+
+  <!-- ══════════ LECTEUR LETTRE (boîte aux lettres, 2026-12-03) ══════════
+       Panneau texte simple, volontairement distinct du lecteur VN :
+       en-tête (titre + expéditeur), corps de la lettre, fermeture.
+       L'ouverture d'une lettre la marque lue (voir openLetter). -->
+  <div id="letter-overlay" class="overlay center hidden">
+    <div class="overlay-box letter-box">
+      <div class="overlay-head">
+        <h3 id="letter-title">Lettre</h3>
+        <button class="close-btn" id="btn-close-letter">✕</button>
+      </div>
+      <p id="letter-meta" class="letter-meta"></p>
+      <p id="letter-text" class="letter-text"></p>
     </div>
   </div>
 
@@ -871,9 +951,11 @@
 </main>
 
 <footer class="app-footer">
-  <span>Bourg Pointage — V1 · État du village publié par le MJ</span>
-  <span id="sync-note" class="sync-note hidden"></span>
-  <button class="link-btn" id="btn-replay-opening">Revoir la scène d'ouverture</button>
+  <div class="footer-panel">
+    <span class="footer-line">Bourg Pointage — V1 · État du village publié par le MJ</span>
+    <span id="sync-note" class="sync-note hidden"></span>
+  </div>
+  <button class="footer-replay-btn" id="btn-replay-opening">Revoir la scène d'ouverture</button>
 </footer>
 
 <script src="config.js"></script>

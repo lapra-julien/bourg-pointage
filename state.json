@@ -8,12 +8,12 @@
     "eau": {
       "label": "Eau",
       "lieu": "la source",
-      "seuil": 20
+      "seuil": 12
     },
     "plante": {
       "label": "Plante",
       "lieu": "les jardins",
-      "seuil": 14
+      "seuil": 25
     },
     "psy": {
       "label": "Psy",
@@ -73,21 +73,6 @@
       "title": "Nettoyer la place de la pointeuse",
       "type": "travaux",
       "teamSize": 2
-    },
-    {
-      "desc": "Le premier grand chantier de Bourg Pointage : dresser le moulin ouvrira l'axe Électrik et fera venir son ambassadeur. Un chantier de cette taille exige une équipe de 6 Pokémon, dont un Bâtisseur.",
-      "durationLabel": "3 jours",
-      "durationMinutes": 4320,
-      "emoji": "🌾",
-      "id": "chantier-moulin",
-      "lieu": "Le moulin — emplacement",
-      "rewardPotins": 0,
-      "title": "GRAND CHANTIER — Construire le moulin",
-      "type": "chantier",
-      "teamSize": 6,
-      "requiredSkills": {
-        "Bâtisseur": 1
-      }
     }
   ],
   "opening": [
