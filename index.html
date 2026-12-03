@@ -229,22 +229,6 @@
       <div id="saisies-okuba-bubble" class="okuba-bubble saisies-bubble hidden" role="status"><span class="okuba-bubble-name">Okuba</span><p id="saisies-okuba-text"></p></div>
     </div>
 
-    <!-- MODE PAUSE / ABSENCE (2026-12-02) : interrupteur bien visible
-         en tête des saisies. Actif → le guetteur fige les horloges
-         de conséquences et les événements ; les pointages restent
-         possibles. État : P.pauseMode (voir renderPauseUI). -->
-    <div class="card saisie-card pause-card" id="card-pause">
-      <h3><img class="pix-icon" src="assets/icons/moon-stone.png" alt="" aria-hidden="true"> Mode pause</h3>
-      <p class="card-note">Tu pars quelques jours ? Mets le village en pause : rien ne se dégrade pendant ton absence. Tu peux continuer à pointer si tu veux — seule la dégradation du village s'arrête.</p>
-      <div class="pause-row">
-        <div class="pause-segmented" role="group" aria-label="État du village : actif ou en pause">
-          <button type="button" class="pause-seg-btn is-active" id="btn-pause-actif" aria-pressed="true">Village actif</button>
-          <button type="button" class="pause-seg-btn" id="btn-pause-pause" aria-pressed="false">Village en pause</button>
-        </div>
-        <p class="pause-state" id="pause-state-line">Le village vit normalement.</p>
-      </div>
-    </div>
-
     <!-- PLANTE : curseur portions + photo -->
     <div class="card saisie-card" id="card-plante">
       <img class="okuba-deco-card" src="assets/okuba/okuba-09.png" alt="" aria-hidden="true">
@@ -415,6 +399,22 @@
     <div class="card day-log-card">
       <h3><img class="pix-icon" src="assets/icons/clipboard.png" alt="" aria-hidden="true"> Pointages d'aujourd'hui</h3>
       <ul id="day-log" class="day-log"></ul>
+    </div>
+
+    <!-- MODE PAUSE / ABSENCE (2026-12-02) : interrupteur placé
+         tout en bas des saisies (demande du joueur, 2026-12-04). Actif → le guetteur fige les horloges
+         de conséquences et les événements ; les pointages restent
+         possibles. État : P.pauseMode (voir renderPauseUI). -->
+    <div class="card saisie-card pause-card" id="card-pause">
+      <h3><img class="pix-icon" src="assets/icons/moon-stone.png" alt="" aria-hidden="true"> Mode pause</h3>
+      <p class="card-note">Tu pars quelques jours ? Mets le village en pause : rien ne se dégrade pendant ton absence. Tu peux continuer à pointer si tu veux — seule la dégradation du village s'arrête.</p>
+      <div class="pause-row">
+        <div class="pause-segmented" role="group" aria-label="État du village : actif ou en pause">
+          <button type="button" class="pause-seg-btn is-active" id="btn-pause-actif" aria-pressed="true">Village actif</button>
+          <button type="button" class="pause-seg-btn" id="btn-pause-pause" aria-pressed="false">Village en pause</button>
+        </div>
+        <p class="pause-state" id="pause-state-line">Le village vit normalement.</p>
+      </div>
     </div>
 
     <button class="back-btn bottom-back" data-back="home">← Retour à l'accueil</button>
