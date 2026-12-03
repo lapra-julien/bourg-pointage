@@ -5224,10 +5224,12 @@ function parcoursOf(r) {
    sa durée (palier de durée inférieur ou égal) : 1 h = 1, 3 h = 2,
    5 h = 3, 12 h = 5, 24 h = 8 XP (4 h → 2, 6 h → 3). La quête
    d'évolution ne rapporte pas d'XP : sa récompense est la condition
-   d'espèce elle-même. Seuils : compétence niv. 2 à 6 XP, niv. 3 à
-   24 XP (gagnés avec cette compétence en service) ; jalon Apogée =
-   +36 XP après la Maîtrise. Un niveau déjà acquis ne redescend
-   jamais (transition sans perte d'acquis). */
+   d'espèce elle-même. Seuils RELEVÉS (Méthode 3 du joueur, 2026-12-03
+   20:41 — première évolution visée vers 10 jours de village, deuxième
+   à 3-4 semaines) : compétence niv. 2 à 10 XP, niv. 3 à 50 XP (gagnés
+   avec cette compétence en service) ; jalon Maîtrise = 50 XP ; jalon
+   Apogée = +80 XP après la Maîtrise (130 XP au total). Un niveau déjà
+   acquis ne redescend jamais (transition sans perte d'acquis). */
 const missionXpForDuration = minutes => { const m = +minutes || 0; return m >= 1440 ? 8 : m >= 720 ? 5 : m >= 300 ? 3 : m >= 180 ? 2 : 1; };
 const skillLevelFromMissions = n => (n >= 5 ? 3 : n >= 2 ? 2 : 1);
 function residentArrivalGameDate(r) {
@@ -5265,18 +5267,19 @@ function jalonChecklistHTML(r) {
   const parc = parcoursOf(r);
   const step2 = jalonDone(r, 1);
   const mTarget = step2 ? 13 : 5, rTarget = step2 ? 21 : 7;
-  /* XP (2026-12-03) : si la fiche porte parcours.xp, le niveau vient
-     des seuils XP (6 / 24) SANS jamais redescendre sous le niveau
-     stocké (acquis conservés) ; la progression affichée est l'XP.
-     Sans champ xp (vieille fiche), repli sur l'ancien compteur de
-     missions. Maîtrise : 24 XP exigés en pratique ; Apogée : +36 XP
-     après la Maîtrise (base parcours.xpJalon1 posée par le MJ). */
+  /* XP (2026-12-03, seuils Méthode 3 relevés à 20:41) : si la fiche
+     porte parcours.xp, le niveau vient des seuils XP (10 / 50) SANS
+     jamais redescendre sous le niveau stocké (acquis conservés) ;
+     la progression affichée est l'XP. Sans champ xp (vieille fiche),
+     repli sur l'ancien compteur de missions. Maîtrise : 50 XP exigés
+     en pratique ; Apogée : +80 XP après la Maîtrise (base
+     parcours.xpJalon1 posée par le MJ). */
   const hasXp = !!(r && r.parcours && typeof r.parcours.xp === "number");
-  const lvl = hasXp ? Math.max(parc.xp >= 24 ? 3 : parc.xp >= 6 ? 2 : 1, (r && r.skillLevel) || 1) : skillLevelFromMissions(parc.missions);
+  const lvl = hasXp ? Math.max(parc.xp >= 50 ? 3 : parc.xp >= 10 ? 2 : 1, (r && r.skillLevel) || 1) : skillLevelFromMissions(parc.missions);
   const res = residenceDays(r);
   let mOk, xpLine;
-  if (hasXp && !step2) { mOk = parc.xp >= 24; xpLine = `Expérience : ${parc.xp}/24 XP`; }
-  else if (hasXp && step2 && typeof (r.parcours || {}).xpJalon1 === "number") { const since = Math.max(0, parc.xp - r.parcours.xpJalon1); mOk = since >= 36; xpLine = `Expérience depuis la Maîtrise : ${since}/36 XP`; }
+  if (hasXp && !step2) { mOk = parc.xp >= 50; xpLine = `Expérience : ${parc.xp}/50 XP`; }
+  else if (hasXp && step2 && typeof (r.parcours || {}).xpJalon1 === "number") { const since = Math.max(0, parc.xp - r.parcours.xpJalon1); mOk = since >= 80; xpLine = `Expérience depuis la Maîtrise : ${since}/80 XP`; }
   else if (hasXp) { mOk = parc.missions >= mTarget; xpLine = `Expérience : ${parc.xp} XP`; }
   else { mOk = parc.missions >= mTarget; xpLine = `Missions : ${parc.missions}/${mTarget}`; }
   const rOk = res !== null && res >= rTarget;
