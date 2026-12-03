@@ -885,7 +885,19 @@ img{image-rendering:auto}
   box-shadow:inset 0 0 0 2px rgba(255,253,244,.7), inset 0 -6px 10px rgba(138,109,47,.25), 0 3px 7px rgba(30,42,68,.15);
 }
 .mission-body{flex:1;min-width:0}
-.mission-body h4{font-family:var(--font-jeu);font-weight:400;letter-spacing:.3px;color:var(--nuit);font-size:1.02rem}
+/* Titres des missions mis en valeur (demande du joueur, 2026-12-04 :
+   « les titres des missions doivent aussi être mis en valeur, quelque
+   chose de plus bold qui attire mieux le regard… et pourquoi pas
+   d'une couleur différente ») — titres nettement plus gros et gras,
+   et une COULEUR par famille, assortie au cadre de la carte :
+   ordinaire = bleu nuit profond, Grand Chantier = terre cuite foncé,
+   Évolution = violet foncé, Événement = doré foncé, Ouverture de
+   set = rouge soutenu. */
+.mission-body h4{font-family:var(--font-jeu);font-weight:700;letter-spacing:.4px;color:var(--nuit-fonce,#131C30);font-size:1.32rem;line-height:1.25;text-shadow:0 1px 0 rgba(255,253,244,.9)}
+.mission-card.chantier-mission .mission-body h4{color:var(--terre-fonce,#A5522F);font-size:1.42rem}
+.mission-card.quest-mission .mission-body h4{color:#5B3E99}
+.mission-card.event-mission .mission-body h4{color:var(--dore-fonce,#8A6D2F)}
+.mission-card.opening-mission .mission-body h4{color:#B02518}
 .mission-obj{font-size:.88rem;margin:3px 0;line-height:1.45}
 .mission-meta{font-size:.8rem;color:var(--texte-doux);display:flex;gap:10px;flex-wrap:wrap}
 .mission-meta .reward{color:var(--dore-fonce);font-weight:800}
