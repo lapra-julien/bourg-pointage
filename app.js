@@ -5583,6 +5583,8 @@ function missionState(m) { return P.missions[m.id] || { status: "dispo" }; }
 function renderMissions() {
   const cats = { dispo: [], encours: [], terminee: [] };
   const quests = [];
+  const chantiers = [];
+  const openings = [];
   // Disponibles : le filet de faisabilité des compétences requises
   // s'applique ICI (une mission en cours ou terminée reste affichée).
   // Les QUÊTES D'ÉVOLUTION (evolutionQuest) sont ÉPINGLÉES en haut du
@@ -5593,6 +5595,8 @@ function renderMissions() {
   for (const m of MJ.missions) {
     const st = missionState(m).status;
     if (m.evolutionQuest && st === "dispo") { quests.push(m); continue; }
+    if (missionIsChantier(m) && st === "dispo") { chantiers.push(m); continue; }
+    if (missionIsOpening(m) && st === "dispo") { openings.push(m); continue; }
     if (st === "dispo" && !missionReqFeasible(m)) continue;
     cats[st === "dispo" ? "dispo" : st].push(m);
   }
@@ -5604,7 +5608,7 @@ function renderMissions() {
   const catalogueIx = new Map(MJ.missions.map((mm, ix) => [mm.id, ix]));
   cats.dispo.sort((a, b) => (a.durationMinutes || 180) - (b.durationMinutes || 180)
     || (catalogueIx.get(a.id) || 0) - (catalogueIx.get(b.id) || 0) || String(a.id).localeCompare(String(b.id)));
-  const dispoActives = cats.dispo.length + quests.length;
+  const dispoActives = cats.dispo.length + quests.length + chantiers.length + openings.length;
   $("#missions-badge").textContent = dispoActives || "";
   // Bandeau « Colis en réserve » (quiz d'Okuba) : les colis gagnés
   // sans équipe éligible attendent ici ; bouton « Envoyer » vers une
@@ -5618,8 +5622,12 @@ function renderMissions() {
   $("#missions-list").innerHTML = `
     ${chantierStrip}
     ${reserveStrip}
+    ${chantiers.length ? `<h4 class="mission-cat chantier-cat">🔨 Grands Chantiers <span class="count">(${chantiers.length})</span></h4>
+    ${chantiers.map(missionCardHTML).join("")}` : ""}
     ${quests.length ? `<h4 class="mission-cat quest-cat">${icon("moon-stone")} Quêtes d'évolution <span class="count">(${quests.length})</span></h4>
     ${quests.map(missionCardHTML).join("")}` : ""}
+    ${openings.length ? `<h4 class="mission-cat opening-cat">🎴 Ouverture de set <span class="count">(${openings.length})</span></h4>
+    ${openings.map(missionCardHTML).join("")}` : ""}
     <h4 class="mission-cat cat-dispo">${icon("poke-ball")} Disponibles <span class="count">(${cats.dispo.length})</span></h4>
     ${cats.dispo.map(missionCardHTML).join("") || `<p class="empty-note">Rien de disponible — le MJ renouvellera le tableau.</p>`}
     <h4 class="mission-cat cat-encours">${icon("hammer")} En cours <span class="count">(${cats.encours.length})</span></h4>
@@ -5649,7 +5657,7 @@ function renderMissions() {
     termHead.addEventListener("click", toggleTerm);
     termHead.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleTerm(); } });
   }
-  for (const m of [...quests, ...cats.dispo]) refreshAssignUI(m.id);
+  for (const m of [...chantiers, ...quests, ...openings, ...cats.dispo]) refreshAssignUI(m.id);
 }
 /* Badge doré des missions spéciales d'événement. */
 const missionEventBadge = m => m.eventMission ? ` <span class="event-badge">${icon("sun-stone")} Événement</span>` : "";
@@ -5661,7 +5669,17 @@ const missionEventBadge = m => m.eventMission ? ` <span class="event-badge">${ic
    la donnée portait un endsAt, la carte n'affiche aucun compte à
    rebours d'échéance. */
 const missionQuestBadge = m => m.evolutionQuest ? ` <span class="quest-badge">${icon("moon-stone")} Quête d'évolution</span>` : "";
-const missionCardCls = m => `mission-card${m.eventMission ? " event-mission" : ""}${m.evolutionQuest ? " quest-mission" : ""}`;
+/* Cadres spéciaux du tableau (demande du joueur, 2026-12-04) : chaque
+   famille importante a SON identité visuelle, immédiatement repérable —
+   Grand Chantier = terre cuite, Évolution = violet, Événement = doré,
+   Ouverture de set = rouge DS. Voir styles.css (.chantier-mission,
+   .quest-mission, .event-mission, .opening-mission). */
+const missionIsChantier = m => !!m && (m.type === "chantier" || String(m.id || "").startsWith("chantier-"));
+const missionIsOpening = m => !!m && (m.setOpening === true || String(m.id || "").startsWith("ouverture-set-"));
+const missionChantierBadge = m => missionIsChantier(m) ? ` <span class="chantier-badge">🔨 Grand Chantier</span>` : "";
+const missionOpeningBadge = m => missionIsOpening(m) ? ` <span class="opening-badge">🎴 Ouverture de set</span>` : "";
+const missionSpecialBadges = m => `${missionEventBadge(m)}${missionQuestBadge(m)}${missionChantierBadge(m)}${missionOpeningBadge(m)}`;
+const missionCardCls = m => `mission-card${m.eventMission ? " event-mission" : ""}${m.evolutionQuest ? " quest-mission" : ""}${missionIsChantier(m) ? " chantier-mission" : ""}${missionIsOpening(m) ? " opening-mission" : ""}`;
 /* Bande « chiffres XXL » d'une mission (demande du joueur,
    2026-12-02, capture à l'appui) : la durée et la récompense étaient
    en petit texte discret dans la ligne méta — elles passent dans une
@@ -5750,7 +5768,7 @@ function missionCardHTML(m) {
       const team = missionTeam(st);
       return `<div class="${missionCardCls(m)}">
       <div class="mission-vignette">${m.emoji}</div>
-      <div class="mission-body"><h4>${m.title}${missionEventBadge(m)}${missionQuestBadge(m)}</h4>
+      <div class="mission-body"><h4>${m.title}${missionSpecialBadges(m)}</h4>
       <p class="mission-obj">${m.desc}</p>
       <p class="mission-meta"><span>${icon("town-map")} ${m.lieu}</span></p>
       ${missionFiguresHTML(m, "Durée", "Récompense", { endsAt: st.endsAt })}
@@ -5759,7 +5777,7 @@ function missionCardHTML(m) {
     }
     if (st.status === "terminee") return `<div class="${missionCardCls(m)}">
       <div class="mission-vignette">${m.emoji}</div>
-      <div class="mission-body"><h4>${icon("check")} ${m.title}${missionEventBadge(m)}${missionQuestBadge(m)}</h4>
+      <div class="mission-body"><h4>${icon("check")} ${m.title}${missionSpecialBadges(m)}</h4>
       <p class="mission-obj">${m.desc}</p>
       <p class="mission-done-note">Terminée le ${st.doneAt ? new Date(st.doneAt).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" }) : ""} par ${teamNames(missionTeam(st))}</p>
       ${missionFiguresHTML(m, "Durée", "Récompense versée")}
@@ -5767,7 +5785,7 @@ function missionCardHTML(m) {
     if (eventMissionClosed(m)) {
       return `<div class="mission-card event-mission">
       <div class="mission-vignette">${m.emoji}</div>
-      <div class="mission-body"><h4>${m.title}${missionEventBadge(m)}</h4>
+      <div class="mission-body"><h4>${m.title}${missionSpecialBadges(m)}</h4>
       <p class="mission-obj"><strong>Objectif :</strong> ${m.desc}</p>
       <p class="mission-meta"><span>${icon("town-map")} ${m.lieu}</span></p>
       ${missionFiguresHTML(m)}
@@ -5784,7 +5802,7 @@ function missionCardHTML(m) {
     const manqueHabitants = size - residentCount;
     return `<div class="${missionCardCls(m)}">
       <div class="mission-vignette">${m.emoji}</div>
-      <div class="mission-body"><h4>${m.title}${missionEventBadge(m)}${missionQuestBadge(m)}</h4>
+      <div class="mission-body"><h4>${m.title}${missionSpecialBadges(m)}</h4>
       <p class="mission-obj"><strong>Objectif :</strong> ${m.desc}</p>
       <p class="mission-meta"><span>${icon("town-map")} ${m.lieu}</span></p>
       ${missionFiguresHTML(m)}

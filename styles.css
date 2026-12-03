@@ -874,8 +874,8 @@ img{image-rendering:auto}
 .mission-cat .cat-chevron{font-size:.92em;opacity:.85;flex:none}
 .mission-card{
   display:flex;gap:12px;background:linear-gradient(180deg,var(--carte),#FBF2DC);
-  border:var(--ds-frame);border-radius:var(--radius);
-  box-shadow:var(--ds-lisere), 0 4px 14px rgba(30,42,68,.13);padding:12px;margin-bottom:10px;
+  border:4px solid var(--ink);border-radius:var(--radius);
+  box-shadow:var(--ds-lisere), inset 6px 0 0 var(--sauge), 0 6px 16px rgba(30,42,68,.20);padding:12px;margin-bottom:12px;
 }
 .mission-card.locked{opacity:.95;border-style:dashed}
 .mission-vignette{
@@ -1309,31 +1309,77 @@ img{image-rendering:auto}
 .event-badge{
   display:inline-flex;align-items:center;gap:4px;vertical-align:2px;margin-left:6px;
   background:linear-gradient(180deg,var(--dore-clair),var(--dore));color:var(--nuit-fonce);
-  font-size:.7rem;font-weight:800;border-radius:999px;padding:2px 9px;border:2px solid var(--ink);
-  box-shadow:inset 0 -2px 0 rgba(0,0,0,.18);
+  font-size:.78rem;font-weight:800;letter-spacing:.4px;border-radius:999px;padding:4px 12px;border:2.5px solid var(--ink);
+  box-shadow:inset 0 -2px 0 rgba(0,0,0,.18), 0 2px 6px rgba(138,109,47,.4);
 }
+/* ── Cadres spéciaux des missions (demande du joueur, 2026-12-04 :
+   « les cadres des missions / grands chantiers / évolution doivent se
+   dénoter plus du reste, ça doit vraiment attirer l'œil ») ──
+   Une identité par famille, bordure épaisse + fond teinté + halo +
+   gros badge, sections épinglées en tête du tableau :
+   Événement = doré · Évolution = violet · Grand Chantier = terre
+   cuite (le plus voyant, animation douce du halo) · Ouverture de
+   set = rouge DS. Les missions ordinaires gardent la bordure épaisse
+   à liseré sauge de .mission-card. */
 .mission-card.event-mission{
-  border-color:var(--dore-fonce);
-  box-shadow:0 0 0 3px rgba(201,162,39,.45), var(--ds-lisere), 0 4px 14px rgba(30,42,68,.13);
+  border:4px solid var(--dore-fonce);
+  background:linear-gradient(180deg,#FFF8DC,#F6E3A1);
+  box-shadow:inset 6px 0 0 var(--dore), 0 0 0 4px rgba(201,162,39,.55), var(--ds-lisere), 0 8px 20px rgba(138,109,47,.35);
 }
-/* Quêtes d'évolution : même liseré doré que les missions d'événement,
-   badge propre, section épinglée en haut du tableau. */
 .mission-card.quest-mission{
-  border-color:var(--dore-fonce);
-  box-shadow:0 0 0 3px rgba(201,162,39,.45), var(--ds-lisere), 0 4px 14px rgba(30,42,68,.13);
+  border:4px solid #5B3E99;
+  background:linear-gradient(180deg,#F1EAFB,#DCCFF5);
+  box-shadow:inset 6px 0 0 var(--psy,#9378C2), 0 0 0 4px rgba(147,120,194,.50), var(--ds-lisere), 0 8px 20px rgba(91,62,153,.32);
 }
 .quest-badge{
   display:inline-flex;align-items:center;gap:4px;vertical-align:2px;margin-left:6px;
-  background:linear-gradient(180deg,var(--dore-clair),var(--dore));color:var(--nuit-fonce);
-  font-size:.7rem;font-weight:800;border-radius:999px;padding:2px 9px;border:2px solid var(--ink);
-  box-shadow:inset 0 -2px 0 rgba(0,0,0,.18);
+  background:linear-gradient(180deg,#B79CE8,#7A5FC0);color:#fff;
+  font-size:.78rem;font-weight:800;letter-spacing:.4px;border-radius:999px;padding:4px 12px;border:2.5px solid var(--ink);
+  box-shadow:inset 0 -2px 0 rgba(0,0,0,.25), 0 2px 6px rgba(91,62,153,.4);
+  text-shadow:0 1px 2px rgba(0,0,0,.35);
+}
+.mission-card.chantier-mission{
+  border:4px solid var(--terre-fonce,#A5522F);
+  background:linear-gradient(180deg,#FDEBDD,#F8CBA8);
+  box-shadow:inset 6px 0 0 var(--terre,#C96F4A), 0 0 0 4px rgba(201,111,74,.55), var(--ds-lisere), 0 10px 24px rgba(165,82,47,.38);
+  animation:chantier-halo 2.4s ease-in-out infinite;
+}
+@keyframes chantier-halo{
+  0%,100%{box-shadow:inset 6px 0 0 var(--terre,#C96F4A), 0 0 0 4px rgba(201,111,74,.45), var(--ds-lisere), 0 10px 24px rgba(165,82,47,.38)}
+  50%{box-shadow:inset 6px 0 0 var(--terre,#C96F4A), 0 0 0 7px rgba(201,111,74,.70), var(--ds-lisere), 0 10px 28px rgba(165,82,47,.5)}
+}
+@media (prefers-reduced-motion: reduce){ .mission-card.chantier-mission{animation:none} }
+.chantier-badge,.opening-badge{
+  display:inline-flex;align-items:center;gap:4px;vertical-align:2px;margin-left:6px;
+  font-size:.78rem;font-weight:800;letter-spacing:.4px;border-radius:999px;padding:4px 12px;border:2.5px solid var(--ink);
+  box-shadow:inset 0 -2px 0 rgba(0,0,0,.25), 0 2px 6px rgba(0,0,0,.25);
+  text-shadow:0 1px 2px rgba(0,0,0,.35);color:#fff;
+}
+.chantier-badge{background:linear-gradient(180deg,#E08A5F,var(--terre-fonce,#A5522F))}
+.opening-badge{background:linear-gradient(180deg,#F0604F,var(--rouge-ds,#D83828))}
+.mission-card.opening-mission{
+  border:4px solid var(--rouge-ds,#D83828);
+  background:linear-gradient(180deg,#FDECEA,#F9CFC9);
+  box-shadow:inset 6px 0 0 var(--rouge-ds,#D83828), 0 0 0 4px rgba(216,56,40,.45), var(--ds-lisere), 0 8px 20px rgba(216,56,40,.3);
+}
+.mission-card.chantier-mission .mission-vignette,.mission-card.quest-mission .mission-vignette,.mission-card.event-mission .mission-vignette,.mission-card.opening-mission .mission-vignette{width:84px;height:84px;font-size:2.4rem}
+.mission-cat.chantier-cat{
+  background:linear-gradient(180deg,#E08A5F,var(--terre-fonce,#A5522F) 82%);color:#fff;
+  box-shadow:0 0 0 3px rgba(201,111,74,.5), inset 0 0 0 2px rgba(255,253,244,.55), inset 0 -8px 0 rgba(0,0,0,.12), 0 4px 10px rgba(165,82,47,.35);
+  text-shadow:0 1px 2px rgba(0,0,0,.3);
+}
+.mission-cat.opening-cat{
+  background:linear-gradient(180deg,#F0604F,var(--rouge-ds,#D83828) 82%);color:#fff;
+  box-shadow:0 0 0 3px rgba(216,56,40,.4), inset 0 0 0 2px rgba(255,253,244,.55), inset 0 -8px 0 rgba(0,0,0,.12), 0 4px 10px rgba(216,56,40,.3);
+  text-shadow:0 1px 2px rgba(0,0,0,.3);
 }
 /* Bannière de la section épinglée des Quêtes d'évolution : même
    traitement que les autres sections, en doré profond (identité
    dorée des quêtes) avec un halo en plus pour le côté « épinglé ». */
 .mission-cat.quest-cat{
-  background:linear-gradient(180deg,var(--dore-clair),var(--dore) 82%);color:var(--nuit-fonce);
-  box-shadow:0 0 0 3px rgba(201,162,39,.45), inset 0 0 0 2px rgba(255,253,244,.55), inset 0 -8px 0 rgba(0,0,0,.10), 0 3px 8px rgba(30,42,68,.16);
+  background:linear-gradient(180deg,#B79CE8,#7A5FC0 82%);color:#fff;
+  box-shadow:0 0 0 3px rgba(147,120,194,.5), inset 0 0 0 2px rgba(255,253,244,.55), inset 0 -8px 0 rgba(0,0,0,.12), 0 4px 10px rgba(91,62,153,.35);
+  text-shadow:0 1px 2px rgba(0,0,0,.3);
 }
 /* Pokémon concerné par une quête : chip verrouillée, toujours cochée. */
 .assign-chip.must-locked{border-color:var(--dore-fonce);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.85), inset 0 -3px 0 rgba(32,36,46,.06), 0 0 0 2px rgba(201,162,39,.5)}
