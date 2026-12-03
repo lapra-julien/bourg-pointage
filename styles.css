@@ -2406,3 +2406,71 @@ svg.gauge-silhouette{filter:none}
 .letter-box{background:#FBF9EF}
 .letter-meta{font-size:.9rem;color:var(--texte-doux);margin-bottom:10px}
 .letter-text{white-space:pre-wrap;line-height:1.6}
+
+/* ═══ PEAU « POINTEUSE » — écran des saisies (proposition A validée
+   par le joueur le 2026-12-04) : l'écran devient le panneau de la
+   machine du village — fond laiton patiné, cartes en plaques de
+   laiton rivetées, boutons en métal doré. PEAU UNIQUEMENT : aucun
+   contenu, aucun ordre, aucun libellé ne change. ═══ */
+#screen-saisies{
+  background:
+    radial-gradient(circle at 15% 4%, rgba(255,224,160,.16), transparent 42%),
+    radial-gradient(circle at 88% 96%, rgba(0,0,0,.18), transparent 46%),
+    repeating-linear-gradient(93deg, rgba(0,0,0,.045) 0 3px, transparent 3px 8px),
+    linear-gradient(165deg,#96742f 0%,#7c5c28 46%,#64481f 100%);
+  border:3px solid #54401a;border-radius:18px;
+  box-shadow:inset 0 0 0 2px rgba(233,209,148,.5), inset 0 0 34px rgba(0,0,0,.28), 0 6px 18px rgba(30,20,5,.35);
+  padding:14px 10px 16px;
+}
+#screen-saisies h2{
+  display:inline-block;background:linear-gradient(180deg,#d3ab58,#a97f33);
+  border:3px solid #5d4718;border-radius:12px;padding:7px 16px 9px;color:#2a1e05;
+  box-shadow:inset 0 0 0 2px rgba(255,240,200,.55), inset 0 -6px 10px rgba(90,64,16,.35), 0 3px 8px rgba(30,20,5,.4);
+  text-shadow:0 1px 0 rgba(255,240,200,.5);
+}
+#screen-saisies .screen-sub{color:#f6e8c2;text-shadow:0 1px 2px rgba(40,26,4,.55)}
+#screen-saisies .back-btn{
+  background:linear-gradient(180deg,#e6c56a,#b98f2e);color:#2a1e05;border-color:#5d4718;
+  box-shadow:inset 0 0 0 2px rgba(255,240,200,.5), 0 3px 7px rgba(30,20,5,.4);
+}
+#screen-saisies .saisie-card,
+#screen-saisies .day-log-card{
+  background:
+    radial-gradient(circle 5px at 15px 15px, #e3c169 3px, #77601f 4.2px, rgba(0,0,0,.18) 5px, transparent 6px),
+    radial-gradient(circle 5px at calc(100% - 15px) 15px, #e3c169 3px, #77601f 4.2px, rgba(0,0,0,.18) 5px, transparent 6px),
+    radial-gradient(circle 5px at 15px calc(100% - 15px), #e3c169 3px, #77601f 4.2px, rgba(0,0,0,.18) 5px, transparent 6px),
+    radial-gradient(circle 5px at calc(100% - 15px) calc(100% - 15px), #e3c169 3px, #77601f 4.2px, rgba(0,0,0,.18) 5px, transparent 6px),
+    linear-gradient(180deg,#f9efD2,#f2e2b8);
+  border:3px solid #8a6a2f;border-radius:14px;
+  box-shadow:inset 0 0 0 2px #ecd69c, inset 0 0 0 5px rgba(122,92,30,.5), 0 5px 12px rgba(30,20,5,.45);
+}
+#screen-saisies .saisie-card::after{
+  content:"";position:absolute;right:9px;bottom:7px;width:23px;height:23px;
+  background:url("assets/icons/clock.png") center/contain no-repeat;image-rendering:pixelated;
+  opacity:.7;pointer-events:none;
+}
+#screen-saisies .pause-card{border-color:#8a6a2f}
+#screen-saisies .action-btn{
+  background:linear-gradient(180deg,#eecf74,#c39a35);color:#2a1e05;border-color:#5d4718;
+  box-shadow:inset 0 0 0 2px rgba(255,240,200,.55), inset 0 -6px 10px rgba(90,64,16,.3), 0 4px 9px rgba(30,20,5,.35);
+}
+#screen-saisies .action-btn:active{transform:translateY(2px)}
+#screen-saisies .action-btn.gym{background:linear-gradient(150deg,#e0aa5e,#c07f2e 55%,#9c621f);color:#2a1e05}
+#screen-saisies .action-btn.none-btn{background:linear-gradient(180deg,#fbf3da,#eee0b6);color:#77683f;border-color:#8a6a2f;border-style:dashed}
+#screen-saisies .chip{background:#fdf6dc;border-color:#8a6a2f;color:#4a3a14}
+#screen-saisies .chip.selected{background:linear-gradient(180deg,#d3ab58,#a97f33);color:#241a04;border-color:#5d4718}
+#screen-saisies .drink-btn{border-color:#8a6a2f;background:linear-gradient(180deg,#fffdf4,#f6ead0)}
+#screen-saisies .drink-btn:active{background:#c39a35;color:#241a04}
+#screen-saisies .pause-segmented{background:#f6ead0;border-color:#5d4718}
+#screen-saisies .pause-seg-btn.is-active{background:linear-gradient(180deg,#d3ab58,#a97f33);color:#241a04;border-color:#5d4718}
+#screen-saisies .stamp-plaque{border-color:#5d4718}
+.saisies-banner{
+  display:block;width:100%;height:auto;border:3px solid #5d4718;border-radius:14px;
+  box-shadow:inset 0 0 0 2px rgba(255,240,200,.5), 0 4px 10px rgba(30,20,5,.4);margin:2px 0 10px;
+}
+.saisies-plaque{
+  font-family:var(--font-jeu);text-align:center;letter-spacing:6px;font-size:1.05rem;color:#2a1e05;
+  background:linear-gradient(180deg,#d3ab58,#a97f33);border:3px solid #5d4718;border-radius:12px;
+  padding:8px 10px 10px;margin:2px 0 12px;text-shadow:0 1px 0 rgba(255,240,200,.55);
+  box-shadow:inset 0 0 0 2px rgba(255,240,200,.5), inset 0 -6px 10px rgba(90,64,16,.35), 0 3px 8px rgba(30,20,5,.4);
+}
