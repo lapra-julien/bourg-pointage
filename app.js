@@ -3881,6 +3881,15 @@ const OKUBA_FALLBACK_LINES = [
 ];
 let okubaLines = null; // null = pas encore chargées ; sinon [{id, text, kind}]
 let okubaLinesSource = null; // 'table' | 'classic' | 'secours'
+let okubaCostumeLines = null; // phrases de costume lues depuis la table okuba_lines (kind "costume:<id>") : {costumeId: [textes]} ; null = pas chargées
+/* Source des phrases d'un costume : la table d'abord (branchement
+   Supabase du 2026-12-03, mot « relance » du joueur), l'état partagé
+   (P.costumeLines) en repli tant que la table ne les porte pas. */
+function costumeLinesOf(cid) {
+  if (okubaCostumeLines && Array.isArray(okubaCostumeLines[cid]) && okubaCostumeLines[cid].length) return okubaCostumeLines[cid];
+  const cl = (typeof P !== "undefined" && P && P.costumeLines) ? P.costumeLines[cid] : null;
+  return (Array.isArray(cl) && cl.length) ? cl : null;
+}
 /* Priorité des sources pour les phrases CLASSIQUES (2026-12-01) :
    (a) la table Supabase `okuba_lines` si elle renvoie des lignes ;
    (b) sinon player_state.data.classicLines (état partagé adopté au
@@ -3895,9 +3904,16 @@ async function ensureOkubaLines() {
   if (!okubaLines) { okubaLines = OKUBA_FALLBACK_LINES; okubaLinesSource = "secours"; }
   if (!SB_ON) return;
   try {
-    const res = await sbFetch("okuba_lines?select=id,text,kind");
+    const res = await sbFetch("okuba_lines?select=id,text,kind&order=id.asc");
     const rows = await res.json();
-    const clean = (Array.isArray(rows) ? rows : []).filter(r => r && r.text && (r.kind === "jour" || r.kind === "cloture"));
+    const all = (Array.isArray(rows) ? rows : []).filter(r => r && r.text && typeof r.kind === "string");
+    const clean = all.filter(r => r.kind === "jour" || r.kind === "cloture");
+    const costumes = {};
+    for (const r of all) {
+      const m = /^costume:([a-z]+)$/.exec(r.kind);
+      if (m) { (costumes[m[1]] = costumes[m[1]] || []).push(r.text); }
+    }
+    if (Object.keys(costumes).length) okubaCostumeLines = costumes;
     if (clean.length) { okubaLines = clean; okubaLinesSource = "table"; return; }
   } catch (e) { /* table absente ou base injoignable : on tente la source (b), en silence */ }
   const cl = (typeof P !== "undefined" && P) ? P.classicLines : null;
@@ -3918,7 +3934,7 @@ function saveOkubaDay() { try { localStorage.setItem(OKUBA_DAY_KEY, JSON.stringi
 function okubaLineText(id) {
   const m = /^costume-([a-z]+)-(\d+)$/.exec(id);
   if (m) {
-    const arr = (typeof P !== "undefined" && P && P.costumeLines) ? P.costumeLines[m[1]] : null;
+    const arr = costumeLinesOf(m[1]);
     return (Array.isArray(arr) && arr[+m[2]]) ? arr[+m[2]] : null;
   }
   const l = (okubaLines || []).find(x => x.id === id);
@@ -3933,7 +3949,7 @@ async function ensureOkubaDay() {
      absente, base injoignable — repli silencieux sur les phrases
      classiques : jamais d'erreur visible. */
   const costume = okubaCostumeToday();
-  const cl = (typeof P !== "undefined" && P && P.costumeLines && costume) ? P.costumeLines[costume] : null;
+  const cl = costume ? costumeLinesOf(costume) : null;
   const mode = (costume && Array.isArray(cl) && cl.length) ? costume : null;
   if (okubaDay && okubaDay.date === today && (okubaDay.costume || null) === mode) return;
   try {
@@ -7279,6 +7295,25 @@ function shopAllTitles(pool) {
       bas, section « Fête du village »). */
 const APARTE_TIERS = [15, 25, 35, 45];
 const APARTE_TIER_PRICES = { 15: 25, 25: 40, 35: 65, 45: 95 };
+/* PRIX FINAL D'UN APARTÉ LIVRÉ (décision du joueur, 2026-12-03 —
+   l'arbitrage ouvert depuis le 2026-12-01 est tranché) : LE PRIX
+   SUIT LA SCÈNE LIVRÉE. Le prix d'un aparté est celui du palier de
+   la scène réellement livrée (grille fixe ci-dessus), plus celui de
+   la carte tirée en boutique : à la livraison, le MJ compare le prix
+   payé (pricePaid, posé à l'achat) et le prix du palier de la scène
+   (priceFinal) — payé plus cher → la différence est REMBOURSÉE en
+   Potins au moment de la livraison ; scène d'un palier supérieur au
+   prix payé → on ne réclame RIEN de plus (jamais de facturation
+   après coup). L'appli n'affiche, après livraison, QUE le prix
+   final : priceFinal posé par le MJ, à défaut le prix du palier de
+   la scène (tier de l'entrée livrée), à défaut le prix payé. */
+function aparteFinalPrice(r) {
+  if (!r) return null;
+  if (typeof r.priceFinal === "number") return r.priceFinal;
+  if (r.tier && APARTE_TIER_PRICES[r.tier]) return APARTE_TIER_PRICES[r.tier];
+  if (typeof r.pricePaid === "number") return r.pricePaid;
+  return null;
+}
 /* Palier d'une offre : champ `tier` explicite (offres tirées
    depuis le 2026-12-03) ; à défaut, le `price` des offres
    héritées — offres publiées MJ.shop.offers et sélections
@@ -8589,7 +8624,7 @@ function renderShopReady() {
     <h4 class="shop-section-title">${icon("curtains")} Apartés prêts à regarder</h4>
     ${prets.map(r => `<div class="aparte-card ready-card">
       <h4>« ${r.title} »</h4>
-      <p class="res-meta">${duoNames(r.firstId, r.secondId)} · livré par le MJ, il t'attendait !</p>
+      <p class="res-meta">${duoNames(r.firstId, r.secondId)} · livré par le MJ, il t'attendait !${aparteFinalPrice(r) != null ? ` · prix final : ${aparteFinalPrice(r)} Potins` : ""}</p>
       <button class="buy-btn" data-ready-play="${r.id}">${icon("curtains")} Regarder</button>
     </div>`).join("")}` : "";
   box.querySelectorAll("[data-ready-play]").forEach(b => b.addEventListener("click", () => playReadyAparte(b.dataset.readyPlay)));
