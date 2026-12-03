@@ -5331,6 +5331,26 @@ function missionReqCombo(m) {
   if (Array.isArray(rs)) { const o = {}; for (const sk of rs) o[sk] = (o[sk] || 0) + 1; return o; }
   return rs;
 }
+/* TALENT INTERDIT (refonte du tableau, joueur 2026-12-03) :
+   convention de données — champ `forbiddenSkill` À PLAT sur la
+   ligne de mission (même niveau que `requiredSkills`, ex.
+   "Éclaireur") ; repli lu dans le sous-objet `data` de la ligne
+   pour les lignes qui y rangent leurs drapeaux (comme
+   eventMission). Un seul talent interdit par mission, jamais le
+   talent requis de la même mission, posé par le MJ seulement
+   quand le village compte au moins 6 résidents. Aucun membre
+   d'équipe ne peut porter ce talent. */
+function missionForbiddenSkill(m) {
+  if (!m) return null;
+  const f = m.forbiddenSkill || (m.data && m.data.forbiddenSkill) || null;
+  return f ? String(f) : null;
+}
+const residentCarriesSkill = (r, sk) => !!r && !!sk && residentSkills(r).includes(sk);
+const teamHasForbidden = (m, teamIds) => {
+  const f = missionForbiddenSkill(m);
+  if (!f) return false;
+  return (teamIds || []).some(id => residentCarriesSkill(residentById(id), f));
+};
 /* Compétences d'un résident, d'après sa fiche : la compétence
    innée (skill) et, s'il a évolué, sa 2ᵉ compétence (skill2 ou
    liste skills). Liste fermée validée par le joueur le 2026-12-01
@@ -5360,10 +5380,31 @@ function skillCounts(teamIds) {
 function missionReqFeasible(m) {
   const combo = missionReqCombo(m);
   const skills = Object.keys(combo);
-  if (!skills.length) return true;
+  const forb = missionForbiddenSkill(m);
+  if (!skills.length && !forb) return true;
   const village = {};
   for (const r of MJ.residents) for (const sk of residentSkills(r)) village[sk] = (village[sk] || 0) + 1;
-  return skills.every(sk => (village[sk] || 0) >= combo[sk]);
+  if (!skills.every(sk => (village[sk] || 0) >= combo[sk])) return false;
+  if (!forb) return true;
+  /* TEST DE FAISABILITÉ ÉTENDU (refonte 2026-12-03) : quand un
+     talent est INTERDIT, il faut qu'au moins une équipe valide
+     EXISTE parmi les résidents présents : taille d'équipe exacte
+     atteignable avec des résidents éligibles (aucun porteur du
+     talent interdit — un porteur à la fois du requis et de
+     l'interdit ne peut pas servir), combinaison requise couverte
+     par ces seuls éligibles, et le Pokémon obligatoire d'une
+     quête (mustInclude) ne doit pas porter l'interdit. Sinon la
+     mission est masquée, comme un requis impossible. */
+  if (combo[forb]) return false; // l'interdit ne peut pas être un requis
+  const eligibles = MJ.residents.filter(r => missionAssignable(r) && !residentCarriesSkill(r, forb));
+  if (m.mustInclude) {
+    const mi = residentById(m.mustInclude);
+    if (!mi || residentCarriesSkill(mi, forb)) return false;
+  }
+  if (eligibles.length < missionTeamSize(m)) return false;
+  const eligCounts = {};
+  for (const r of eligibles) for (const sk of residentSkills(r)) eligCounts[sk] = (eligCounts[sk] || 0) + 1;
+  return skills.every(sk => (eligCounts[sk] || 0) >= combo[sk]);
 }
 const skillsCoveredBy = (m, teamIds) => {
   const c = skillCounts(teamIds);
@@ -5480,6 +5521,14 @@ function renderMissions() {
     if (st === "dispo" && !missionReqFeasible(m)) continue;
     cats[st === "dispo" ? "dispo" : st].push(m);
   }
+  // TRI PAR DURÉE (refonte du tableau, joueur 2026-12-03) : les
+  // disponibles s'affichent des plus rapides aux plus lentes ;
+  // départage stable par l'ordre du catalogue (qui suit le _ord
+  // des lignes, retiré au chargement) puis par id. Les en cours
+  // et terminées gardent leur ordre du catalogue.
+  const catalogueIx = new Map(MJ.missions.map((mm, ix) => [mm.id, ix]));
+  cats.dispo.sort((a, b) => (a.durationMinutes || 180) - (b.durationMinutes || 180)
+    || (catalogueIx.get(a.id) || 0) - (catalogueIx.get(b.id) || 0) || String(a.id).localeCompare(String(b.id)));
   const dispoActives = cats.dispo.length + quests.length;
   $("#missions-badge").textContent = dispoActives || "";
   // Bandeau « Colis en réserve » (quiz d'Okuba) : les colis gagnés
@@ -5650,7 +5699,9 @@ function missionCardHTML(m) {
       <p class="event-closed-note">${icon("hourglass")} Mission spéciale d'événement : la fenêtre de l'événement est close, elle ne peut plus être lancée.</p></div></div>`;
     }
     const size = missionTeamSize(m);
-    const selLibres = (assignSel[m.id] || []).filter(id => libres.some(r => r.id === id));
+    const forb = missionForbiddenSkill(m);
+    const selLibres = (assignSel[m.id] || []).filter(id => libres.some(r => r.id === id)
+      && !(forb && m.mustInclude !== id && residentCarriesSkill(residentById(id), forb)));
     // Quête d'évolution : le Pokémon concerné (mustInclude) est pré-coché.
     const sel = (m.mustInclude && libres.some(r => r.id === m.mustInclude) && !selLibres.includes(m.mustInclude))
       ? [m.mustInclude, ...selLibres] : selLibres;
@@ -5663,11 +5714,12 @@ function missionCardHTML(m) {
       <p class="mission-meta"><span>${icon("town-map")} ${m.lieu}</span></p>
       ${missionFiguresHTML(m)}
       <div class="assign-row" data-assign-for="${m.id}">
-        ${libres.map(r => `<button class="assign-chip${sel.includes(r.id) ? " selected" : ""}${m.mustInclude === r.id ? " must-locked" : ""}" data-mission="${m.id}" data-resident="${r.id}"><img src="${villageSprite(r.dex)}" alt="">${r.name}${m.mustInclude === r.id ? `<span class="must-tag">Obligatoire</span>` : ""}</button>`).join("") || `<span class="empty-note">Aucun habitant disponible.</span>`}
+        ${libres.map(r => { const interdit = !!(forb && residentCarriesSkill(r, forb)); return `<button class="assign-chip${sel.includes(r.id) ? " selected" : ""}${m.mustInclude === r.id ? " must-locked" : ""}${interdit ? " chip-forbidden" : ""}" data-mission="${m.id}" data-resident="${r.id}"><img src="${villageSprite(r.dex)}" alt="">${r.name}${m.mustInclude === r.id ? `<span class="must-tag">Obligatoire</span>` : ""}${interdit ? `<span class="forbidden-tag">Interdit</span>` : ""}</button>`; }).join("") || `<span class="empty-note">Aucun habitant disponible.</span>`}
       </div>
       <div class="team-row">
         <span class="team-count" data-team-count="${m.id}">${icon("team")} Équipe : ${sel.length}/${size}</span>
         ${Object.keys(missionReqCombo(m)).length ? `<span class="req-line">Requis : ${Object.entries(missionReqCombo(m)).map(([sk, n]) => n > 1 ? `${sk} ×${n}` : sk).join(" · ")}</span>` : ""}
+        ${forb ? `<span class="req-line forbidden-line">Interdit : ${forb}</span>` : ""}
         ${Object.keys(missionReqCombo(m)).map(sk => `<span class="req-skill" data-req-skill="${sk}" data-mission="${m.id}"></span>`).join("")}
         ${manqueHabitants > 0 ? `<span class="team-block">Équipe requise : ${size} Pokémon (village : ${residentCount}) — encore ${manqueHabitants} habitant${manqueHabitants > 1 ? "s" : ""} nécessaire${manqueHabitants > 1 ? "s" : ""}</span>` : ""}
       </div>
@@ -5692,6 +5744,14 @@ function bindMissionCards(root) {
       toast(`🔒 ${residentById(rid)?.name || "Ce Pokémon"} est le Pokémon concerné par cette quête : il part obligatoirement, impossible de le retirer de l'équipe.`);
       return;
     }
+    // Talent interdit (refonte 2026-12-03) : un porteur du talent
+    // interdit ne peut JAMAIS être sélectionné pour cette mission
+    // — blocage explicite, jamais vague.
+    const forb = m ? missionForbiddenSkill(m) : null;
+    if (forb && residentCarriesSkill(residentById(rid), forb)) {
+      toast(`🚫 ${residentById(rid)?.name || "Ce Pokémon"} porte le talent ${forb}, interdit pour cette mission : il ne peut pas faire partie de l'équipe.`);
+      return;
+    }
     const size = missionTeamSize(m);
     const sel = assignSel[mid] = assignSel[mid] || [];
     if (sel.includes(rid)) assignSel[mid] = sel.filter(id => id !== rid);
@@ -5704,6 +5764,13 @@ function bindMissionCards(root) {
     const m = MJ.missions.find(x => x.id === mid);
     const team = (assignSel[mid] || []).filter(id => { const rr = residentById(id); return rr && missionAssignable(rr); });
     if (!m || team.length !== missionTeamSize(m) || !skillsCoveredBy(m, team)) return;
+    // Talent interdit : le lancement refuse toute équipe contenant
+    // un porteur de l'interdit (double verrou avec refreshAssignUI).
+    if (teamHasForbidden(m, team)) {
+      const f = missionForbiddenSkill(m);
+      toast(`🚫 L'équipe contient un porteur du talent ${f}, interdit pour cette mission : retire-le pour pouvoir lancer.`);
+      return;
+    }
     const now = Date.now(); // un seul « maintenant » : fin − début = durée annoncée, à la ms près
     P.missions[mid] = { status: "encours", team: [...team], assignee: team[0], startedAt: now, endsAt: now + missionDurationMs(m) };
     logInput("assignation", { mission: mid, resident: team[0], residents: [...team], endsAt: P.missions[mid].endsAt });
@@ -5723,6 +5790,16 @@ function refreshAssignUI(mid) {
   const size = missionTeamSize(m);
   const libresIds = MJ.residents.filter(missionAssignable).map(r => r.id);
   const sel = assignSel[mid] = (assignSel[mid] || []).filter(id => libresIds.includes(id));
+  // Talent interdit (refonte 2026-12-03) : une sélection devenue
+  // invalide (un porteur de l'interdit s'y trouve, hors Pokémon
+  // obligatoire d'une quête) est retirée d'office — l'équipe ne
+  // peut jamais partir avec un interdit à bord.
+  const forb = missionForbiddenSkill(m);
+  if (forb) {
+    for (let i = sel.length - 1; i >= 0; i--) {
+      if (sel[i] !== m.mustInclude && residentCarriesSkill(residentById(sel[i]), forb)) sel.splice(i, 1);
+    }
+  }
   // Quête d'évolution : le Pokémon concerné (mustInclude), s'il est
   // disponible, est TOUJOURS dans l'équipe — pré-coché et non
   // décochable ; si l'équipe débordait, on retire un autre membre.
@@ -5738,6 +5815,7 @@ function refreshAssignUI(mid) {
     const on = sel.includes(ch.dataset.resident);
     ch.classList.toggle("selected", on);
     ch.classList.toggle("chip-off", !on && sel.length >= size);
+    if (forb) ch.classList.toggle("chip-forbidden", residentCarriesSkill(residentById(ch.dataset.resident), forb));
   });
   $$(`[data-team-count="${mid}"]`).forEach(cnt => { cnt.innerHTML = `${icon("team")} Équipe : ${sel.length}/${size}`; });
   let allCovered = true;
@@ -5749,7 +5827,8 @@ function refreshAssignUI(mid) {
     if ((counts[sk] || 0) >= need) { sp.className = "req-skill ok"; sp.textContent = `✓ ${sk} ${have}/${need}`; }
     else { sp.className = "req-skill miss"; sp.textContent = `✗ ${sk} ${have}/${need}`; allCovered = false; }
   });
-  $$(`[data-assign-btn="${mid}"]`).forEach(btn => { btn.disabled = !(sel.length === size && allCovered); });
+  const noForbidden = !teamHasForbidden(m, sel);
+  $$(`[data-assign-btn="${mid}"]`).forEach(btn => { btn.disabled = !(sel.length === size && allCovered && noForbidden); });
 }
 /* Compte à rebours exact des missions en cours, rafraîchi chaque
    seconde sans re-render complet (aucune sélection n'est perdue). */

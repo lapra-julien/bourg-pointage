@@ -931,6 +931,15 @@ img{image-rendering:auto}
 .req-skill.miss{background:#fbe9e9;color:#a03434}
 .team-block{font-weight:700;color:var(--terre-fonce)}
 .assign-chip.chip-off{opacity:.38}
+/* Talent interdit (refonte du tableau, 2026-12-03) : chip d'un
+   porteur du talent interdit — grisée, barrée d'un tag rouge,
+   non sélectionnable (le clic donne un toast explicatif). */
+.assign-chip.chip-forbidden{opacity:.45;filter:grayscale(.7);border-style:dashed}
+.forbidden-tag{
+  font-size:.62rem;font-weight:800;letter-spacing:.2px;text-transform:uppercase;
+  background:#fbe9e9;color:#a03434;border:1.5px solid #a03434;border-radius:999px;padding:1px 6px;
+}
+.req-line.forbidden-line{color:#a03434}
 .mission-status{font-size:.85rem;font-weight:700;color:var(--terre-fonce);margin-top:6px}
 .mission-done-note{font-size:.85rem;color:var(--sauge-fonce);font-weight:700;margin-top:6px}
 .empty-note{color:var(--texte-doux);font-size:.9rem;padding:6px 0 2px}
