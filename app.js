@@ -1438,7 +1438,7 @@ function claimCelebration(mid) {
    l'appli AU MOMENT DE L'AFFICHAGE, depuis les données réelles de
    la mission (rewardPotins + rewardBaies du catalogue, effet du
    colis attaché — y compris un colis envoyé en cours de mission,
-   après l'écriture du récit —, +1 point de parcours par membre).
+   après l'écriture du récit —, XP de la durée par membre).
    DÉTECTION (checkMissionStoryPopups, appelée au démarrage, à
    chaque synchronisation d'état et par le ticker des missions) :
    mission terminée + récompense NON récupérée (recapPending, même
@@ -1484,7 +1484,8 @@ function missionStoryGainsHTML(mid) {
     else { const def = COLIS[colisKnownOrEnacs(st.colis.id)]; if (def) lines.push(`<p class="ms-gain-line">Colis ${st.colis.emoji} : ${def.desc}</p>`); }
   }
   const team = missionTeam(st);
-  if (team.length) lines.push(`<p class="ms-gain-line">⭐ +1 point de parcours pour chaque membre de l'équipe (${teamNames(team)})</p>`);
+  if (team.length && m.evolutionQuest) lines.push(`<p class="ms-gain-line">⭐ Quête d'évolution : la récompense est la condition d'espèce elle-même (pas d'XP)</p>`);
+  else if (team.length) lines.push(`<p class="ms-gain-line">⭐ +${missionXpForDuration(m.durationMinutes)} XP pour chaque membre de l'équipe (${teamNames(team)})</p>`);
   return `<div class="ms-gains"><h4>🎁 Ce que vous avez gagné</h4>${lines.join("")}</div>`;
 }
 let missionStoryQueue = [];      // mids en attente d'affichage (file : une seule pop-up à la fois)
@@ -2556,11 +2557,29 @@ const Q_DIR_LABEL = {
   lecture: "Quelle est la lecture de la notion de cette carte ?",
   mot: "Quel mot se cache derrière ce sens ?",
   kanji: "Quelle notion correspond à cette lecture et à ce sens ?",
-  phrase: "Complète la phrase : que manque-t-il à la place du trou ?"
+  phrase: "Complète la phrase : que manque-t-il à la place du trou ?",
+  compose: "Quel kanji complète ce composé ?",
+  ecriture: "Quelle est la bonne écriture de ce mot ?",
+  lecturemot: "Quelle est la lecture de ce composé ?",
+  voisins: "Quel kanji correspond à ce sens et à cette lecture ?"
 };
-const Q_DIR_SHORT = { sens: "sens", lecture: "lecture", mot: "mot depuis le sens", kanji: "kanji / forme", phrase: "phrase à trou" };
+const Q_DIR_SHORT = { sens: "sens", lecture: "lecture", mot: "mot depuis le sens", kanji: "kanji / forme", phrase: "phrase à trou", compose: "composé à compléter", ecriture: "bonne écriture", lecturemot: "lecture en contexte", voisins: "kanji voisins" };
+/* NOUVELLES DIRECTIONS KANJI (2026-12-03, validées par le joueur) —
+   « compose », « ecriture », « lecturemot », « voisins » : l'énoncé
+   est porté par le champ `q` construit par le MJ (composé à trou,
+   mot en kana, composé entier, sens + lecture), rendu en mode
+   « énoncé libre » (le q en grand + les choix), au même contrat QCM
+   { cardId, dir, q, choices[4], answer, notion }. Anti-fuite propre
+   à chaque direction : voir les règles du générateur (le kanji
+   réponse n'apparaît jamais dans q pour compose/voisins, la forme
+   correcte n'apparaît pas dans q pour ecriture). */
+const Q_FREE_DIRS = ["compose", "ecriture", "lecturemot", "voisins"];
 function cardQuestionHTML(q) {
   if (!q || !q.cardId || !q.dir) return "";
+  if (Q_FREE_DIRS.includes(q.dir)) {
+    if (!q.q) return "";
+    return `<div class="q-card-wrap"><div class="q-sentence">${bcEsc(q.q)}</div></div><p class="q-dir-label">${Q_DIR_LABEL[q.dir]}</p>`;
+  }
   const card = bcCardById(q.cardId);
   if (!card) return "";
   let faces = "";
@@ -5197,8 +5216,19 @@ const JALON_CONDITIONS = {
 };
 function parcoursOf(r) {
   const p = (r && r.parcours) || {};
-  return { missions: Math.max(0, +p.missions || 0), apartes: Math.max(0, +p.apartes || 0) };
+  return { missions: Math.max(0, +p.missions || 0), apartes: Math.max(0, +p.apartes || 0), xp: Math.max(0, +p.xp || 0) };
 }
+/* POINTS D'EXPÉRIENCE (XP) — recalibrage validé par le joueur le
+   2026-12-03 (remplace les « points de parcours ») : XP gagnée par
+   CHAQUE membre de l'équipe à l'accomplissement d'une mission, selon
+   sa durée (palier de durée inférieur ou égal) : 1 h = 1, 3 h = 2,
+   5 h = 3, 12 h = 5, 24 h = 8 XP (4 h → 2, 6 h → 3). La quête
+   d'évolution ne rapporte pas d'XP : sa récompense est la condition
+   d'espèce elle-même. Seuils : compétence niv. 2 à 6 XP, niv. 3 à
+   24 XP (gagnés avec cette compétence en service) ; jalon Apogée =
+   +36 XP après la Maîtrise. Un niveau déjà acquis ne redescend
+   jamais (transition sans perte d'acquis). */
+const missionXpForDuration = minutes => { const m = +minutes || 0; return m >= 1440 ? 8 : m >= 720 ? 5 : m >= 300 ? 3 : m >= 180 ? 2 : 1; };
 const skillLevelFromMissions = n => (n >= 5 ? 3 : n >= 2 ? 2 : 1);
 function residentArrivalGameDate(r) {
   const raw = r && (r.arrivedAt || r.arrivee || r.arrivalDate || r.dateArrivee);
@@ -5221,16 +5251,34 @@ const jalonDone = (r, n) => !!(r && (r["jalon" + n] === true || !!r["jalon" + n 
   (typeof r.jalon === "number" && r.jalon >= n) || (Array.isArray(r.jalons) && r.jalons.length >= n)));
 const questForResident = rid => (MJ.missions || []).find(m => m.evolutionQuest && m.questFor === rid) || null;
 function jalonChecklistHTML(r) {
+  /* CLARTÉ DES JALONS (2026-12-03, demande du joueur) : si le MJ a posé
+     `jalonTexte` sur la fiche (texte en langage clair de ce que le
+     PROCHAIN jalon apportera à CE Pokémon — évolution en <espèce> et/ou
+     2e compétence / Expertise, « consécration » quand l'espèce ne
+     change pas), il devient l'INTITULÉ de la boîte ; sinon, repli sur
+     les intitulés génériques « Jalon 1 — Maîtrise » / « Jalon 2 — Apogée ». */
+  const jalonTexte = (r && typeof r.jalonTexte === "string" && r.jalonTexte.trim()) ? r.jalonTexte.trim() : null;
   if (jalonDone(r, 2)) return `<div class="jalon-box">
-    <p class="jalon-title">${icon("sun-stone")} Apogée atteinte</p>
+    <p class="jalon-title">${icon("sun-stone")} ${jalonTexte || "Apogée atteinte"}</p>
     <p class="jalon-line ok">✓ Expertise acquise — ses deux jalons de vie sont accomplis.</p>
   </div>`;
   const parc = parcoursOf(r);
   const step2 = jalonDone(r, 1);
   const mTarget = step2 ? 13 : 5, rTarget = step2 ? 21 : 7;
-  const lvl = skillLevelFromMissions(parc.missions);
+  /* XP (2026-12-03) : si la fiche porte parcours.xp, le niveau vient
+     des seuils XP (6 / 24) SANS jamais redescendre sous le niveau
+     stocké (acquis conservés) ; la progression affichée est l'XP.
+     Sans champ xp (vieille fiche), repli sur l'ancien compteur de
+     missions. Maîtrise : 24 XP exigés en pratique ; Apogée : +36 XP
+     après la Maîtrise (base parcours.xpJalon1 posée par le MJ). */
+  const hasXp = !!(r && r.parcours && typeof r.parcours.xp === "number");
+  const lvl = hasXp ? Math.max(parc.xp >= 24 ? 3 : parc.xp >= 6 ? 2 : 1, (r && r.skillLevel) || 1) : skillLevelFromMissions(parc.missions);
   const res = residenceDays(r);
-  const mOk = parc.missions >= mTarget;
+  let mOk, xpLine;
+  if (hasXp && !step2) { mOk = parc.xp >= 24; xpLine = `Expérience : ${parc.xp}/24 XP`; }
+  else if (hasXp && step2 && typeof (r.parcours || {}).xpJalon1 === "number") { const since = Math.max(0, parc.xp - r.parcours.xpJalon1); mOk = since >= 36; xpLine = `Expérience depuis la Maîtrise : ${since}/36 XP`; }
+  else if (hasXp) { mOk = parc.missions >= mTarget; xpLine = `Expérience : ${parc.xp} XP`; }
+  else { mOk = parc.missions >= mTarget; xpLine = `Missions : ${parc.missions}/${mTarget}`; }
   const rOk = res !== null && res >= rTarget;
   const table = JALON_CONDITIONS[r.id];
   const cond = table ? table["j" + (step2 ? 2 : 1)] : undefined;
@@ -5255,9 +5303,9 @@ function jalonChecklistHTML(r) {
   }
   const ready = mOk && rOk && condOk;
   return `<div class="jalon-box">
-    <p class="jalon-title">${icon("clipboard")} ${step2 ? "Jalon 2 — Apogée" : "Jalon 1 — Maîtrise"}</p>
+    <p class="jalon-title">${icon("clipboard")} ${jalonTexte || (step2 ? "Jalon 2 — Apogée" : "Jalon 1 — Maîtrise")}</p>
     <p class="jalon-line ${lvl >= 3 ? "ok" : ""}">${lvl >= 3 ? "✓" : "…"} Compétence : niv. ${lvl}</p>
-    <p class="jalon-line ${mOk ? "ok" : ""}">${mOk ? "✓" : "…"} Missions : ${parc.missions}/${mTarget}</p>
+    <p class="jalon-line ${mOk ? "ok" : ""}">${mOk ? "✓" : "…"} ${xpLine}</p>
     <p class="jalon-line ${rOk ? "ok" : ""}">${rOk ? "✓" : "…"} Résidence : ${res === null ? "—" : res}/${rTarget} jours</p>
     ${condLine}
     ${ready ? `<p class="jalon-ready">✨ Prêt ! Le jalon se déclenchera en surprise à la Maison Commune.</p>` : ""}
@@ -5948,8 +5996,8 @@ const COLIS = {
   royale:   { emoji: "🍓", label: "Baie royale", tag: "rare", desc: "+15 Baies à la récupération de la mission" },
   fusee:    { emoji: "🚀", label: "Fusée de poche", tag: "rare", desc: "La mission finit 25 % plus tôt (dès l'envoi)" },
   egaree:   { emoji: "🃏", label: "Carte égarée", tag: "rare", desc: "À la récupération, 1 carte de japonais non possédée du set en cours rejoint ta collection (si le set est complet : +10 Baies)" },
-  proteine: { emoji: "🥤", label: "Boisson protéinée", tag: "legendaire", desc: "+1 point de parcours pour un membre de l'équipe, au choix (via le MJ)" },
-  rapport:  { emoji: "📋", label: "Rapport d'entraînement", tag: "legendaire", desc: "+1 point de parcours pour CHAQUE membre de l'équipe, à la récupération (via le MJ)" },
+  proteine: { emoji: "🥤", label: "Boisson protéinée", tag: "legendaire", desc: "+3 XP pour un membre de l'équipe, au choix (via le MJ)" },
+  rapport:  { emoji: "📋", label: "Rapport d'entraînement", tag: "legendaire", desc: "+3 XP pour CHAQUE membre de l'équipe, à la récupération (via le MJ)" },
   duo:      { emoji: "🎴", label: "Duo de cartes", tag: "legendaire", desc: "À la récupération, 2 cartes de japonais non possédées du set en cours rejoignent ta collection (repli : +10 Baies par carte manquante)" },
   gouter:     { emoji: "🍪", label: "Goûter partagé", tag: "simple", famille: "relations", desc: "Un petit goûter à partager en route entre coéquipiers — de quoi réchauffer l'ambiance d'équipe" },
   cadeau:     { emoji: "🎁", label: "Cadeau surprise", tag: "simple", famille: "relations", desc: "Un cadeau surprise pour un coéquipier : l'intention réchauffe l'ambiance… quand elle tombe juste" },
@@ -6191,7 +6239,7 @@ function renderQuiz() {
     const st = P.missions[q.mid];
     const team = st ? missionTeam(st) : [];
     box.innerHTML = `
-      <p class="quiz-okuba">🥤 Boisson protéinée : quel membre de l'équipe la boit ? (+1 point de parcours, transmis au MJ)</p>
+      <p class="quiz-okuba">🥤 Boisson protéinée : quel membre de l'équipe la boit ? (+3 XP, transmis au MJ)</p>
       <div class="quiz-teams">${team.map(id => { const r = residentById(id); return r ? `<button class="quiz-team" data-quiz-member="${id}"><span class="mh-team"><span class="lieu-pres-chip"><img src="${villageSprite(r.dex)}" alt=""> ${r.name}</span></span></button>` : ""; }).join("")}</div>`;
     box.querySelectorAll("[data-quiz-member]").forEach(b => b.addEventListener("click", () => sendColis(quizUI.mid, quizUI.chosen, { residentId: b.dataset.quizMember })));
     return;
@@ -6431,7 +6479,7 @@ function colisCompletionCalc(mid) {
     case "royale": out.baies += 15; out.lines.push(`${head} +15 Baies`); break;
     case "outil": case "carte": case "sablier": case "fusee": out.lines.push(`${head} la fin de la mission avait été avancée à l'envoi`); break;
     case "ramen": out.potins += 5; out.lines.push(`${head} +5 Potins`); break;
-    case "proteine": out.lines.push(`${head} +1 point de parcours pour un membre de l'équipe (transmis au MJ)`); break;
+    case "proteine": out.lines.push(`${head} +3 XP pour un membre de l'équipe (transmis au MJ)`); break;
     case "lettre": out.lines.push(`${head} la lettre est partie avec l'équipe — son retour se lira ici dès que le MJ l'aura déposé`); break;
     case "potin": out.lines.push(`${head} Okuba prépare un potin pour le retour de l'équipe`); break;
     case "photo": out.lines.push(`${head} l'équipe rapportera une photo (Galerie)`); break;
@@ -6486,10 +6534,10 @@ function applyColisCompletion(mid) {
   }
   if (cid === "rapport") {
     // Contrat MJ (voir INFRA.md) : UN input colis_rapport { missionId }
-    // à la récupération ; le MJ applique +1 point de parcours à
+    // à la récupération ; le MJ applique +3 XP à
     // CHAQUE membre de l'équipe de la mission. Rien côté appli.
     logInput("colis_rapport", { missionId: mid });
-    calc.lines.push(`Colis ${st.colis.emoji} : +1 point de parcours pour chaque membre de l'équipe (transmis au MJ)`);
+    calc.lines.push(`Colis ${st.colis.emoji} : +3 XP pour chaque membre de l'équipe (transmis au MJ)`);
   }
   return calc;
 }
@@ -8075,6 +8123,18 @@ function cardRectoHTML(card, opts) {
 }
 function cardVersoHTML(card, opts) {
   opts = opts || {};
+  /* ANTI-FUITE SENS/COMPOSÉS (2026-12-03, signalement du joueur) :
+     le catalogue sépare désormais `sens` (français propre) et
+     `composes` (les composés japonais formés avec le kanji — donnée
+     d'ÉTUDE). En consultation libre (aucun masquage), le verso
+     affiche sens + composés comme avant la scission. Dès que le
+     verso sert de face QUESTION (masquage hide ou blur : examen,
+     quiz, révision libre en mode masqué), seuls le sens propre
+     s'affiche — les composés écriraient la réponse dans l'énoncé
+     pour les cartes kanji (dir « mot » / « kanji »). */
+  const maskedCtx = !!(opts.hideNotion || opts.hideReading || opts.hideExemple || opts.hideSens ||
+    opts.blurNotion || opts.blurReading || opts.blurExemple || opts.blurSens || opts.testMode);
+  const sensHTML = (!maskedCtx && card.composes) ? `${bcEsc(card.sens)} — ${bcEsc(card.composes)}` : bcEsc(card.sens);
   const exRuby = card.exempleRuby ? card.exempleRuby : bcEsc(card.exempleJp || "");
   const footName = bcCardName(card);
   const footNote = card.keigo ? "keigo · " + (typeof card.keigo === "string" && card.keigo.trim() ? card.keigo.trim().toLowerCase() : "honorifique") : (BC_TIER_NOTE[card.tier] || "");
@@ -8094,7 +8154,7 @@ function cardVersoHTML(card, opts) {
     </div>
     <div class="bc-v-body">
       <div class="bc-sec-label">SENS</div>
-      <div class="bc-sens${opts.blurSens ? " bc-blur" : ""}">${bcEsc(card.sens)}</div>
+      <div class="bc-sens${opts.blurSens ? " bc-blur" : ""}">${sensHTML}</div>
       ${opts.hideExemple ? "" : `<div class="bc-ex-block${opts.blurExemple ? " bc-blur" : ""}">
         <div class="bc-sec-label">EXEMPLE</div>
         <div class="bc-ex-jp">${exRuby}</div>
