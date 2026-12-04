@@ -5403,9 +5403,12 @@ function lieuGaugeAxis(id, meta) {
    la pièce du lieu — son intérieur illustré, recadré au niveau du
    sol — où les résidents DE CET AXE se promènent. Peuplement 100 %
    piloté par les données : fiches `axis` + statut « resident » de
-   MJ.residents (même source et même filtre que le Registre,
-   l'overworld et « Habitants présents ») — un départ quitte la
-   pièce, une arrivée y entre, sans aucun code à toucher. Les 9
+   MJ.residents — un départ quitte la pièce, une arrivée y entre,
+   sans aucun code à toucher. RECENSEMENT PERMANENT (joueur,
+   2026-12-04 au soir) : la pièce affiche TOUS les résidents de
+   l'axe, même ceux partis en mission — contrairement à
+   l'overworld, dont les marcheurs ne montrent que les présents.
+   Les 9
    lieux d'axe sont branchés DÈS MAINTENANT (les 4 de départ, le
    Moulin et les 4 pièces de la maison) : le jour où un axe se
    débloque (jauge posée dans MJ.gauges), son écran de lieu rend
@@ -5441,11 +5444,16 @@ function stopRoomAnim() {
   if (roomAnim) { cancelAnimationFrame(roomAnim.raf); roomAnim = null; }
   clearTimeout(roomBubbleTimer); roomBubbleBusy = false;
 }
-/* Résidents présents dans la pièce d'un axe : même filtre que
-   lieuPresenceHTML et initWalkers (statut calculé « resident » —
-   ni « parti », ni en mission). */
+/* Résidents de la pièce d'un axe — RECENSEMENT PERMANENT (demande
+   du joueur, 2026-12-04 au soir) : TOUTES les fiches « resident »
+   de l'axe, y compris les Pokémon partis en mission — la pièce
+   dit d'un coup d'œil combien de Pokémon compte chaque axe. On ne
+   passe donc PAS par residentStatus() — qui rend « mission » dès
+   qu'un résident figure dans l'équipe d'une mission en cours — :
+   seul un « parti » est exclu. (Le village garde sa logique
+   propre : initWalkers n'y affiche que les résidents présents.) */
 function roomResidents(axis) {
-  return (MJ.residents || []).filter(r => r.axis === axis && residentStatus(r.id) === "resident");
+  return (MJ.residents || []).filter(r => r.axis === axis && r.status === "resident");
 }
 function attachRoomSheet(rw) {
   if (!hgssSheets || !hgssSheets[rw.dex]) { if (rw.sheet) { rw.sheet = null; renderRoomSprite(rw); } return; }
