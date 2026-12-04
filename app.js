@@ -2840,7 +2840,7 @@ const REV_MODES = [
   { id: "classique", label: "Classique", dir: "sens", desc: "Notion + lecture affichées → retrouve le sens (le mode habituel)." },
   { id: "lecture", label: "Lecture masquée", dir: "lecture", desc: "La notion seule, lecture cachée → retrouve sa lecture." },
   { id: "sens", label: "Sens seul", dir: "mot", desc: "Le sens seul, notion et lecture cachées → retrouve le mot et sa lecture." },
-  { id: "kanji", label: "Kanji masqué", dir: "kanji", desc: "Lecture + sens affichés, notion cachée → retrouve le kanji / la forme." },
+  { id: "kanji", label: "Kanji masqué", dir: "kanji", desc: "Lecture + sens affichés, notion cachée → choisis la bonne écriture parmi 6 propositions (QCM, depuis le 2026-12-04)." },
   { id: "melange", label: "Mélangé", dir: null, desc: "Un masque différent à chaque carte, tiré parmi ceux qu'elle permet." }
 ];
 let revisionMode = "classique";
@@ -2892,6 +2892,125 @@ function revisionFlipHTML(card, mode) {
     <div class="bc-face bc-back">${back}</div>
   </div></div>`;
 }
+/* ── QCM « écriture » de la Révision libre (demande du joueur,
+   2026-12-04 : « Quand la réponse est un kanji, fais-moi un QCM,
+   propose des réponses sous la carte (6), je clique la bonne —
+   sans que les okurigana ne spoilent la réponse ») ──
+   En mode « kanji » (réponse = la forme écrite : vocabulaire avec
+   kanji ET cartes kanji), la révision ne demande plus de deviner
+   la forme « dans sa tête » avec auto-évaluation : 6 propositions
+   cliquables sous la carte, verdict immédiat, le clic COMPTE
+   (sue / à revoir + remise en file si erreur, comme avant).
+   Distracteurs anti-spoil : tous partagent la MÊME terminaison
+   kana (okurigana) que la bonne forme — formes réelles d'autres
+   cartes de même terminaison, et fausses combinaisons fabriquées
+   (kanji d'autres cartes + l'okurigana de la cible). Pour une
+   carte kanji (un seul caractère), les propositions sont des
+   kanji seuls. Jamais le titre d'une carte de même lecture
+   (écriture alternative légitime = ambiguïté interdite). */
+/* Squelette d'une forme écrite : les kana (okurigana) restent en
+   place, chaque kanji devient un emplacement null. Ex. 振り込む →
+   [null, り, null, む] ; 任せる → [null, せ, る] ; 返 → [null].
+   Les distracteurs partagent le squelette de la réponse : mêmes
+   kana aux mêmes places, seuls les kanji changent — l'okurigana
+   ne peut donc jamais désigner la réponse par élimination. */
+function revSkeleton(title) {
+  return String(title || "").split("").map(ch => /[㐀-鿿豈-﫿]/.test(ch) ? null : ch);
+}
+function revKanjiCharsPool() {
+  const cat = cardCatalogue() || [];
+  const chars = new Set();
+  cat.forEach(c => String(c.title || "").split("").forEach(ch => { if (/[㐀-鿿豈-﫿]/.test(ch)) chars.add(ch); }));
+  return [...chars];
+}
+function revShuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = arr[i]; arr[i] = arr[j]; arr[j] = t; }
+  return arr;
+}
+function revKanjiChoices(card) {
+  const correct = String(card.title || "");
+  const skel = revSkeleton(correct);
+  const slots = skel.map((c, i) => c === null ? i : -1).filter(i => i >= 0);
+  if (!slots.length) return [correct];
+  const cat = cardCatalogue() || [];
+  const sameReading = new Set(cat.filter(c => c.id !== card.id && c.reading && card.reading && c.reading === card.reading).map(c => String(c.title)));
+  const seen = new Set([correct]);
+  const out = [];
+  const push = s => { s = String(s || ""); if (s && !seen.has(s) && !sameReading.has(s)) { seen.add(s); out.push(s); } };
+  const pool = revShuffle(revKanjiCharsPool().filter(ch => !correct.includes(ch)));
+  /* 1) formes réelles d'autres cartes partageant le même squelette */
+  cat.forEach(c => {
+    if (c.id === card.id || !revTitleHasKanji(c)) return;
+    const s2 = revSkeleton(c.title);
+    if (s2.length === skel.length && s2.every((x, i) => (x === null) === (skel[i] === null) && (x === null || x === skel[i]))) push(c.title);
+  });
+  /* 2) fausses combinaisons : UN emplacement kanji remplacé par un
+     kanji d'une autre carte, okurigana intacts (ex. 任り込む). */
+  for (const ch of pool) {
+    if (out.length >= 5) break;
+    for (const i of slots) { if (out.length >= 5) break; const a = correct.split(""); a[i] = ch; push(a.join("")); }
+  }
+  /* 3) si besoin, DEUX emplacements remplacés (composés, cartes kanji…) */
+  if (out.length < 5 && slots.length > 1) {
+    outer: for (const a of pool) for (const b of pool) {
+      if (a === b) continue;
+      const arr = correct.split(""); arr[slots[0]] = a; arr[slots[1]] = b; push(arr.join(""));
+      if (out.length >= 5) break outer;
+    }
+  }
+  /* 4) dernier recours (toute petite collection) : autres formes avec kanji */
+  if (out.length < 5) cat.forEach(c => { if (c.id !== card.id && revTitleHasKanji(c)) push(c.title); });
+  const choices = out.slice(0, 5);
+  choices.push(correct);
+  return revShuffle(choices);
+}
+function revQcmHTML(run, card) {
+  const picked = run.qcmPicked;
+  const answered = picked !== null && picked !== undefined;
+  const btns = (run.qcm || []).map((ch, i) => {
+    let cls = "rev-qcm-choice", dis = "";
+    if (answered) {
+      dis = " disabled";
+      if (ch === String(card.title)) cls += " good";
+      else if (ch === picked) cls += " bad";
+    }
+    return `<button class="${cls}" data-qcm-idx="${i}"${dis}>${bcEsc(ch)}</button>`;
+  }).join("");
+  if (!answered) return `<p class="bst-hint">Choisis la bonne écriture parmi les ${run.qcm ? run.qcm.length : 6} propositions.</p><div class="rev-qcm">${btns}</div>`;
+  const okPick = picked === String(card.title);
+  return `<div class="rev-qcm">${btns}</div>
+    <p class="rev-qcm-verdict ${okPick ? "ok" : "ko"}">${okPick ? "✅ Bonne réponse !" : `❌ C'était : <strong>${bcEsc(card.title)}</strong> (${bcEsc(card.reading)})`}</p>
+    <div class="rev-actions"><button class="rev-btn rev-next" id="rev-btn-next">Carte suivante →</button></div>`;
+}
+function revisionQcmPick(idx) {
+  const run = revisionRun;
+  if (!run || run.over || run.qcmPicked !== null && run.qcmPicked !== undefined) return;
+  if (run.curMode !== "kanji" || !run.qcm) return;
+  const card = revisionCurrentCard();
+  if (!card) return;
+  const picked = run.qcm[idx];
+  if (picked === undefined) return;
+  run.qcmPicked = picked;
+  const knew = picked === String(card.title);
+  recordCardResult(card.id, knew, "kanji"); // maîtrise, direction « kanji »
+  run.seen++;
+  if (knew) run.known++;
+  else {
+    if (!run.failedSet.has(card.id)) { run.failedSet.add(card.id); run.failedIds.push(card.id); }
+    run.queue.push(card.id); // ratée : elle REVIENT dans la file, comme un « À revoir »
+  }
+  renderRevision();
+}
+function revisionQcmNext() {
+  const run = revisionRun;
+  if (!run || run.over) return;
+  run.pos++;
+  run.flipped = false;
+  run.qcmPicked = null;
+  if (run.pos >= run.queue.length) finishRevision();
+  else renderRevision();
+}
+
 /* ── Sélection des sets à réviser (passage de set, 2026-12-02) ────
    Avant une session, le joueur coche le ou les sets à réviser
    (cases dans l'entrée de révision et dans la modale des modes).
@@ -2978,7 +3097,7 @@ function startRevision() {
     toast("🗂️ Aucune carte possédée dans les sets cochés — coche un set où tu as des cartes !");
     return;
   }
-  revisionRun = { queue: revisionWeightedQueue(pool), pos: 0, flipped: false, seen: 0, known: 0, failedIds: [], failedSet: new Set(), over: false, logged: false, curMode: null, curDir: "sens", curFor: null };
+  revisionRun = { queue: revisionWeightedQueue(pool), pos: 0, flipped: false, seen: 0, known: 0, failedIds: [], failedSet: new Set(), over: false, logged: false, curMode: null, curDir: "sens", curFor: null, qcm: null, qcmFor: null, qcmPicked: null };
   $("#revision-overlay").classList.remove("hidden");
   renderRevision();
 }
@@ -2999,25 +3118,37 @@ function renderRevision() {
   if (run.curFor !== forKey) { run.curMode = revResolveMode(card); run.curDir = revModeDir(run.curMode); run.curFor = forKey; }
   const modeLabel = (REV_MODES.find(m => m.id === run.curMode) || REV_MODES[0]).label;
   const restantes = run.queue.length - run.pos;
+  /* Mode « kanji » = QCM d'écriture (2026-12-04) : pas de flip —
+     la face réponse ne doit exister nulle part, même cachée. La
+     face question seule + 6 propositions cliquables dessous. */
+  const isQcm = run.curMode === "kanji";
+  if (isQcm && run.qcmFor !== forKey) { run.qcm = revKanjiChoices(card); run.qcmFor = forKey; run.qcmPicked = null; }
   box.innerHTML = `
     <p class="rev-progress">Vues : <strong>${run.seen}</strong> · Sues : <strong>${run.known}</strong> · À revoir : <strong>${run.failedIds.length}</strong><br>
     <span class="rev-restantes">Encore ${restantes} carte(s) dans la file · Mode : <strong>${modeLabel}</strong></span></p>
-    <div class="revision-card">${revisionFlipHTML(card, run.curMode)}</div>
-    ${run.flipped ? `
+    <div class="revision-card">${isQcm ? `<div class="bc-qcm-front">${cardVersoHTML(card, { hideNotion: true, hideExemple: true })}</div>` : revisionFlipHTML(card, run.curMode)}</div>
+    ${isQcm ? revQcmHTML(run, card) : (run.flipped ? `
       <div class="rev-actions">
         <button class="rev-btn rev-known" id="rev-btn-known">Je savais ✓</button>
         <button class="rev-btn rev-review" id="rev-btn-review">À revoir ✗</button>
-      </div>` : `<p class="bst-hint">${run.curMode === "classique" ? "Touche la carte pour voir le verso (sens + exemple)." : "Touche la carte pour révéler la partie cachée et te vérifier."}</p>`}
+      </div>` : `<p class="bst-hint">${run.curMode === "classique" ? "Touche la carte pour voir le verso (sens + exemple)." : "Touche la carte pour révéler la partie cachée et te vérifier."}</p>`)}
     <button class="rev-stop" id="rev-btn-stop">Arrêter la session</button>`;
-  const flip = box.querySelector(".bc-flip");
-  if (run.flipped) flip.classList.add("flipped");
-  flip.addEventListener("click", () => {
-    if (!revisionRun || revisionRun.over) return;
-    revisionRun.flipped = !revisionRun.flipped;
-    renderRevision();
-  });
-  const bk = $("#rev-btn-known"); if (bk) bk.addEventListener("click", () => revisionAnswer(true));
-  const br = $("#rev-btn-review"); if (br) br.addEventListener("click", () => revisionAnswer(false));
+  if (isQcm) {
+    box.querySelectorAll("[data-qcm-idx]").forEach(b => b.addEventListener("click", () => revisionQcmPick(+b.dataset.qcmIdx)));
+    const bn = $("#rev-btn-next"); if (bn) bn.addEventListener("click", revisionQcmNext);
+  } else {
+    const flip = box.querySelector(".bc-flip");
+    if (flip) {
+      if (run.flipped) flip.classList.add("flipped");
+      flip.addEventListener("click", () => {
+        if (!revisionRun || revisionRun.over) return;
+        revisionRun.flipped = !revisionRun.flipped;
+        renderRevision();
+      });
+    }
+    const bk = $("#rev-btn-known"); if (bk) bk.addEventListener("click", () => revisionAnswer(true));
+    const br = $("#rev-btn-review"); if (br) br.addEventListener("click", () => revisionAnswer(false));
+  }
   $("#rev-btn-stop").addEventListener("click", finishRevision);
 }
 function revisionAnswer(knew) {
