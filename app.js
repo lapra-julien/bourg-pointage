@@ -2518,11 +2518,11 @@ function renderEvent() {
       html += `<div class="card event-scene-card">
         <span class="event-ribbon">★ Scène de conclusion ★</span>
         <h3>« ${scene.title} »</h3>
-        <p class="card-note">${scene.watched ? "Déjà lue — elle reste relisible ici et dans ton album de souvenirs (onglet Souvenirs du village)." : "La conclusion de l'événement est arrivée !"}</p>
+        <p class="card-note">${scene.watched ? "Déjà lue — elle reste relisible ici et dans tes Archives (onglet Archives du village)." : "La conclusion de l'événement est arrivée !"}</p>
         <button class="action-btn event-read-btn" data-event-scene="${scene.id}">${icon("curtains")} Lire la scène de conclusion</button>
       </div>`;
     } else {
-      html += `<div class="card"><h3>${icon("hourglass")} Scène de conclusion en préparation</h3><p class="card-note">Mission accomplie ! Le MJ écrit la scène de conclusion de son côté — elle apparaîtra ici, puis dans ton album de souvenirs.</p></div>`;
+      html += `<div class="card"><h3>${icon("hourglass")} Scène de conclusion en préparation</h3><p class="card-note">Mission accomplie ! Le MJ écrit la scène de conclusion de son côté — elle apparaîtra ici, puis dans tes Archives.</p></div>`;
     }
   }
   /* Résolution préparée par le MJ (eventFinale) : relisible ici une
@@ -9358,14 +9358,14 @@ function renderShop() {
     const titreCarte = st.stock ? st.stock.script.title : (st.ready ? st.ready.title : o.title);
     const badge = {
       pret: `<span class="scene-badge ready">${icon("curtains")} Prêt à regarder — il t'attend ci-dessus</span>`,
-      vu: `<span class="scene-badge ready">${icon("heart-scale")} Déjà dans tes souvenirs — à revoir dans l'onglet Souvenirs</span>`,
+      vu: `<span class="scene-badge ready">${icon("heart-scale")} Déjà dans tes Archives — à revoir dans l'onglet Archives</span>`,
       encours: `<span class="scene-badge pending">${icon("hourglass")} Demande déjà envoyée — le MJ écrit la scène</span>`,
       stock: `<span class="scene-badge ready">${icon("curtains")} Scène déjà écrite — livraison immédiate</span>`,
       demande: `<span class="scene-badge pending">${icon("book")} Sur demande — le MJ écrira ce duo de son côté</span>`
     }[st.etat];
     const bouton = {
       pret: `<button class="buy-btn" data-request="${o.id}">${icon("curtains")} Regarder cet aparté</button>`,
-      vu: `<button class="buy-btn replay" data-goto-souvenirs="1">Voir dans mes Souvenirs</button>`,
+      vu: `<button class="buy-btn replay" data-goto-souvenirs="1">Voir dans mes Archives</button>`,
       encours: `<button class="buy-btn" data-request="${o.id}">${icon("hourglass")} Demande en cours…</button>`,
       stock: `<button class="buy-btn" data-request="${o.id}">Demander cet aparté — ${eff.price} Potins ${icon("curtains")}</button>`,
       demande: `<button class="buy-btn" data-request="${o.id}">Demander cet aparté — ${eff.price} Potins</button>`
@@ -9430,7 +9430,7 @@ function requestAparte(offerId) {
   if (!o) { toast("⚠️ Cette offre n'est plus à la boutique — Okuba la remettra peut-être plus tard."); return; }
   if (!partner) { toast("👆 Choisis d'abord le partenaire de scène : touche un Pokémon dans la rangée de cet aparté."); return; }
   const st = aparteStateFor(o, partner);
-  if (st.etat === "vu") { toast("📖 Cette scène est déjà dans tes souvenirs — tu peux la revoir dans l'onglet Souvenirs du village."); return; }
+  if (st.etat === "vu") { toast("📖 Cette scène est déjà dans tes Archives — tu peux la revoir dans l'onglet Archives du village."); return; }
   if (st.etat === "pret") { playReadyAparte(st.ready.id); return; }
   if (st.etat === "encours") { toast("⏳ Cette demande est déjà chez le MJ — encore un peu de patience."); return; }
   // Prix RÉELLEMENT débité, recalculé à l'instant de la demande
@@ -9785,7 +9785,7 @@ function exchangeVoucher(voucherId) {
 function renderSouvenirs() {
   const evScenes = eventScenesAll();
   $("#vpanel-souvenirs").innerHTML = `
-    <div class="reg-head"><img class="okuba-deco-sm" src="assets/okuba/okuba-17.png" alt="" aria-hidden="true">${icon("heart-scale")} <strong>Album de souvenirs</strong> — les apartés que tu as vécus et les scènes de conclusion des événements restent ici, à revoir quand tu veux.
+    <div class="reg-head"><img class="okuba-deco-sm" src="assets/okuba/okuba-17.png" alt="" aria-hidden="true">${icon("heart-scale")} <strong>Archives</strong> — les apartés que tu as vécus et les scènes de conclusion des événements restent ici, à revoir quand tu veux.
       <div class="reg-head-btns"><button class="buy-btn nav-panel-btn nav-galerie" id="btn-go-galerie-souv"><img class="nav-wide-bg" src="assets/nav-wide/galerie.webp" alt="" aria-hidden="true"><span class="nav-panel-label">Galerie des missions</span></button></div>
     </div>
     ${evScenes.length ? `<h4 class="shop-section-title">${icon("sun-stone")} Scènes d'événement</h4>
@@ -9795,7 +9795,7 @@ function renderSouvenirs() {
       <p class="res-meta">Scène de conclusion d'événement${s.at ? ` · écrite le ${new Date(s.at).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}` : ""}${s.watched ? " · déjà lue" : " · pas encore lue"}</p>
       <button class="buy-btn event-read-btn" data-event-scene="${s.id}">${icon("curtains")} ${s.watched ? "Relire la scène" : "Lire la scène"}</button>
     </div>`).join("")}` : ""}
-    ${P.watched.length ? P.watched.map(w => { const duo = souvenirDuo(w); return `<div class="aparte-card">${w.fete ? `<span class="event-ribbon fete-ribbon">🎉 Fête du village</span>` : ""}${w.visite ? `<span class="event-ribbon visite-ribbon">🚪 Visite surprise</span>` : ""}<h4>« ${w.title} »</h4><p class="res-meta">${duo ? `<span class="souv-duo">${duo.map(id => { const r = residentById(id); return r ? `<img class="souv-duo-img" src="${villageSprite(r.dex)}" alt="${r.name}">` : ""; }).join("")}<span class="souv-duo-names">${duoNames(duo[0], duo[1])}</span></span> · ` : ""}Vu le ${new Date(w.date).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}</p>${souvenirArchived(w) ? `<span class="souv-archived">🗄 Scène archivée — seul le souvenir reste</span>` : `<button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button>`}</div>`; }).join("") : (evScenes.length ? "" : `<p class="empty-note">Aucun souvenir pour l'instant. Le Bazar est ouvert, juste à côté.</p>`)}`;
+    ${P.watched.length ? P.watched.map(w => { const duo = souvenirDuo(w); return `<div class="aparte-card">${w.fete ? `<span class="event-ribbon fete-ribbon">🎉 Fête du village</span>` : ""}${w.visite ? `<span class="event-ribbon visite-ribbon">🚪 Visite surprise</span>` : ""}<h4>« ${w.title} »</h4><p class="res-meta">${duo ? `<span class="souv-duo">${duo.map(id => { const r = residentById(id); return r ? `<img class="souv-duo-img" src="${villageSprite(r.dex)}" alt="${r.name}">` : ""; }).join("")}<span class="souv-duo-names">${duoNames(duo[0], duo[1])}</span></span> · ` : ""}Vu le ${new Date(w.date).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}</p>${souvenirArchived(w) ? `<span class="souv-archived">🗄 Scène archivée — seul le souvenir reste</span>` : `<button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button>`}</div>`; }).join("") : (evScenes.length ? "" : `<p class="empty-note">Rien dans tes Archives pour l'instant. Le Bazar est ouvert, juste à côté.</p>`)}`;
   const bgs = $("#btn-go-galerie-souv"); if (bgs) bgs.addEventListener("click", () => showScreen("galerie"));
   $$("#vpanel-souvenirs [data-replay]").forEach(b => b.addEventListener("click", () => replayAparte(b.dataset.replay)));
   $$("#vpanel-souvenirs [data-event-scene]").forEach(b => b.addEventListener("click", () => playEventScene(b.dataset.eventScene)));
@@ -10088,7 +10088,7 @@ function setAparteEventMode(on) {
 const apPlayer = makePlayer("ap", () => {
   if (currentPlay && currentPlay.kind === "mj" && !P.watched.some(w => w.scriptId === currentPlay.scriptId)) {
     P.watched.push({ scriptId: currentPlay.scriptId, title: MJ.scripts[currentPlay.scriptId].title, date: new Date().toISOString() });
-    save(); toast("💭 Aparté ajouté à ton album de souvenirs.");
+    save(); toast("💭 Aparté ajouté à tes Archives.");
   }
   if (currentPlay && currentPlay.kind === "ready") {
     const entry = (P.readyApartes || []).find(r => r.id === currentPlay.id);
@@ -10098,7 +10098,7 @@ const apPlayer = makePlayer("ap", () => {
         P.watched.push({ scriptId: entry.id, title: entry.title, date: new Date().toISOString() });
       }
       save(); renderHome(); renderShop(); // la carte d'accueil « Un aparté t'attend » disparaît
-      toast("💭 Aparté ajouté à ton album de souvenirs.");
+      toast("💭 Aparté ajouté à tes Archives.");
     }
   }
   if (currentPlay && currentPlay.kind === "fete") {
@@ -10109,7 +10109,7 @@ const apPlayer = makePlayer("ap", () => {
         P.watched.push({ scriptId: entry.id, title: entry.title, date: new Date().toISOString(), fete: true });
       }
       save(); renderHome(); renderShop(); // le bouton « Démarrer la fête » disparaît, la carte redevient achetable
-      toast("🎉 Fête ajoutée à ton album de souvenirs.");
+      toast("🎉 Fête ajoutée à tes Archives.");
     }
   }
   if (currentPlay && currentPlay.kind === "visite") {
@@ -10120,7 +10120,7 @@ const apPlayer = makePlayer("ap", () => {
         P.watched.push({ scriptId: entry.id, title: entry.title || (entry.script && entry.script.title) || "Visite surprise", date: new Date().toISOString(), visite: true });
       }
       save(); renderHome(); renderShop();
-      toast("🚪 Visite ajoutée à ton album de souvenirs.");
+      toast("🚪 Visite ajoutée à tes Archives.");
     }
   }
   if (currentPlay && currentPlay.kind === "departure") {
@@ -10137,7 +10137,7 @@ const apPlayer = makePlayer("ap", () => {
       scene.watched = true; // même patron que les apartés livrés : le drapeau vit sur l'entrée écrite par le MJ
       save();
       if (!$("#screen-event").classList.contains("hidden")) renderEvent();
-      toast("💭 Scène d'événement ajoutée à ton album de souvenirs.");
+      toast("💭 Scène d'événement ajoutée à tes Archives.");
     }
   }
   if (currentPlay && currentPlay.kind === "return") {
