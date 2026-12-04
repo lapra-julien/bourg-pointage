@@ -258,10 +258,27 @@ async function sbFetch(path, opts = {}, timeoutMs = 6000) {
 }
 function sbPersistQueue() { try { localStorage.setItem(SBQ_KEY, JSON.stringify(sbQueue)); } catch (e) {} }
 function logInput(kind, data) {
+  stampFX(kind);
   if (!SB_ON) return;
   sbQueue.push({ kind, data: Object.assign({}, data, { at: new Date().toISOString() }) });
   sbPersistQueue();
   flushSbQueue();
+}
+/* ── TAMPON ANIMÉ « POINTÉ » (immersion, choix du joueur 2026-12-04 :
+   idées 1/4/8, SANS son) — à chaque pointage journalisé, un tampon
+   rouge s'écrase sur la carte concernée avec un léger tremblement.
+   Purement visuel : aucune donnée, aucun libellé ne change. ── */
+const STAMP_CARDS = { repas: "card-plante", ticket_repas: "card-plante", boisson: "card-eau", effort: "card-combat", etude: "card-psy", marche: "card-electrik", sommeil: "card-spectre", effort_sol: "card-sol", contact: "card-normal" };
+function stampFX(kind) {
+  const id = STAMP_CARDS[kind]; if (!id) return;
+  const card = document.getElementById(id);
+  if (!card || card.offsetParent === null) return;
+  const old = card.querySelector(".stamp-fx"); if (old) old.remove();
+  const el = document.createElement("div");
+  el.className = "stamp-fx"; el.textContent = "POINTÉ"; el.setAttribute("aria-hidden", "true");
+  card.appendChild(el);
+  card.classList.remove("stamp-shake"); void card.offsetWidth; card.classList.add("stamp-shake");
+  setTimeout(() => { el.remove(); card.classList.remove("stamp-shake"); }, 1600);
 }
 let sbFlushing = false;
 async function flushSbQueue() {
@@ -1223,6 +1240,7 @@ function renderHome() {
   renderPauseUI(); // bandeau « Village en pause » de l'accueil (mode pause)
   renderAparteAlert();
   renderFeteCard();
+  renderFetePrepNote();
   renderVisiteCard();
   renderReturnCard();
   renderReserveCard();
@@ -1234,10 +1252,56 @@ function renderHome() {
   renderAbsenceCard();
   renderCelebrationCards();
   renderHomeMissionsCard();
+  renderLifeTrace();
   /* La carte « L'état du village, en un coup d'œil » a été RETIRÉE
      le 2026-12-02 au soir à la demande du joueur (il ne la lisait
      jamais) : simple affichage, aucune donnée ni mécanique n'en
      dépendait — les écrans détaillés gardent toutes les infos. */
+}
+/* ── TRACE DE VIE (immersion, choix du joueur 2026-12-04, idée 8) :
+   un petit mot épinglé sur l'accueil, en écho à la vie du village —
+   retour de mission récent s'il y en a un (équipe + titre réels),
+   sinon une scène de vie quotidienne d'un résident, stable pour la
+   journée (hash de la date de jeu). Aucune donnée de jeu secrète :
+   que des faits publics du village. ── */
+function renderLifeTrace() {
+  const box = $("#home-life-trace");
+  if (!box || !P || !MJ) return;
+  const residents = (MJ.residents || []).filter(r => r.status === "resident");
+  if (!residents.length) { box.classList.add("hidden"); box.innerHTML = ""; return; }
+  const gd = todayStr();
+  let h = 0; for (const c of gd) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  let text = null, rid = null;
+  const claimed = (P.claimedMissions || []).slice(-1)[0];
+  const st = claimed && P.missions ? P.missions[claimed] : null;
+  const m = claimed ? (MJ.missions || []).find(x => x.id === claimed) : null;
+  if (st && m && Array.isArray(st.team) && st.team.length && st.endsAt && (Date.now() - new Date(st.endsAt).getTime()) < 3 * 864e5) {
+    const names = st.team.map(id => residentById(id)?.name).filter(Boolean);
+    if (names.length) {
+      rid = st.team[0];
+      text = `${names.join(" et ")} ${names.length > 1 ? "sont rentrés" : "est rentré"} de la mission « ${m.title} » — le village en parle encore.`;
+    }
+  }
+  if (!text) {
+    const r = residents[h % residents.length]; rid = r.id;
+    const pool = [
+      `${r.name} a arrosé les fleurs de la place ce matin.`,
+      `${r.name} a réparé un banc près de la fontaine.`,
+      `${r.name} a nourri les oiseaux de la place.`,
+      `${r.name} a balayé les marches de la Pointeuse.`,
+      `${r.name} a aidé Okuba à graisser les engrenages de la Pointeuse.`,
+      `${r.name} a rangé les étals du marché.`,
+      `${r.name} a regardé les nuages depuis le ponton de la Source.`,
+      `${r.name} a déposé une fleur devant la Bibliothèque.`,
+      `${r.name} a fait une petite sieste sous le grand arbre.`,
+      `${r.name} a laissé un mot sur le tableau du Bazar : « Belle journée au village ! »`
+    ];
+    text = pool[(h >> 3) % pool.length];
+  }
+  const r = residentById(rid);
+  if (!r) { box.classList.add("hidden"); return; }
+  box.innerHTML = `<img src="${villageSprite(r.dex)}" alt=""><p>${text}</p>`;
+  box.classList.remove("hidden");
 }
 /* Carte d'annonce de l'accueil : un aparté livré et pas encore regardé
    attend le joueur. Le bouton joue la scène directement (lecteur VN) ;
@@ -1844,8 +1908,29 @@ function progWeightHTML() {
   const pts = log.map((w, i) => `${X(i).toFixed(1)},${Y(w.kg).toFixed(1)}`).join(" ");
   const dots = log.map((w, i) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(w.kg).toFixed(1)}" r="3.4"><title>${fmtDayCourt(w.d)} : ${fmtKg(w.kg)} kg</title></circle>`).join("");
   const cap = (w, i, anchor) => `<text x="${X(i).toFixed(1)}" y="${(Y(w.kg) - 7).toFixed(1)}" text-anchor="${anchor}" class="prog-svg-cap">${fmtKg(w.kg)}</text>`;
+  /* Balance à aiguille (immersion, choix du joueur 2026-12-04) :
+     un cadran de vieille balance, l'aiguille oscille puis se pose
+     sur la dernière pesée quand l'écran s'affiche. Présentation
+     seule : ni objectif ni commentaire de valeur. */
+  let lo = Math.floor(Math.min(...kgs) - 3), hi = Math.ceil(Math.max(...kgs) + 3);
+  if (hi - lo < 10) { const m2 = (hi + lo) / 2; lo = Math.floor(m2 - 5); hi = Math.ceil(m2 + 5); }
+  const ang = kg => -80 + (kg - lo) / (hi - lo) * 160;
+  let ticks = "";
+  for (let kg = lo; kg <= hi; kg++) {
+    const a = (ang(kg) - 90) * Math.PI / 180, big = kg % 5 === 0;
+    const r1 = big ? 62 : 68, r2 = 74;
+    ticks += `<line x1="${(100 + r1 * Math.cos(a)).toFixed(1)}" y1="${(100 + r1 * Math.sin(a)).toFixed(1)}" x2="${(100 + r2 * Math.cos(a)).toFixed(1)}" y2="${(100 + r2 * Math.sin(a)).toFixed(1)}" class="${big ? "scale-tick-big" : "scale-tick"}"/>`;
+    if (big) ticks += `<text x="${(100 + 50 * Math.cos(a)).toFixed(1)}" y="${(104 + 50 * Math.sin(a)).toFixed(1)}" class="scale-num" text-anchor="middle">${kg}</text>`;
+  }
+  const dial = `<svg class="scale-dial" viewBox="0 0 200 116" role="img" aria-label="Balance : dernière pesée ${fmtKg(last.kg)} kg">
+    <path d="M 14 100 A 86 86 0 0 1 186 100 Z" class="scale-face"/>
+    <path d="M 22 100 A 78 78 0 0 1 178 100" class="scale-rim"/>
+    ${ticks}
+    <g class="scale-needle" data-angle="${ang(last.kg).toFixed(1)}" style="transform:rotate(-80deg)"><line x1="100" y1="108" x2="100" y2="30"/><circle cx="100" cy="100" r="7" class="scale-hub"/></g>
+  </svg>`;
   return `<div class="card prog-card">
     <h3>${icon("chart")} Pesée</h3>
+    ${dial}
     <p class="prog-big">${fmtKg(last.kg)} <small>kg</small></p>
     <p class="prog-sub">Dernière pesée : ${fmtDayCourt(last.d)}${log.length > 1 ? ` · <strong>${delta > 0 ? "+" : ""}${fmtKg(delta)} kg</strong> depuis la première (${fmtDayCourt(first.d)})` : ""} · ${log.length} pesée${log.length > 1 ? "s" : ""} au journal</p>
     <svg class="prog-weight-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Courbe des pesées">
@@ -1981,6 +2066,8 @@ function renderProgression() {
   if (axisUnlocked("normal")) { parts.push(progFutureAxisHTML(entries, "contacts", "💌 Contacts retrouvés (Normal)", 2, v => v + " contact" + (v > 1 ? "s" : ""))); parts.push(progEnergieHTML(entries)); }
   if (axisUnlocked("feu")) parts.push(progFutureAxisHTML(entries, "feu", "🍳 Cuisine maison (Feu)", 5, v => v + " pts"));
   $("#prog-body").innerHTML = parts.join("");
+  const nd = $("#prog-body .scale-needle");
+  if (nd) requestAnimationFrame(() => requestAnimationFrame(() => { nd.style.transform = `rotate(${nd.dataset.angle}deg)`; }));
 }
 $$("#screen-progression .prog-period-btn").forEach(b => b.addEventListener("click", () => {
   progPeriod = b.dataset.progPeriod === "all" ? Infinity : +b.dataset.progPeriod;
@@ -8584,7 +8671,12 @@ function renderShop() {
   renderShopPending();
   renderShopFete();
   renderShopVouchers();
-  $("#shop-list").innerHTML = visibleOffers().map(o => {
+  /* Placement de la carte Fête (demande du joueur, 2026-12-04) :
+     tout en BAS de la vue Apartés par défaut ; tout en HAUT quand
+     une Fête est en préparation (feteRequest en attente). */
+  { const fb = $("#shop-fete"), view = $("#shop-view-apartes");
+    if (fb && view) { if (P.feteRequest && !fetePrete()) { const anchor = $("#shop-ready"); if (anchor) view.insertBefore(fb, anchor); } else view.appendChild(fb); } }
+  $("#shop-list").innerHTML = visibleOffers().slice().sort((a, b) => aparteEffectivePrice(a).price - aparteEffectivePrice(b).price).map(o => {
     const imp = residentById(o.imposed);
     const partners = MJ.residents.filter(r => r.id !== o.imposed && r.status === "resident"); // apartés : résidents « resident » seulement (les partis n'y figurent pas) ; choix libre parmi eux
     // Partenaire par défaut (2026-12-02) : le premier dont l'état
@@ -8818,6 +8910,17 @@ function requestFete() {
 /* Carte d'accueil « Démarrer la fête » : visible UNIQUEMENT quand
    une Fête livrée attend son visionnage. Ni le thème ni l'invité
    ne sont jamais affichés ici (surprise jusqu'au visionnage). */
+/* Petit mot de l'accueil (demande du joueur, 2026-12-04) : quand une
+   Fête est en préparation chez le MJ (feteRequest, pas encore
+   livrée), un court message le rappelle sur l'accueil. Aucun thème
+   ni invité n'est dévoilé. */
+function renderFetePrepNote() {
+  const box = $("#home-fete-prep"); if (!box || !P) return;
+  if (P.feteRequest && !fetePrete()) {
+    box.innerHTML = `<p>🎉 Une <strong>Fête du village</strong> est en préparation — le MJ s'en occupe de son côté, tu seras prévenu quand elle sera prête.</p>`;
+    box.classList.remove("hidden");
+  } else { box.classList.add("hidden"); box.innerHTML = ""; }
+}
 function renderFeteCard() {
   const card = $("#home-fete-card");
   if (!card || !P) return;

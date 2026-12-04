@@ -2474,3 +2474,52 @@ svg.gauge-silhouette{filter:none}
   padding:8px 10px 10px;margin:2px 0 12px;text-shadow:0 1px 0 rgba(255,240,200,.55);
   box-shadow:inset 0 0 0 2px rgba(255,240,200,.5), inset 0 -6px 10px rgba(90,64,16,.35), 0 3px 8px rgba(30,20,5,.4);
 }
+
+/* ═══ IMMERSION (choix du joueur 2026-12-04 : idées 1, 4 et 8, SANS son) ═══ */
+/* 1 — Tampon « POINTÉ » qui s'écrase sur la carte pointée */
+.stamp-fx{
+  position:absolute;top:36%;left:50%;z-index:6;pointer-events:none;opacity:0;
+  font-family:var(--font-jeu);font-size:1.85rem;letter-spacing:3px;color:#C22E1F;
+  border:4px double #C22E1F;border-radius:10px;padding:3px 15px 5px;
+  background:rgba(255,246,230,.55);box-shadow:inset 0 0 12px rgba(194,46,31,.25);
+  transform:translate(-50%,-50%) rotate(-11deg);
+  animation:stamp-slam .45s cubic-bezier(.2,2.2,.4,1) forwards, stamp-fade .5s ease 1.05s forwards;
+}
+@keyframes stamp-slam{0%{opacity:0;transform:translate(-50%,-50%) rotate(-30deg) scale(2.4)}60%{opacity:1;transform:translate(-50%,-50%) rotate(-9deg) scale(.94)}100%{opacity:.92;transform:translate(-50%,-50%) rotate(-11deg) scale(1)}}
+@keyframes stamp-fade{to{opacity:0}}
+.stamp-shake{animation:card-shake .3s ease}
+@keyframes card-shake{0%,100%{transform:translateY(0)}30%{transform:translateY(2px)}60%{transform:translateY(-1px)}}
+/* 4 — Balance à aiguille (écran Progression, carte Pesée) */
+.scale-dial{display:block;width:min(260px,80%);margin:2px auto 4px}
+.scale-face{fill:#F8EED2;stroke:#8A6A2F;stroke-width:5}
+.scale-rim{fill:none;stroke:#C9A227;stroke-width:2.5}
+.scale-tick{stroke:#8A6A2F;stroke-width:1.4}
+.scale-tick-big{stroke:#5D4718;stroke-width:2.4}
+.scale-num{font-size:10px;fill:#5D4718;font-weight:700}
+.scale-needle{transform-origin:100px 100px;transition:transform 1.6s cubic-bezier(.2,2.6,.35,.95)}
+.scale-needle line{stroke:#8E2F22;stroke-width:3.4;stroke-linecap:round}
+.scale-hub{fill:#5D4718;stroke:#C9A227;stroke-width:2}
+/* 8 — Trace de vie épinglée sur l'accueil */
+.home-life-trace{
+  position:relative;display:flex;gap:10px;align-items:center;
+  background:linear-gradient(180deg,#FFFDF4,#FBF2DC);border:2.5px solid var(--ink);border-radius:12px;
+  box-shadow:0 3px 8px rgba(30,42,68,.13);padding:9px 13px;margin:0 0 12px;transform:rotate(-.5deg);
+}
+.home-life-trace::before{
+  content:"";position:absolute;top:-7px;left:50%;width:13px;height:13px;margin-left:-6px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%, #F2B8AE, #C22E1F 70%);border:2px solid var(--ink-deep);
+}
+.home-life-trace img{width:40px;height:40px;image-rendering:pixelated;flex:none}
+.home-life-trace p{margin:0;font-size:.92rem;font-style:italic;color:var(--texte)}
+@media (prefers-reduced-motion: reduce){
+  .stamp-fx{animation:stamp-fade .4s ease .9s forwards;opacity:.92}
+  .stamp-shake{animation:none}
+  .scale-needle{transition:none}
+}
+
+/* Petit mot « Fête en préparation » de l'accueil (2026-12-04) */
+.home-fete-prep{
+  background:linear-gradient(180deg,#FFF6E0,#FBEFD2);border:2.5px solid var(--ink);border-radius:12px;
+  box-shadow:0 3px 8px rgba(30,42,68,.12);padding:9px 13px;margin:0 0 12px;
+}
+.home-fete-prep p{margin:0;font-size:.93rem;color:var(--texte)}
