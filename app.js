@@ -5888,10 +5888,20 @@ function switchVTab(name) {
   if (name === "souvenirs") renderSouvenirs();
   if (name === "registre") renderVillagePanels();
 }
-// Depuis le 2026-12-05, il n'y a plus d'onglet « boutique » : le
-// bouton « Le Bazar » du village a été retiré (demande du joueur) ;
-// le Bazar s'ouvre par la carte (bâtiment) ou la pastille Potins.
-$$(".vtab").forEach(t => t.addEventListener("click", () => switchVTab(t.dataset.vtab)));
+// Boutons du village (composition finale du 2026-12-05) : les
+// boutons data-goto ouvrent leur écran de premier niveau
+// (Pokédex, Galerie, Classeur) ; le bouton Archives (data-vtab)
+// bascule son panneau sur place. Le Bazar n'a plus de bouton :
+// il s'ouvre par la carte (bâtiment) ou la pastille Potins.
+$$(".vtab").forEach(t => t.addEventListener("click", () => {
+  if (t.dataset.goto) showScreen(t.dataset.goto);
+  else switchVTab(t.dataset.vtab);
+}));
+// Accès au Registre depuis l'écran Pokédex (2026-12-05) : le
+// Registre n'a plus de bouton au village, sa vue d'ensemble
+// (fiches, partis, caractères) s'ouvre par ce bouton dédié.
+const bpr = $("#btn-pokedex-registre");
+if (bpr) bpr.addEventListener("click", () => { showScreen("village"); switchVTab("registre"); });
 /* ═══════════════ JALONS DE VIE : CHECKLIST DES FICHES (2026-12-01) ═══════════════
    Règles adoptées par le joueur : chaque habitant avance vers deux
    jalons (Jalon 1 — Maîtrise, Jalon 2 — Apogée), affichés EN CHIFFRES

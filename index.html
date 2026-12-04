@@ -500,6 +500,10 @@
       <p class="pokedex-count" id="pokedex-count">0 espèce rencontrée</p>
       <p class="card-note"><span class="dex-dot-demo" aria-hidden="true">✓</span> = vit actuellement au village</p>
     </div>
+    <!-- Accès au Registre des habitants (2026-12-05) : son bouton
+         du village a été retiré ; la vue d'ensemble des habitants
+         (fiches, partis, caractères révélés) s'ouvre d'ici. -->
+    <button class="buy-btn nav-panel-btn nav-registre" id="btn-pokedex-registre"><img class="nav-wide-bg" src="assets/nav-wide/registre.webp" alt="" aria-hidden="true"><span class="nav-panel-label">Registre des habitants</span></button>
     <div id="pokedex-selector" class="pokedex-selector"></div>
     <div id="pokedex-gridwrap" class="hidden">
       <button class="back-btn" id="btn-pokedex-back">← Tous les axes</button>
@@ -589,8 +593,19 @@
          dans app.js), et les pièces débloquées de la maison via le
          hub de la Maison du joueur, lui aussi touché sur la carte. -->
 
+    <!-- Composition finale de l'écran Village (demande du joueur,
+         2026-12-05) : exactement 4 gros boutons sous la carte, dans
+         cet ordre — Pokédex du village, Galerie des missions,
+         Classeur de cartes, Archives. Les boutons « Registre des
+         habitants », « Le Bazar » et « Absents » ont été retirés :
+         le Registre s'ouvre depuis l'écran Pokédex (bouton dédié),
+         le Bazar en touchant son bâtiment sur la carte, et les
+         retours de mission se lisent au Registre et sur les cartes
+         de missions en cours. -->
     <div class="village-tabs" role="tablist">
-      <button class="vtab vtab-wide nav-registre active" data-vtab="registre"><img class="vtab-bg" src="assets/nav-wide/registre.webp" alt="" aria-hidden="true"><span class="vtab-veil" aria-hidden="true"></span><span class="nav-label">Registre des habitants</span></button>
+      <button class="vtab vtab-wide nav-pokedex" data-goto="pokedex"><img class="vtab-bg" src="assets/nav-wide/pokedex.webp" alt="" aria-hidden="true"><span class="vtab-veil" aria-hidden="true"></span><span class="nav-label">Pokédex du village</span></button>
+      <button class="vtab vtab-wide nav-galerie" data-goto="galerie"><img class="vtab-bg" src="assets/nav-wide/galerie.webp" alt="" aria-hidden="true"><span class="vtab-veil" aria-hidden="true"></span><span class="nav-label">Galerie des missions</span></button>
+      <button class="vtab vtab-wide nav-classeur" data-goto="collection"><img class="vtab-bg" src="assets/nav-wide/classeur.webp" alt="" aria-hidden="true"><span class="vtab-veil" aria-hidden="true"></span><span class="nav-label">Classeur de cartes</span></button>
       <!-- Bouton « Le Bazar » retiré le 2026-12-05 (demande du joueur) :
            le Bazar reste accessible en touchant son bâtiment sur la
            carte du village (CLICK_ZONES → openLieu("boutique")) et par
@@ -599,7 +614,7 @@
       <button class="vtab vtab-wide nav-souvenirs" data-vtab="souvenirs"><img class="vtab-bg" src="assets/nav-wide/souvenirs.webp" alt="" aria-hidden="true"><span class="vtab-veil" aria-hidden="true"></span><span class="nav-label">Archives</span></button>
     </div>
 
-    <div id="vpanel-registre" class="vpanel"></div>
+    <div id="vpanel-registre" class="vpanel hidden"></div>
     <!-- Onglet « Absents » SUPPRIMÉ le 2026-12-05 (demande du
          joueur : « Ça aussi j'en ai pas besoin ») : son information
          est redondante — le Registre affiche pour CHAQUE habitant sa
