@@ -1281,6 +1281,31 @@ img{image-rendering:auto}
    si les deux devaient coexister brièvement. */
 .relation-bubble{z-index:5}
 
+/* ── Pièce des résidents (2026-12-04) ─────────────────────────
+   Fenêtre-diorama en bas des écrans de lieu à axe : l'intérieur
+   illustré du lieu recadré au niveau du sol (cadre double bleu
+   nuit façon boîte DS, comme le cadre du village), marcheurs
+   HGSS bornés par la grille de sol PLACE_FLOOR (voir app.js).
+   La couche de bulle déborde au-dessus de la bande : le clip du
+   diorama (overflow:hidden) ne peut pas rogner la bulle, qui
+   passe en plus par fitVillageBubble. */
+.room-strip{position:relative;height:124px;margin:16px 0 6px}
+.room-strip-clip{position:absolute;inset:0;overflow:hidden;border-radius:16px;border:3px solid #1E2A44;
+  box-shadow:0 0 0 3px #FAF5E9,0 0 0 6px #1E2A44,0 10px 22px rgba(19,28,48,.25);background:#1E2A44}
+.room-strip-bg{position:absolute;inset:0;background-size:cover;background-repeat:no-repeat}
+.room-strip-shade{position:absolute;left:0;right:0;bottom:0;height:30px;
+  background:linear-gradient(180deg,rgba(19,28,48,0),rgba(19,28,48,.20))}
+.room-walker{position:absolute;width:64px;height:84px;transform:translate(-50%,-100%);
+  padding:0;border:none;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.room-walker-sprite{position:absolute;bottom:0;left:50%;display:block;image-rendering:pixelated;
+  background-repeat:no-repeat;background-size:200% 400%;transform-origin:50% 100%}
+.room-walker-img{display:block;image-rendering:pixelated}
+.room-walker-shadow{position:absolute;left:50%;bottom:-4px;transform:translateX(-50%);height:9px;
+  border-radius:50%;background:radial-gradient(ellipse at center,rgba(10,10,20,.45),rgba(10,10,20,0) 70%)}
+.room-bubble-layer{position:absolute;left:0;right:0;top:-190px;height:314px;pointer-events:none;z-index:30}
+.room-bubble{pointer-events:none}
+@media (prefers-reduced-motion: reduce){ .room-bubble{animation:none} }
+
 /* ── Événements à paliers (2026-12-01) ───────────────────
    Le doré est la couleur signature des événements : bandeau
    d'accueil, badges et liserés de missions, rubans, album, et le
