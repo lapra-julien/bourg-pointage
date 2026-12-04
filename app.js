@@ -2721,6 +2721,9 @@ function renderExam() {
       "Résultat transmis — ton étude du jour est comptée.",
       `<div class="exam-reviews">${examCorrectionRows(ex, examRun.answers)}</div>`,
       examFoldOpen);
+    if (Array.isArray(examRun.newMastered) && examRun.newMastered.length) {
+      html += `<div class="exam-mastery"><p class="exam-mastery-title">🌟 Nouvelles maîtrises</p>${examRun.newMastered.map(m => `<p class="exam-mastery-line"><span class="mastery-star-inline">★</span> ${m.title || "Carte"} — ${m.regained ? "Maîtrise retrouvée !" : "Carte maîtrisée !"}</p>`).join("")}</div>`;
+    }
   } else if (result) {
     // Déjà passé aujourd'hui : résultat relisible, pas de second
     // passage — REPLIÉ par défaut (résumé + chevron), le corrigé
@@ -2790,6 +2793,9 @@ function finishExam(ex) {
   // Maîtrise par carte (2026-12-02) : chaque réponse à une question
   // au format carte alimente les stats de sa carte (direction = q.dir).
   ex.questions.forEach((q, i) => { if (q && q.cardId) recordCardResult(q.cardId, answers[i] === q.answer, q.dir || "sens"); });
+  // Nouvelles maîtrises gagnées pendant cet examen (2026-12-04) :
+  // affichées sur l'écran de résultat par renderExam.
+  examRun.newMastered = drainMasteryFX().map(e => ({ title: cardTitleOf(e.cardId), regained: e.regained }));
   examRun.score = score;
   const entry = { gameDate: todayStr(), score, total: ex.questions.length, missed, answers, at: new Date().toISOString() };
   if (!Array.isArray(P.examResults)) P.examResults = [];
@@ -2993,6 +2999,8 @@ function revisionQcmPick(idx) {
   run.qcmPicked = picked;
   const knew = picked === String(card.title);
   recordCardResult(card.id, knew, "kanji"); // maîtrise, direction « kanji »
+  const fxQ = drainMasteryFX(); // animation étoile si ce clic vient de maîtriser la carte (2026-12-04)
+  if (fxQ.length) showMasteryFX(document.querySelector("#revision-overlay"), card.title, fxQ[0].regained);
   run.seen++;
   if (knew) run.known++;
   else {
@@ -3157,6 +3165,8 @@ function revisionAnswer(knew) {
   const card = revisionCurrentCard();
   if (!card) { finishRevision(); return; }
   recordCardResult(card.id, knew, run.curDir || "sens"); // maîtrise par carte (2026-12-02) : chaque évaluation compte, dans la direction du mode joué
+  const fxA = drainMasteryFX(); // animation étoile si cette évaluation vient de maîtriser la carte (2026-12-04)
+  if (fxA.length) showMasteryFX(document.querySelector("#revision-overlay"), card.title, fxA[0].regained);
   run.seen++;
   if (knew) run.known++;
   else {
@@ -6561,6 +6571,8 @@ function answerQuiz(idx) {
   // de la carte testée — uniquement au format carte (cardId présent) ;
   // l'ancien format textuel ne comptabilise rien.
   if (qu.cardId) recordCardResult(qu.cardId, ok, qu.dir || "sens");
+  const fxZ = drainMasteryFX(); // animation étoile si cette réponse vient de maîtriser la carte (2026-12-04)
+  if (fxZ.length) showMasteryFX(document.querySelector("#quiz-overlay"), cardTitleOf(fxZ[0].cardId), fxZ[0].regained);
   if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] };
   if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = [];
   P.quiz.nextAt = new Date(Date.now() + 3600000).toISOString(); // prochain quiz dans 1 h, réussi ou raté
@@ -8092,12 +8104,42 @@ function cardMasteryLevel(cardId) {
   if ((s.streak || 0) >= 2 || s.everMastered) return "solide";
   return "apprentissage";
 }
+/* File des maîtrises FRAÎCHEMENT gagnées (animation étoile, demande
+   du joueur, 2026-12-04) : recordCardResult y pousse chaque passage
+   à « Maîtrisée » ; les surfaces (révision, quiz) la vident aussitôt
+   pour jouer l'effet, l'examen la vide à la complétion pour son
+   écran de résultat. */
+let masteryFXQueue = [];
+function drainMasteryFX() { const q = masteryFXQueue; masteryFXQueue = []; return q; }
+function cardTitleOf(cardId) {
+  const c = (MJ && Array.isArray(MJ.cardCatalogue)) ? MJ.cardCatalogue.find(x => x && x.id === cardId) : null;
+  return c ? (c.title || "") : "";
+}
+/* L'effet lui-même : étoile dorée qui jaillit + 6 mini-étoiles +
+   bandeau, 1 seconde au total, sans bloquer (pointer-events: none),
+   retiré tout seul. `container` = l'overlay de la surface en cours. */
+function showMasteryFX(container, notionTitle, regained) {
+  if (!container) return;
+  const fx = document.createElement("div");
+  fx.className = "mastery-fx";
+  const minis = Array.from({ length: 6 }, (_, i) => {
+    const a = (Math.PI * 2 * i) / 6 + 0.4;
+    const dx = Math.round(Math.cos(a) * 88), dy = Math.round(Math.sin(a) * 88);
+    return `<span class="mastery-mini" style="--dx:${dx}px;--dy:${dy}px;animation-delay:${(i * 0.03).toFixed(2)}s">★</span>`;
+  }).join("");
+  fx.innerHTML = `<div class="mastery-star-wrap"><span class="mastery-star">★</span>${minis}</div>
+    <div class="mastery-banner">⭐ ${regained ? "Maîtrise retrouvée !" : "Carte maîtrisée !"}${notionTitle ? `<span class="mastery-notion">${notionTitle}</span>` : ""}</div>`;
+  container.appendChild(fx);
+  setTimeout(() => fx.remove(), 1100);
+}
 function recordCardResult(cardId, ok, dir) {
   if (!P || !cardId) return;
   if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {};
   let s = P.cardStats[cardId];
   if (!s || typeof s !== "object") s = P.cardStats[cardId] = { seen: 0, ok: 0, ko: 0, streak: 0, dirs: [], mastered: false, fragile: false, everMastered: false };
   if (!Array.isArray(s.dirs)) s.dirs = [];
+  const wasMastered = !!s.mastered;
+  let fxRegained = false;
   s.seen = (s.seen || 0) + 1;
   if (ok) {
     s.ok = (s.ok || 0) + 1;
@@ -8113,7 +8155,7 @@ function recordCardResult(cardId, ok, dir) {
         // sa maîtrise (lostMastery posé à la démotion) et la regagne
         // → une récupération est comptée, une seule fois par cycle
         // perte → regain (le drapeau est consommé au regain).
-        if (s.lostMastery) { s.lostMastery = false; P.trophyRecoveries = (typeof P.trophyRecoveries === "number" ? P.trophyRecoveries : 0) + 1; }
+        if (s.lostMastery) { s.lostMastery = false; fxRegained = true; P.trophyRecoveries = (typeof P.trophyRecoveries === "number" ? P.trophyRecoveries : 0) + 1; }
       }
     }
   } else {
@@ -8124,6 +8166,7 @@ function recordCardResult(cardId, ok, dir) {
     }
     s.streak = 0; s.dirs = [];
   }
+  if (!wasMastered && s.mastered) masteryFXQueue.push({ cardId, regained: fxRegained }); // animation étoile : la surface consommera la file
   save();
   checkTrophies(); // un résultat peut débloquer un trophée de maîtrise / sans-faute / récupération
 }

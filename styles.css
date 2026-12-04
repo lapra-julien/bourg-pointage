@@ -2533,3 +2533,30 @@ svg.gauge-silhouette{filter:none}
   box-shadow:0 3px 8px rgba(30,42,68,.12);padding:9px 13px;margin:0 0 12px;
 }
 .home-fete-prep p{margin:0;font-size:.93rem;color:var(--texte)}
+
+/* ── ANIMATION « CARTE MAÎTRISÉE » (demande du joueur, 2026-12-04) ──
+   Étoile dorée qui jaillit au centre de l'overlay + 6 mini-étoiles
+   qui s'éparpillent + bandeau. Durée totale : 1 seconde (le joueur a
+   ramené 1,6 s à 1 s). Jamais bloquant : pointer-events none, et
+   l'élément se retire tout seul (JS, 1 100 ms). */
+.mastery-fx { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; z-index: 60; animation: mastery-fx-out 1s ease forwards; }
+.mastery-star-wrap { position: relative; width: 130px; height: 130px; display: flex; align-items: center; justify-content: center; }
+.mastery-star { font-size: 78px; line-height: 1; color: #C9A227; text-shadow: 0 2px 0 #8a6d14, 0 0 24px rgba(201,162,39,.8); animation: mastery-pop .45s cubic-bezier(.2,1.6,.4,1) both; }
+.mastery-mini { position: absolute; left: 50%; top: 50%; font-size: 17px; color: #C9A227; opacity: 0; animation: mastery-scatter .8s ease-out forwards; }
+.mastery-banner { margin-top: 4px; background: #1E2A44; color: #F5D76E; border: 2px solid #C9A227; border-radius: 999px; padding: 7px 18px; font-weight: 700; text-align: center; box-shadow: 0 6px 18px rgba(20,26,44,.35); animation: mastery-banner-in .35s ease-out .1s both; }
+.mastery-notion { display: block; font-size: .85em; color: #FAF5E9; font-weight: 600; margin-top: 1px; }
+@keyframes mastery-pop { 0% { transform: scale(0) rotate(-30deg); } 60% { transform: scale(1.25) rotate(6deg); } 100% { transform: scale(1) rotate(0deg); } }
+@keyframes mastery-scatter { 0% { opacity: 0; transform: translate(-50%,-50%) scale(.4); } 25% { opacity: 1; } 100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1); } }
+@keyframes mastery-banner-in { from { opacity: 0; transform: translateY(8px) scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes mastery-fx-out { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+/* Écran de résultat d'examen : la liste des nouvelles maîtrises. */
+.exam-mastery { background: #FFF8E1; border: 2px solid #C9A227; border-radius: 14px; padding: 10px 14px; margin: 10px 0; }
+.exam-mastery-title { font-weight: 700; color: #8a6d14; margin: 0 0 4px; }
+.exam-mastery-line { margin: 2px 0; font-weight: 600; color: #1E2A44; }
+.mastery-star-inline { display: inline-block; color: #C9A227; text-shadow: 0 0 8px rgba(201,162,39,.7); animation: mastery-pop .6s cubic-bezier(.2,1.6,.4,1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .mastery-star, .mastery-mini, .mastery-star-inline { animation: none; }
+  .mastery-mini { display: none; }
+  .mastery-fx { animation: none; }
+  .mastery-banner { animation: none; }
+}
