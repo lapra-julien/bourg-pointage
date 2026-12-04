@@ -2844,9 +2844,23 @@ const REV_MODES = [
   { id: "melange", label: "Mélangé", dir: null, desc: "Un masque différent à chaque carte, tiré parmi ceux qu'elle permet." }
 ];
 let revisionMode = "classique";
+/* ANTI-FUITE MODE « KANJI MASQUÉ » (2026-12-04, signalement du joueur) :
+   ce mode affiche lecture + sens et cache la notion — il n'a de sens
+   que si la notion contient un kanji à retrouver. Pour les cartes
+   dont le titre est 100 % kana (formes de grammaire comme
+   〜ないではいられない, mots en kana), la « lecture » affichée EST la
+   réponse, caractère pour caractère : la révision était faussée
+   (impossible de se tromper). Le mode n'est donc applicable qu'aux
+   cartes dont le titre contient au moins un kanji et dont la lecture
+   diffère du titre ; sinon repli sur « classique » (revResolveMode)
+   et le mode « Mélangé » ne le tire jamais pour ces cartes. */
+function revTitleHasKanji(card) {
+  return /[㐀-鿿豈-﫿]/.test(String((card && card.title) || ""));
+}
 function revApplicableModes(card) {
-  const modes = ["classique", "sens", "kanji"];
+  const modes = ["classique", "sens"];
   if (card && card.reading && String(card.reading).trim() && card.reading !== card.title) modes.splice(1, 0, "lecture");
+  if (card && revTitleHasKanji(card) && card.reading !== card.title) modes.push("kanji");
   return modes;
 }
 function revResolveMode(card) {
