@@ -4661,8 +4661,10 @@ function onWalkerClick(w) {
    assez grand pour des zones tactiles confortables — cela annule le
    choix du 2026-11-30 où seuls les Pokémon l'étaient). Depuis les
    ÉCRANS DE LIEU (2026-12-01), TOUS les bâtiments sont cliquables et
-   ouvrent leur écran dédié (voir openLieu plus bas) ; les chips-lieux
-   sous la carte mènent aux mêmes écrans. Zone tactile = rectangle du
+   ouvrent leur écran dédié (voir openLieu plus bas) — c'est le SEUL
+   accès aux lieux depuis le village depuis la suppression de la
+   grille de boutons sous la carte (2026-12-05, demande du joueur).
+   Zone tactile = rectangle du
    lieu élargi d'une tuile de marge de chaque côté, borné au canvas.
    En cas de toucher, les Pokémon en balade gardent la priorité (ils
    sont dessinés par-dessus). ── */
@@ -5131,7 +5133,7 @@ function lieuAction(b) {
   // Tous les lieux ouvrent leur ÉCRAN DE LIEU dédié (sans la carte) —
   // SAUF la Pointeuse : POINTEUSE DIRECTE (demande du joueur,
   // 2026-12-02) : il n'y a rien d'autre à y faire que pointer, donc
-  // le clic (bâtiment sur la carte comme puce de navigation) ouvre
+  // le clic sur le bâtiment de la carte ouvre
   // DIRECTEMENT l'écran des saisies du jour, sans écran intermédiaire.
   // L'écran de lieu « pointeuse » d'openLieu n'est plus atteignable
   // par la navigation (code conservé, aucun chemin n'y mène).
@@ -5148,7 +5150,7 @@ function lieuAction(b) {
 }
 
 /* ═══════════════ ÉCRANS DE LIEU (demande du joueur, 2026-12-01) ═══════════════
-   Cliquer un lieu (carte ou chips) ouvre un écran DÉDIÉ, sans la
+   Cliquer un lieu sur la carte ouvre un écran DÉDIÉ, sans la
    carte : grande illustration du lieu en en-tête (recadrage du fond
    du village aux coordonnées du bâtiment, assets/lieux/<id>.png —
    work/gen-lieux.py), couleur d'accent propre au lieu, habitants
@@ -5229,52 +5231,19 @@ function lieuMetaFor(id) {
   }
   return base;
 }
-/* État des bâtiments selon les déblocages (noms sur la carte et
-   pastille « Chantier » de la puce du Moulin) : recalculé à chaque
-   rendu des panneaux du village — purement cosmétique, la logique
-   vit dans lieuMetaFor / maisonHubActive. */
+/* État des bâtiments selon les déblocages (noms sur la carte) :
+   recalculé à chaque rendu des panneaux du village — purement
+   cosmétique, la logique vit dans lieuMetaFor / maisonHubActive.
+   (La grille de boutons des lieux sous la carte — pastille
+   « Chantier » de la puce du Moulin et cartes des pièces
+   débloquées — a été SUPPRIMÉE le 2026-12-05 à la demande du
+   joueur : les lieux s'ouvrent au toucher sur la carte, et les
+   pièces via le hub de la Maison du joueur.) */
 function refreshBuildingStates() {
   const moulin = BUILDINGS.find(b => b.id === "moulin");
   if (moulin) moulin.nom = axisUnlocked("electrik") ? "Le Moulin" : "Chantier du moulin";
   const maison = BUILDINGS.find(b => b.id === "maisonJoueur");
   if (maison) maison.nom = "Maison du joueur"; // le hub remplace le mode chantier du bâtiment (ajustement du joueur, 2026-12-02)
-  const chip = document.querySelector(".lieu-chip.nav-moulin");
-  if (chip) {
-    const on = axisUnlocked("electrik");
-    chip.classList.toggle("is-chantier", !on);
-    const tag = chip.querySelector(".nav-tag");
-    if (tag) tag.style.display = on ? "none" : "";
-  }
-  renderRoomChips();
-}
-/* PIÈCES DÉBLOQUÉES DANS LA GRILLE DES LIEUX (lot D, 2026-12-02) :
-   la grille #lieux-chips gagne une carte par pièce de la maison DÈS
-   QUE son axe est débloqué (axisUnlocked — présence de la jauge) :
-   même format visuel que les autres lieux (zone d'art + plaque
-   crème), illustration = celle du menu maison (assets/maison/<id>.jpg),
-   libellé = nom de la pièce + son sous-titre (ceux de MAISON_ROOMS).
-   Le toucher ouvre l'écran de lieu de la pièce — le même que via le
-   hub de la maison (openLieu). Les pièces VERROUILLÉES n'apparaissent
-   PAS ici (elles restent dans le hub, en « Pièce à aménager »).
-   Apparition purement pilotée par les données : les cartes sont
-   reconstruites à chaque refreshBuildingStates (rendu des panneaux
-   du village) — axe débloqué ⇒ carte présente, sans autre code.
-   Ordre : à la suite des lieux principaux (après le Moulin). */
-function renderRoomChips() {
-  const grid = $("#lieux-chips");
-  if (!grid) return;
-  grid.querySelectorAll(".lieu-chip-room").forEach(ch => ch.remove());
-  for (const r of MAISON_ROOMS) {
-    if (!axisUnlocked(r.axis)) continue;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = `lieu-chip lieu-chip-room nav-piece-${r.axis}`;
-    btn.dataset.lieu = r.id;
-    btn.dataset.roomChip = r.id;
-    btn.innerHTML = `<span class="nav-art"><img class="nav-motif" src="assets/maison/${r.id}.jpg" alt="" aria-hidden="true"></span><span class="nav-label"><span class="nav-label-name">${bcEsc(r.nom)}</span><span class="nav-label-sub">${bcEsc(r.desc)}</span></span>`;
-    btn.addEventListener("click", () => openLieu(r.id));
-    grid.appendChild(btn);
-  }
 }
 /* Bouton « Pokédex » des écrans de lieu (amendement du joueur,
    2026-12-01) : chaque lieu À AXE ouvre directement le Pokédex de
@@ -5909,10 +5878,6 @@ document.addEventListener("DOMContentLoaded", () => {
     const { px, py } = canvasPoint(e.clientX, e.clientY);
     cv.style.cursor = (walkerAt(e.clientX, e.clientY) || okubaAt(e.clientX, e.clientY) || zoneAt(px, py)) ? "pointer" : "default";
   });
-  $$("#lieux-chips .lieu-chip").forEach(ch => ch.addEventListener("click", () => {
-    const b = ch.dataset.lieu === "pointeuse" ? { action: "saisies" } : BUILDINGS.find(x => x.id === ch.dataset.lieu);
-    lieuAction(b);
-  }));
 });
 
 /* ── Onglets du village ───────────────────────────────────────── */

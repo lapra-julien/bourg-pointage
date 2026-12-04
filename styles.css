@@ -618,17 +618,10 @@ img{image-rendering:auto}
 .nav-source{--nav-c1:#55A9E8;--nav-c2:#2B83CC;--nav-c3:#1B5E99}
 .nav-bibliotheque{--nav-c1:#A98FD6;--nav-c2:#7E5FB8;--nav-c3:#573F8C}
 .nav-moulin{--nav-c1:#F0B95A;--nav-c2:#DE9A33;--nav-c3:#B5761D}
-/* Cartes des PIÈCES de la maison dans la grille des lieux (lot D,
-   2026-12-02) : teintes des axes des pièces (reprises des accents
-   de LIEU_META), illustration maison plein cadre via .nav-motif,
-   plaque crème en deux lignes : nom de la pièce + sous-titre. */
-.nav-piece-sol{--nav-c1:#D29A63;--nav-c2:#B57A44;--nav-c3:#8F5E2F}
-.nav-piece-spectre{--nav-c1:#8577B8;--nav-c2:#6C5B9E;--nav-c3:#4E3F73}
-.nav-piece-normal{--nav-c1:#BDB4A2;--nav-c2:#A39A86;--nav-c3:#7C7462}
-.nav-piece-feu{--nav-c1:#F79A63;--nav-c2:#E56F31;--nav-c3:#B34E1D}
-.lieu-chip-room .nav-label{flex-direction:column;gap:1px}
-.lieu-chip-room .nav-label-name{font-weight:700}
-.lieu-chip-room .nav-label-sub{font-size:.58rem;line-height:1.15;opacity:.72}
+/* (Cartes des pièces de la maison dans la grille des lieux :
+   règles retirées le 2026-12-05 avec la grille elle-même —
+   suppression demandée par le joueur. Les pièces s'ouvrent via
+   le hub de la Maison du joueur.) */
 .nav-registre{--nav-c1:#C08B4E;--nav-c2:#9C6B32;--nav-c3:#75501F}
 .nav-absents{--nav-c1:#7E97B5;--nav-c2:#55708F;--nav-c3:#3A5470}
 .nav-souvenirs{--nav-c1:#E58AA5;--nav-c2:#BC4A70;--nav-c3:#A83E63}
@@ -636,43 +629,9 @@ img{image-rendering:auto}
 .nav-galerie{--nav-c1:#4FBFB2;--nav-c2:#20806F;--nav-c3:#1C6B62}
 .nav-classeur{--nav-c1:#7C97E0;--nav-c2:#4763C4;--nav-c3:#2F4396}
 .nav-motif{object-fit:contain;image-rendering:pixelated}
-.lieux-chips{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0 6px}
-@media (min-width:640px){.lieux-chips{grid-template-columns:repeat(8,1fr)}}
-.lieu-chip{
-  display:flex;flex-direction:column;padding:0;overflow:hidden;text-align:center;
-  background:var(--carte);border:3px solid var(--ink);border-radius:14px;
-  font-family:var(--font-jeu);letter-spacing:.3px;color:var(--nuit-fonce);
-  box-shadow:0 4px 0 rgba(18,21,29,.85), 0 7px 12px rgba(30,42,68,.16);
-}
-.lieu-chip .nav-art{
-  position:relative;height:64px;flex:none;display:flex;align-items:center;justify-content:center;
-  border-bottom:3px solid var(--ink);
-  background:
-    repeating-linear-gradient(45deg, rgba(255,255,255,.10) 0 6px, rgba(255,255,255,0) 6px 12px),
-    radial-gradient(120% 95% at 50% 0%, rgba(255,255,255,.38), rgba(255,255,255,0) 55%),
-    linear-gradient(160deg, var(--nav-c1), var(--nav-c2));
-}
-/* v2 : l'illustration remplit toute la zone d'art (plein cadre). */
-.lieu-chip .nav-motif{display:block;width:100%;height:100%;object-fit:cover;image-rendering:auto}
-.lieu-chip .nav-label{
-  flex:1;display:flex;align-items:center;justify-content:center;padding:5px 3px;
-  background:linear-gradient(180deg,#FFFDF6,#F7EDD2);
-  font-size:.7rem;line-height:1.18;
-}
-.lieu-chip:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(18,21,29,.85), 0 3px 6px rgba(30,42,68,.14)}
-/* État chantier (Moulin) : rayures de travaux sur la zone d'art,
-   motif désaturé, pastille « Chantier » — le bouton reste actif et
-   ouvre le même écran que le toucher sur le bâtiment. */
-.lieu-chip.is-chantier .nav-art{
-  background:
-    repeating-linear-gradient(45deg, rgba(32,36,46,.20) 0 8px, rgba(32,36,46,0) 8px 16px),
-    linear-gradient(160deg, var(--nav-c1), var(--nav-c2));
-}
-.lieu-chip.is-chantier .nav-motif{filter:saturate(.45) drop-shadow(0 2px 2px rgba(18,21,29,.35))}
-.lieu-chip .nav-tag{
-  position:absolute;top:4px;right:4px;background:var(--ink);color:#FFE9A8;
-  font-size:.52rem;letter-spacing:.08em;padding:2px 5px;border-radius:999px;
-}
+/* (Grille de boutons des lieux .lieux-chips / .lieu-chip : règles
+   retirées le 2026-12-05 — grille supprimée à la demande du
+   joueur, les lieux s'ouvrent au toucher sur la carte.) */
 .village-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0 12px}
 .vtab{
   display:flex;align-items:center;gap:9px;padding:7px 10px 7px 7px;text-align:left;
