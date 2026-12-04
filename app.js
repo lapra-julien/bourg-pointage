@@ -4879,8 +4879,8 @@ function missionTeam(st) {
   return st.assignee ? [st.assignee] : [];
 }
 /* ── Retour de mission sur les fiches (demande du joueur, 2026-12-01) ──
-   À côté du badge « En mission » (Registre, fiche détail, panneau
-   Absents), le temps restant avant le retour du Pokémon, calculé
+   À côté du badge « En mission » (Registre, fiche détail), le
+   temps restant avant le retour du Pokémon, calculé
    depuis l'horodatage de fin (endsAt) de son assignation en cours :
    « revient dans 2 h 14 » au-delà d'une heure, « revient dans
    47 min » en dessous ; mission échue mais pas encore basculée par
@@ -5883,10 +5883,10 @@ document.addEventListener("DOMContentLoaded", () => {
 /* ── Onglets du village ───────────────────────────────────────── */
 function switchVTab(name) {
   $$(".vtab").forEach(t => t.classList.toggle("active", t.dataset.vtab === name));
-  ["registre", "absents", "boutique", "souvenirs"].forEach(n => $("#vpanel-" + n).classList.toggle("hidden", n !== name));
+  ["registre", "boutique", "souvenirs"].forEach(n => $("#vpanel-" + n).classList.toggle("hidden", n !== name));
   if (name === "boutique") renderShop();
   if (name === "souvenirs") renderSouvenirs();
-  if (name === "registre" || name === "absents") renderVillagePanels();
+  if (name === "registre") renderVillagePanels();
 }
 $$(".vtab").forEach(t => t.addEventListener("click", () => {
   // l'onglet Boutique ouvre désormais l'ÉCRAN DE LIEU de la Boutique (sans la carte)
@@ -6024,7 +6024,7 @@ function jalonChecklistHTML(r) {
   </div>`;
 }
 
-function renderVillagePanels() { refreshBuildingStates(); renderRegistre(); renderAbsents(); }
+function renderVillagePanels() { refreshBuildingStates(); renderRegistre(); }
 function renderRegistre() {
   $("#vpanel-registre").innerHTML = `
     <div class="reg-head"><img class="okuba-deco-sm" src="assets/okuba/okuba-03.png" alt="" aria-hidden="true">${icon("book")} <strong>Registre du Village</strong> — ${MJ.residents.length} espèce(s) rencontrée(s) sur le périmètre Gén. 1–4 (493). Le Registre garde la trace de tous les habitants, pour toujours.
@@ -6048,15 +6048,13 @@ function renderRegistre() {
   const bg = $("#btn-go-galerie"); if (bg) bg.addEventListener("click", () => showScreen("galerie"));
   const bc = $("#btn-go-collection"); if (bc) bc.addEventListener("click", () => showScreen("collection"));
 }
-function renderAbsents() {
-  const enMission = MJ.residents.filter(r => residentStatus(r.id) === "mission");
-  const partis = MJ.residents.filter(r => r.status === "parti" && residentStatus(r.id) !== "mission");
-  $("#vpanel-absents").innerHTML = `
-    <div class="reg-head"><img class="okuba-deco-sm" src="assets/okuba/okuba-01.png" alt="" aria-hidden="true">${icon("house")} <strong>Absents</strong> — les habitants en mission ou partis du village. Personne n'est jamais perdu.</div>
-    ${enMission.map(r => `<div class="resident-card"><img class="res-sprite" src="${villageSprite(r.dex)}" alt="${r.name}"><div><h4>${r.name}</h4><p class="res-meta">En mission pour le village.${retourPillHTML(r.id)}</p></div></div>`).join("")}
-    ${partis.map(r => `<div class="resident-card"><img class="res-sprite" src="${villageSprite(r.dex)}" alt="${r.name}"><div><h4>${r.name} <span class="status-pill parti">Parti</span></h4><p class="res-meta">Il a quitté le village — ses lettres arrivent à la boîte aux lettres.</p></div></div>`).join("")}
-    ${!enMission.length && !partis.length ? `<p class="empty-note">Aucun absent pour le moment : tout le monde est au village.</p>` : ""}`;
-}
+/* L'ancien panneau « Absents » (habitants en mission ou partis) a
+   été SUPPRIMÉ le 2026-12-05 à la demande du joueur : son contenu
+   était redondant — le Registre affiche déjà, pour chaque habitant,
+   la pastille de statut complète (statusPillHTML : « En mission » +
+   pastille de retour, ou « Parti »), la fiche détail reprend le
+   même contenu (y compris la mention des lettres des partis), et
+   les cartes des missions en cours portent le temps restant. */
 
 /* ═══════════════ MISSIONS (3 catégories) ═══════════════ */
 /* Durées RÉELLES et horodatées : la durée annoncée (durationMinutes

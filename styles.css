@@ -601,8 +601,10 @@ img{image-rendering:auto}
    des concepts validés de la carte v5 (Jardins et Moulin :
    bâtiment complet extrait en sprite v5 composé sur la pelouse
    de son propre concept) ; pour la Pointeuse et les destinations
-   Registre / Absents / Souvenirs / Pokédex / Galerie / Classeur,
+   Registre / Souvenirs / Pokédex / Galerie / Classeur,
    illustrations pixel art générées dans le même style chaud.
+   (L'onglet « Absents », lui, a été supprimé le 2026-12-05 à la
+   demande du joueur — information redondante avec le Registre.)
    Lieux : 288×192 (3:2) ; autres destinations : 192×192.
    La zone d'art des puces passe de 52 à 64 px de haut pour
    laisser respirer l'illustration ; le dégradé de destination
@@ -623,7 +625,6 @@ img{image-rendering:auto}
    suppression demandée par le joueur. Les pièces s'ouvrent via
    le hub de la Maison du joueur.) */
 .nav-registre{--nav-c1:#C08B4E;--nav-c2:#9C6B32;--nav-c3:#75501F}
-.nav-absents{--nav-c1:#7E97B5;--nav-c2:#55708F;--nav-c3:#3A5470}
 .nav-souvenirs{--nav-c1:#E58AA5;--nav-c2:#BC4A70;--nav-c3:#A83E63}
 .nav-pokedex{--nav-c1:#E2483A;--nav-c2:#C22E22;--nav-c3:#8F1D14}
 .nav-galerie{--nav-c1:#4FBFB2;--nav-c2:#20806F;--nav-c3:#1C6B62}
@@ -2392,8 +2393,8 @@ svg.gauge-silhouette{filter:none}
 /* ── DÉPART / PLAFOND 5 PAR TYPE (2026-12-03, refonte « Départ +
    lettres ») ───────────────────────────────────────────────────
    Carte de choix de départ de l'accueil, carte « Un échange au
-   village », boîte aux lettres et pastille Parti du Registre et
-   des Absents. Palette Bible Graphique §4 (sauge / bleu nuit /
+   village », boîte aux lettres et pastille Parti du Registre.
+   Palette Bible Graphique §4 (sauge / bleu nuit /
    crème), titres en police de jeu comme les autres cartes
    d'accueil. */
 /* Colonne OBLIGATOIRE : la base .home-aparte-card est un flex
