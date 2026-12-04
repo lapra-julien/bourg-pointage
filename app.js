@@ -123,7 +123,7 @@ function defaultPlayer() {
     watched: [],           // {scriptId, title, date}
     pendingApartes: [],    // demandes d'aparté en attente du MJ : {id, offerId, firstId, secondId, tier, title, requestedAt}
     readyApartes: [],      // apartés livrés (stock immédiat ou écrits par le MJ) : {id, requestId?, title, firstId, secondId, tier, script, readyAt, watched}
-    feteRequest: null,     // FÊTE DU VILLAGE (2026-12-03) — demande de Fête en préparation chez le MJ : {id, requestedAt, gameDate, price} posé par l'appli à l'achat (200 Potins débités) ; le MJ le lit dans player_state/player_inputs (kind fete_request) et l'efface en livrant la Fête dans readyFetes ; filet d'adoption dans syncPlayerFromMJ (une demande locale non livrée n'est jamais perdue)
+    feteRequest: null,     // FÊTE DU VILLAGE (2026-12-03) — demande de Fête en préparation chez le MJ : {id, requestedAt, gameDate, price} posé par l'appli à l'achat (prix par habitant débité : 50 Potins × résidents présents) ; le MJ le lit dans player_state/player_inputs (kind fete_request) et l'efface en livrant la Fête dans readyFetes ; filet d'adoption dans syncPlayerFromMJ (une demande locale non livrée n'est jamais perdue)
     chantierChoice: null,  // GRANDS CHANTIERS — CHOIX DU JOUEUR (2026-12-03, refonte) : {id, axis, requestedAt, gameDate} posé par l'appli quand le joueur choisit un aspect de vie dans la fenêtre « Améliorer ma qualité de vie » (input kind chantier_choix) ; le guetteur publie alors le Grand Chantier de l'axe choisi au tableau (difficulté crescendo selon le rang de déblocage) ; filet d'adoption dans syncPlayerFromMJ : le choix survit tant qu'aucun Grand Chantier n'est au tableau (dispo/en cours), il est soldé dès qu'un chantier paraît.
     reserveChoiceSent: null, // DÉPART / PLAFOND 5 PAR TYPE (2026-12-03, refonte) — filet anti-réémission du choix de départ : { axis, residentId, at } posé par l'appli quand elle émet l'input reserve_choice ; tant qu'il est présent pour l'axe du choix en attente, l'appli ne réémet pas. Filet d'adoption dans syncPlayerFromMJ : une réponse MJ qui SOLDE le choix (pendingReserveChoice disparu) l'efface ; une réponse qui le CONTREDIT (choix toujours en attente sur le même axe) le conserve.
     departAnnounced: null, // DÉPART ANNONCÉ (2026-12-03, amendement joueur) — suivi LOCAL de l'annonce : { axis, residentId, at } posé par l'appli à l'émission du choix de départ (emitDepartChoice, en même temps que le filet reserveChoiceSent) ; il survit au solde du choix en attente côté MJ (réserveChoiceSent, lui, s'efface alors) et ne s'efface que lorsque l'entrée readyDepartures CORRESPONDANTE arrive (departedId apparié — voir le filet d'adoption et renderDepartureCard) : tant qu'il est présent sans scène livrée, l'accueil affiche la carte « Départ annoncé » (état en préparation, aucun bouton de scène). Cas newcomerLeft : l'entrée livrée peut n'avoir AUCUN script (confirmText seul) — l'annonce s'efface pareil et le petit mot s'affiche directement, sans état « annoncé » prolongé.
@@ -1038,7 +1038,190 @@ function addGauge(axis, pts, label) {
 function samePair(a1, a2, b1, b2) { return (a1 === b1 && a2 === b2) || (a1 === b2 && a2 === b1); }
 
 /* ── Navigation ───────────────────────────────────────────────── */
+/* Bouton Retour du téléphone (Android) branché sur la navigation
+   interne — History API (demande du joueur, 2026-12-04). Chaque écran
+   devient une étape d'historique (pushState dans showScreen) et
+   chaque overlay ouvert aussi (MutationObserver sur la classe
+   « hidden ») ; au popstate, on ferme d'abord l'overlay visible — via
+   SON PROPRE bouton/fonction de fermeture, jamais un masquage sec —
+   sinon on revient à l'écran précédent. Depuis l'accueil (état racine
+   posé en replaceState à l'amorçage), Retour garde le comportement
+   normal du téléphone : il quitte l'appli — l'utilisateur n'est
+   JAMAIS piégé. Sur iPhone (pas de touche Retour), le mécanisme est
+   inerte : les boutons « ← Retour » internes ne changent pas.
+   Fermeture d'un overlay par son bouton : son entrée d'historique
+   est marquée « dépensée » puis, si elle est toujours l'étape
+   courante, consommée aussitôt par un history.back() différé (le
+   Retour suivant repart donc directement vers l'écran précédent) ;
+   si un enchaînement l'a recouverte (scène qui en ouvre une autre),
+   elle reste « dépensée » et sera sautée au prochain popstate par un
+   enchaînement history.back() interne au gestionnaire. */
+const BP_NAV_SCREENS = ["home", "saisies", "event", "progression", "mailbox", "galerie", "pokedex", "collection", "trophees", "lieu", "village"];
+const bpNav = { stack: [{ screen: "home", overlay: null, spent: false }], idx: 0, screen: "home", applying: false };
+history.replaceState({ bp: 1, idx: 0, screen: "home", overlay: null }, "");
+function bpNavPush(screen, overlay) {
+  bpNav.stack.length = bpNav.idx + 1; // toute branche « avant » abandonnée est tronquée
+  bpNav.stack.push({ screen, overlay, spent: false });
+  bpNav.idx++;
+  history.pushState({ bp: 1, idx: bpNav.idx, screen, overlay }, "");
+}
+function bpNavMarkSpent(overlayId) {
+  for (let i = bpNav.idx; i >= 0; i--) {
+    const e = bpNav.stack[i];
+    if (!e.overlay) break; // ne jamais chercher sous l'entrée de l'écran courant
+    if (e.overlay === overlayId && !e.spent) { e.spent = true; return e; }
+  }
+  return null;
+}
+/* Fermeture d'un overlay par son propre bouton : si son entrée est
+   toujours l'étape courante et qu'aucun autre overlay ne s'est
+   ouvert entre-temps, on la consomme aussitôt (history.back()
+   différé, traité par le gestionnaire de popstate comme un
+   atterrissage sur l'écran déjà affiché) — ainsi le Retour système
+   suivant repart directement vers l'écran précédent, sans pression
+   « morte ». Le différé laisse passer les enchaînements synchrones
+   (fin de scène qui ouvre l'overlay suivant : revmodes → révision,
+   VN → quiz…) : dans ce cas un overlay est visible, on ne consomme
+   pas et l'entrée reste simplement « dépensée ». */
+function bpNavScheduleConsume(entry) {
+  setTimeout(() => {
+    if (bpNav.applying) return;
+    if (bpNav.stack[bpNav.idx] !== entry || !entry.spent) return;
+    if (!history.state || !history.state.bp || history.state.idx !== bpNav.idx) return;
+    if (bpTopVisibleOverlay()) return;
+    history.back();
+  }, 0);
+}
+/* Appelé en tête de showScreen : pousse une étape si l'écran change
+   vraiment (garde anti-doublon : même écran = rien). Pendant un
+   popstate (applying), se contente de suivre l'écran affiché. */
+function bpNavScreenShown(name) {
+  if (bpNav.applying) { bpNav.screen = name; return; }
+  if (name === bpNav.screen) return;
+  for (let i = bpNav.idx; i >= 0 && bpNav.stack[i].overlay; i--) bpNav.stack[i].spent = true; // overlays abandonnés par le changement d'écran
+  bpNav.screen = name;
+  bpNavPush(name, null);
+}
+/* Fermeture d'un overlay par SON chemin canonique : clic sur son
+   propre bouton ✕/Passer/Fermer quand il existe (l'effet est alors
+   strictement celui du bouton, y compris ses refus éventuels), sinon
+   sa fonction de fermeture nommée, sinon masquage simple. */
+const BP_OVERLAY_CLOSE_BTN = {
+  "fiche-overlay": "#btn-close-fiche", "gauge-overlay": "#btn-close-gauge",
+  "missions-overlay": "#btn-close-missions", "chantier-overlay": "#btn-close-chantier",
+  "missions-home-overlay": "#btn-close-missions-home", "mission-story-overlay": "#btn-close-mission-story",
+  "quiz-overlay": "#btn-close-quiz", "gallery-overlay": "#btn-close-gallery",
+  "gallery-del-overlay": "#btn-close-gallery-del", "colis-del-overlay": "#btn-close-colis-del",
+  "letter-overlay": "#btn-close-letter", "vn-overlay": "#vn-skip", "aparte-overlay": "#ap-close",
+  "booster-overlay": "#btn-close-booster", "card-overlay": "#btn-close-cardview",
+  "revision-overlay": "#btn-close-revision", "exam-overlay": "#btn-close-exam",
+  "revmodes-overlay": "#btn-close-revmodes"
+};
+function bpNavCloseOverlay(id) {
+  const sel = BP_OVERLAY_CLOSE_BTN[id];
+  const btn = sel ? $(sel) : null;
+  if (btn) { btn.click(); return; }
+  if (id === "trophy-overlay" && typeof closeTrophyCeleb === "function") { closeTrophyCeleb(); return; }
+  const el = $("#" + id); if (el) el.classList.add("hidden");
+}
+/* Overlay visible « du dessus » : le dernier dans l'ordre du document
+   parmi ceux qui sont affichés (les confirmations del-* sont après
+   leur parent dans le HTML). */
+const bpOverlayEls = $$(".overlay, .vn-overlay");
+function bpTopVisibleOverlay() {
+  let top = null;
+  for (const el of bpOverlayEls) if (!el.classList.contains("hidden")) top = el.id;
+  return top;
+}
+/* Ouvertures/fermetures d'overlays : le retrait de « hidden » pousse
+   une étape ; son retour (fermeture par le bouton propre de
+   l'overlay) marque l'étape « dépensée ». Chaque overlay est observé
+   individuellement et les transitions sont reconstruites record par
+   record (oldValue en chaîne, état courant pour le dernier record)
+   pour ne rater aucun enchaînement rapide (ex. revmodes qui se ferme
+   quand la révision s'ouvre). Les changements de classe sans effet
+   sur « hidden » (event-priority, dim…) sont ignorés. */
+const bpOverlayHiddenState = new Map(bpOverlayEls.map(el => [el.id, el.classList.contains("hidden")]));
+const bpOverlayObserver = new MutationObserver(recs => {
+  const byEl = new Map();
+  for (const r of recs) {
+    if (r.attributeName !== "class") continue;
+    if (!byEl.has(r.target)) byEl.set(r.target, []);
+    byEl.get(r.target).push(r);
+  }
+  for (const [el, list] of byEl) {
+    const id = el.id;
+    const hiddenOf = v => v ? v.split(/\s+/).includes("hidden") : bpOverlayHiddenState.get(id);
+    let prev = hiddenOf(list[0].oldValue);
+    for (let i = 0; i < list.length; i++) {
+      const next = i + 1 < list.length ? hiddenOf(list[i + 1].oldValue) : el.classList.contains("hidden");
+      if (prev !== next && !bpNav.applying) {
+        if (!next) bpNavPush(bpNav.screen, id); // ouverture
+        else { const e = bpNavMarkSpent(id); if (e) bpNavScheduleConsume(e); } // fermeture par son propre bouton
+      }
+      prev = next;
+    }
+    bpOverlayHiddenState.set(id, prev);
+  }
+});
+bpOverlayEls.forEach(el => bpOverlayObserver.observe(el, { attributes: true, attributeOldValue: true, attributeFilter: ["class"] }));
+
+window.addEventListener("popstate", e => {
+  const st = e.state;
+  bpNav.applying = true;
+  try {
+    /* Entrée d'atterrissage : celle de la pile si elle correspond,
+       sinon reconstruite depuis l'état (rechargement en plein
+       parcours : la pile repart de l'accueil, l'état fait foi et un
+       overlay inconnu y est traité comme déjà dépensé). */
+    let landed = null, landedIdx = 0;
+    if (st && st.bp && BP_NAV_SCREENS.includes(st.screen)) {
+      landedIdx = typeof st.idx === "number" ? st.idx : 0;
+      const mine = bpNav.stack[landedIdx];
+      landed = (mine && mine.screen === st.screen && mine.overlay === st.overlay)
+        ? mine : { screen: st.screen, overlay: st.overlay || null, spent: !!st.overlay };
+    } else {
+      landed = { screen: "home", overlay: null, spent: false }; landedIdx = 0;
+    }
+    /* Marche avant vers un écran ou un overlay : un overlay ne se
+       rouvre jamais tout seul ; un écran, si. */
+    if (landedIdx > bpNav.idx) {
+      bpNav.idx = landedIdx;
+      if (landed.overlay) landed.spent = true;
+      if (landed.screen !== bpNav.screen) { bpNav.screen = landed.screen; showScreen(landed.screen); }
+      return;
+    }
+    const openId = bpTopVisibleOverlay();
+    if (openId) {
+      if (landed.overlay === openId) { bpNav.idx = landedIdx; return; } // atterrissage sur l'état de cet overlay : rien à fermer
+      bpNavCloseOverlay(openId);
+      if (!$("#" + openId).classList.contains("hidden")) {
+        /* Fermeture refusée par l'overlay lui-même (scène d'événement
+           prioritaire : elle se lit jusqu'au bout, comme avec son
+           bouton Fermer) : on revient sur son étape, sans rien casser. */
+        history.forward();
+        return;
+      }
+      bpNavMarkSpent(openId);
+      bpNav.idx = landedIdx;
+      if (landed.overlay) {
+        const lo = $("#" + landed.overlay);
+        if (lo && !lo.classList.contains("hidden")) return; // overlay parent encore ouvert : on s'arrête dessus
+        history.back(); return; // overlay d'atterrissage déjà fermé : sauter son entrée
+      }
+      if (landed.screen !== bpNav.screen) { bpNav.screen = landed.screen; showScreen(landed.screen); }
+      return;
+    }
+    /* Aucun overlay visible : entrée overlay déjà fermée par son
+       bouton → la sauter ; sinon retour d'écran ordinaire. */
+    bpNav.idx = landedIdx;
+    if (landed.overlay) { if (landedIdx > 0) history.back(); return; }
+    if (landed.screen !== bpNav.screen) { bpNav.screen = landed.screen; showScreen(landed.screen); }
+  } finally { bpNav.applying = false; }
+});
+
 function showScreen(name) {
+  bpNavScreenShown(name);
   if (name !== "lieu") restoreLieuPanels(); // quitter un écran de lieu remet ses panneaux en place
   $$(".screen").forEach(s => s.classList.add("hidden"));
   $("#screen-" + name).classList.remove("hidden");
@@ -7599,8 +7782,8 @@ function shopAllTitles(pool) {
       tarifer ; champ et filet d'adoption conservés pour les anciens
       états). La relance (reroll, 5 Potins) reste fixe elle aussi.
       L'absorption du surplus de Potins se fait désormais par la
-      deuxième dépense : la FÊTE DU VILLAGE (200 Potins, voir plus
-      bas, section « Fête du village »). */
+      deuxième dépense : la FÊTE DU VILLAGE (50 Potins × résidents
+      présents, voir plus bas, section « Fête du village »). */
 const APARTE_TIERS = [15, 25, 35, 45];
 const APARTE_TIER_PRICES = { 15: 25, 25: 40, 35: 65, 45: 95 };
 /* PRIX FINAL D'UN APARTÉ LIVRÉ (décision du joueur, 2026-12-03 —
@@ -9065,8 +9248,9 @@ $("#btn-reroll").addEventListener("click", () => {
 /* ═══════════════ FÊTE DU VILLAGE (2026-12-03, décision du joueur —
    deuxième dépense des Potins, réglée détail par détail avec lui ;
    spec : work/fete/spec-fete-village.md) ═══════════════════════
-   200 Potins FIXES, achat libre à la Boutique (carte dédiée,
-   ci-dessous) : débit immédiat + demande journalisée
+   50 Potins PAR RÉSIDENT PRÉSENT (décision du joueur,
+   2026-12-04 ; 200 Potins à 4 résidents), achat libre à la
+   Boutique (carte dédiée, ci-dessous) : débit immédiat + demande journalisée
    (kind fete_request) + P.feteRequest posé. Le MJ prépare la Fête
    de son côté (scène en montage avec tout le village + Okuba + un
    invité surprise, photos, titres honorifiques, jets de relations)
@@ -9080,7 +9264,22 @@ $("#btn-reroll").addEventListener("click", () => {
    aucun chiffre). Après visionnage, la Fête rejoint l'album de
    souvenirs (rejouable) et la carte redevient achetable. Une seule
    Fête à la fois : en préparation OU prête non visionnée. */
-const FETE_PRICE = 200;
+const FETE_PRICE_PER_RESIDENT = 50;
+/* PRIX DE LA FÊTE (décision du joueur, 2026-12-04 — REMPLACE les
+   200 Potins fixes du 2026-12-03) : 50 Potins PAR RÉSIDENT PRÉSENT
+   au moment de l'achat. Motivation : les revenus de missions
+   grandissent avec le village, un prix fixe aurait fini dévalué ;
+   le tarif par habitant grandit tout seul avec le village (à 4
+   résidents, il vaut toujours 200 Potins). Comptage = celui du
+   reste de l'appli : statut « resident » dans MJ.residents — les
+   « parti » ne comptent jamais. Le bon de fête gratuite (visite
+   surprise) reste à prix 0 : il ne passe PAS par ce calcul. */
+function feteResidentCount() {
+  return ((MJ && MJ.residents) || []).filter(r => r.status === "resident").length;
+}
+function fetePrice() {
+  return FETE_PRICE_PER_RESIDENT * feteResidentCount();
+}
 function fetePrete() {
   return (P.readyFetes || []).find(f => f && !f.watched) || null;
 }
@@ -9102,7 +9301,7 @@ function renderShopFete() {
   if (P.feteRequest) {
     box.innerHTML = `<div class="aparte-card fete-card">
       <h4>🎉 Fête du village</h4>
-      <p class="res-meta">Commandée le ${new Date(P.feteRequest.requestedAt).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })} · ${P.feteRequest.price === 0 ? "Échangé contre un bon de fête gratuite" : `${FETE_PRICE} ${icon("potins")} payés`}</p>
+      <p class="res-meta">Commandée le ${new Date(P.feteRequest.requestedAt).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })} · ${P.feteRequest.price === 0 ? "Échangé contre un bon de fête gratuite" : `${P.feteRequest.price} ${icon("potins")} payés`}</p>
       <span class="scene-badge pending">${icon("hourglass")} En préparation chez le MJ — jamais prête le jour même : il lui faut le temps de tout préparer</span>
       <button class="buy-btn" id="btn-fete-wait">Fête en préparation…</button>
     </div>`;
@@ -9113,23 +9312,28 @@ function renderShopFete() {
     <h4>🎉 Fête du village</h4>
     <p class="res-meta">Une grande fête pour TOUT le village : tous les habitants, Okuba… et un <strong>invité surprise</strong> choisi par le MJ. Scène en montage, photo de groupe et photos volées pour ta Galerie, titres honorifiques pour les habitants — et peut-être des amitiés qui se resserrent.</p>
     <p class="res-meta">${icon("hourglass")} Le MJ la prépare de son côté : elle n'est <strong>jamais prête le jour de la commande</strong> (au plus tôt le lendemain).</p>
-    <button class="buy-btn" id="btn-fete-buy">Commander la Fête — ${FETE_PRICE} Potins</button>
+    <p class="res-meta">Tarif : ${FETE_PRICE_PER_RESIDENT} Potins par habitant — ${feteResidentCount()} habitant(s) au village = <strong>${fetePrice()} Potins</strong>.</p>
+    <button class="buy-btn" id="btn-fete-buy">Commander la Fête — ${fetePrice()} Potins</button>
   </div>`;
   box.querySelector("#btn-fete-buy").addEventListener("click", requestFete);
 }
-/* Achat de la Fête : débit immédiat de 200 Potins, demande posée
-   (P.feteRequest) et journalisée (fete_request) — le guetteur la
-   traitera à ses passages, sans aucune autre intervention. */
+/* Achat de la Fête : débit immédiat du prix par habitant (50 Potins
+   × résidents présents, calculé à cet instant et figé dans la
+   demande), demande posée (P.feteRequest) et journalisée
+   (fete_request) — le guetteur la traitera à ses passages, sans
+   aucune autre intervention ; il lit le prix dans la demande et ne
+   re-facture jamais. */
 function requestFete() {
   if (fetePrete()) { toast("🎉 Ta Fête est déjà prête — elle t'attend sur l'accueil !"); return; }
   if (P.feteRequest) { toast("⏳ Ta Fête est déjà en préparation chez le MJ — encore un peu de patience."); return; }
-  if (P.potins < FETE_PRICE) { toast(`🪙 Il te manque ${FETE_PRICE - P.potins} Potins pour commander la Fête du village. Les missions et la salle sont tes amies…`); return; }
-  P.potins -= FETE_PRICE;
+  const price = fetePrice();
+  if (P.potins < price) { toast(`🪙 Il te manque ${price - P.potins} Potins pour commander la Fête du village. Les missions et la salle sont tes amies…`); return; }
+  P.potins -= price;
   P.feteRequest = {
     id: "fete-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
-    requestedAt: new Date().toISOString(), gameDate: todayStr(), price: FETE_PRICE
+    requestedAt: new Date().toISOString(), gameDate: todayStr(), price
   };
-  logInput("fete_request", { id: P.feteRequest.id, requestedAt: P.feteRequest.requestedAt, gameDate: P.feteRequest.gameDate, price: FETE_PRICE });
+  logInput("fete_request", { id: P.feteRequest.id, requestedAt: P.feteRequest.requestedAt, gameDate: P.feteRequest.gameDate, price });
   save(); renderBandeau(); renderShop(); renderHome();
   toast("🎉 Commande transmise à Okuba ! Le MJ prépare ta Fête du village de son côté — jamais prête le jour même. Le bouton « Démarrer la fête » apparaîtra sur l'accueil quand tout sera prêt.", 6000);
 }
