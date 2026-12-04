@@ -6467,6 +6467,19 @@ function fitMissionFigures(root) {
     }
   });
 }
+/* Rangée des participants d'une mission EN COURS (demande du joueur,
+   2026-12-04 : « des icônes des pokémons participants illustrés,
+   comme quand on veut choisir les participants ») : les mêmes
+   pastilles illustrées que le sélecteur d'équipe des missions
+   disponibles — même source d'image (villageSprite), même format
+   (sprite 26 px + nom à côté) — en lecture seule, affichées sur la
+   carte en cours juste au-dessus de la ligne « En cours : … ».
+   Équipe vide ou illisible (aucun id résolu en résident) → rien. */
+function missionTeamIconsHTML(team) {
+  const mates = (team || []).map(id => residentById(id)).filter(Boolean);
+  if (!mates.length) return "";
+  return `<div class="mission-team-row">${mates.map(r => `<span class="mission-mate"><img src="${villageSprite(r.dex)}" alt="">${r.name}</span>`).join("")}</div>`;
+}
 /* Carte d'une mission, PARTAGÉE entre le tableau de la Maison
    Commune et l'écran Événement (mission spéciale) : même mécanique
    d'équipe des deux côtés. Une mission d'événement (eventMission)
@@ -6484,6 +6497,7 @@ function missionCardHTML(m) {
       <p class="mission-obj">${m.desc}</p>
       <p class="mission-meta"><span>${icon("town-map")} ${m.lieu}</span></p>
       ${missionFiguresHTML(m, "Durée", "Récompense", { endsAt: st.endsAt })}
+      ${missionTeamIconsHTML(team)}
       <p class="mission-status">${icon("hammer")} En cours : ${teamNames(team)} ${team.length > 1 ? "sont" : "est"} sur le coup.${m.evolutionQuest ? "" : ` <span class="mission-countdown" data-ends-at="${st.endsAt}">${icon("hourglass")} ${fmtRemaining(st.endsAt - Date.now())}</span>`}</p>
       ${st.colis ? `<p class="mission-colis">📦 Colis : ${st.colis.emoji} ${st.colis.label}</p>` : ""}</div></div>`;
     }

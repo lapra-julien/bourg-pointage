@@ -953,6 +953,18 @@ img{image-rendering:auto}
 }
 .req-line.forbidden-line{color:#a03434}
 .mission-status{font-size:.85rem;font-weight:700;color:var(--terre-fonce);margin-top:6px}
+/* Participants d'une mission en cours (demande du joueur, 2026-12-04) :
+   mêmes pastilles que le sélecteur d'équipe (.assign-chip) — fond
+   --carte, bordure encre 2,5 px, sprite 26 px — en version statique
+   (span non cliquable), une par membre de l'équipe, au-dessus de la
+   ligne « En cours : … ». */
+.mission-team-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+.mission-mate{
+  display:inline-flex;align-items:center;gap:5px;background:var(--carte);
+  border:2.5px solid var(--ink);border-radius:999px;padding:5px 11px;font-weight:700;font-size:.85rem;
+  box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.85), inset 0 -3px 0 rgba(32,36,46,.06);
+}
+.mission-mate img{width:26px;height:26px;object-fit:contain;image-rendering:pixelated}
 .mission-done-note{font-size:.85rem;color:var(--sauge-fonce);font-weight:700;margin-top:6px}
 .empty-note{color:var(--texte-doux);font-size:.9rem;padding:6px 0 2px}
 
