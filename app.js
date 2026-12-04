@@ -4252,6 +4252,42 @@ function okubaAt(cx, cy) {
   const cxp = okubaWalker.x * TILE + TILE / 2, cyp = okubaWalker.y * TILE + TILE / 2;
   return px >= cxp - 36 && px <= cxp + 36 && py >= cyp - 116 && py <= cyp + 18;
 }
+/* Placement sûr des bulles du village (correctif du 2026-12-04,
+   bug signalé par le joueur : la bulle d'Okuba COUPÉE en haut la
+   plupart du temps). Cause : la bulle est ancrée au-dessus du sprite
+   (translate(-50%,-100%)) dans un cadre en overflow:hidden — quand
+   le marcheur est haut dans le village, le haut de la bulle sort du
+   cadre et se fait rogner. Correctif À LA RACINE, partagé par les
+   deux bulles du village (Okuba + relations) : une fois la bulle
+   positionnée au-dessus, on la MESURE ; si elle déborde en haut,
+   elle BASCULE sous le sprite (classe .bubble-below, flèche en
+   haut) ; si elle déborde encore en bas, on la remonte juste assez ;
+   horizontalement, on la recentre dans le cadre. La bulle reste
+   donc TOUJOURS entière et lisible. (L'animation fadein est coupée
+   au passage : ses keyframes écrasaient le transform de centrage
+   pendant la mesure.) */
+function fitVillageBubble(b, belowTopPct) {
+  if (!b || !b.parentElement) return;
+  const frame = b.parentElement;
+  b.style.animation = "none";
+  b.classList.remove("bubble-below");
+  b.style.marginLeft = "0px";
+  const fr = frame.getBoundingClientRect();
+  let br = b.getBoundingClientRect();
+  // La plaque de nom dépasse d'environ 13 px au-dessus de la bulle :
+  // on exige 18 px de marge dans le cadre avant de rester au-dessus.
+  if (br.top < fr.top + 18) {
+    b.classList.add("bubble-below");
+    b.style.top = belowTopPct + "%";
+    br = b.getBoundingClientRect();
+    if (br.bottom > fr.bottom - 6) {
+      b.style.top = `calc(${belowTopPct}% - ${Math.ceil(br.bottom - (fr.bottom - 6))}px)`;
+      br = b.getBoundingClientRect();
+    }
+  }
+  if (br.left < fr.left + 6) b.style.marginLeft = Math.ceil(fr.left + 6 - br.left) + "px";
+  else if (br.right > fr.right - 6) b.style.marginLeft = "-" + Math.ceil(br.right - (fr.right - 6)) + "px";
+}
 let okubaBubbleTimer = null;
 async function showOkubaBubble() {
   await ensureOkubaDay();
@@ -4263,6 +4299,7 @@ async function showOkubaBubble() {
   b.style.left = ((okubaWalker.x * TILE + TILE / 2) / (COLS * TILE) * 100) + "%";
   b.style.top = ((okubaWalker.y * TILE - 112) / (ROWS * TILE) * 100) + "%";
   b.classList.remove("hidden");
+  fitVillageBubble(b, ((okubaWalker.y * TILE + TILE / 2 + 26) / (ROWS * TILE) * 100));
   clearTimeout(okubaBubbleTimer);
   okubaBubbleTimer = setTimeout(() => b.classList.add("hidden"), 5200);
 }
@@ -4409,6 +4446,7 @@ function onWalkerClick(w) {
   b.style.left = (g.cx / (COLS * TILE) * 100) + "%";
   b.style.top = ((g.y0 - 8) / (ROWS * TILE) * 100) + "%";
   b.classList.remove("hidden");
+  fitVillageBubble(b, ((g.y1 + 10) / (ROWS * TILE) * 100)); // jamais rognée : bascule sous le sprite si besoin (2026-12-04)
   clearTimeout(relationBubbleTimer);
   relationBubbleTimer = setTimeout(() => {
     b.classList.add("hidden");

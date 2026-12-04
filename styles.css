@@ -1100,7 +1100,10 @@ img{image-rendering:auto}
     radial-gradient(circle at 50% 50%, #FFFDF6 0 1.8px, var(--ink) 1.8px 3px, transparent 3.4px),
     linear-gradient(180deg,#E2483A 0 44%, var(--ink) 44% 56%, #F6F2E4 56% 100%);
 }
-.vn-text{font-size:1.07rem;line-height:1.55;color:var(--ink)}
+/* Garde anti-rognage (2026-12-04) : une ligne exceptionnellement
+   longue défile DANS la boîte au lieu de la pousser hors de la
+   scène — le texte reste toujours lisible en entier. */
+.vn-text{font-size:1.07rem;line-height:1.55;color:var(--ink);max-height:46vh;overflow-y:auto}
 .vn-next{ /* flèche d'avancement rouge, clignotement franc des jeux */
   position:absolute;right:15px;bottom:7px;color:var(--rouge-ds);font-size:1.2rem;
   text-shadow:0 1px 0 rgba(255,255,255,.8);
@@ -1265,6 +1268,14 @@ img{image-rendering:auto}
   box-shadow:0 0 0 2px var(--ds-paper), 0 2px 5px rgba(0,0,0,.3);
 }
 .okuba-bubble p{margin:0}
+/* Bulle BASCULÉE sous le sprite (correctif du 2026-12-04, posé par
+   fitVillageBubble quand la place manque au-dessus) : la bulle
+   s'ancre par son HAUT et la flèche pointe vers le haut. */
+.okuba-bubble.bubble-below{transform:translate(-50%,0)}
+.okuba-bubble.bubble-below::after{
+  top:-10px;bottom:auto;
+  border-top:none;border-bottom:9px solid var(--ink);
+}
 /* Bulle de relation (2026-12-02) : même boîte DS que celle d'Okuba
    (classe .okuba-bubble), simplement au-dessus d'elle en z-order
    si les deux devaient coexister brièvement. */
