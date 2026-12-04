@@ -9678,9 +9678,48 @@ function feteRelationLine(entry) {
   if (!texts.length) texts.push("La fête a fait du bien à tout le monde — aucun rapprochement particulier, juste une belle soirée partagée.");
   return { speaker: "narrateur", text: texts.join(" ") };
 }
+/* DIAPORAMA DES FÊTES (règle du joueur, 2026-12-04 au soir) : le
+   script d'une Fête peut intercaler ses photos DANS le récit via
+   des lignes spéciales { speaker: "photo", photoId } écrites par
+   le MJ aux moments narratifs de son choix — photos « volées »
+   entre les dialogues, photo de groupe en dernière ligne photo.
+   Cette transformation est scopée à la Fête (playFete) : chaque
+   ligne photo est résolue ici, à la lecture, via galleryPhotoById
+   (entrée présente et non supprimée → panneau photo du lecteur ;
+   absente ou supprimée par le joueur → ligne retirée en silence).
+   Le script STOCKÉ n'est jamais modifié : on joue une copie.
+   Renvoie aussi si la photo de groupe est déjà référencée par le
+   script (auquel cas playFete ne l'ajoute pas une seconde fois en
+   panneau final automatique). Contrat complet : INFRA.md, passe
+   « Diaporama des Fêtes + Vedette invitée ». */
+function feteScriptDiaporama(entry) {
+  const sc = entry && entry.script;
+  const rawLines = Array.isArray(sc) ? sc : (sc && Array.isArray(sc.lines) ? sc.lines : []);
+  const groupPh = feteGalleryPhoto(entry);
+  let groupPhotoInScript = false;
+  const lines = [];
+  for (const ln of rawLines) {
+    if (ln && ln.speaker === "photo") {
+      const ph = galleryPhotoById(ln.photoId);
+      if (!ph) continue; // photo absente ou supprimée : ligne sautée en silence
+      const pl = scenePhotoLine(ph, entry.title);
+      if (!pl) continue;
+      if (groupPh && ph.id === groupPh.id) groupPhotoInScript = true;
+      lines.push(pl);
+    } else {
+      lines.push(ln);
+    }
+  }
+  const script = Array.isArray(sc) ? lines : Object.assign({}, sc, { lines });
+  return { script, groupPhotoInScript };
+}
 /* Lecture d'une Fête livrée (accueil, ou relecture depuis
-   l'album) : même lecteur que les apartés ; panneaux finaux, dans
-   cet ordre : photo de groupe liée, puis message des relations.
+   l'album) : même lecteur que les apartés ; le script peut porter
+   un diaporama intégré (voir feteScriptDiaporama) ; panneaux
+   finaux : photo de groupe liée — SAUF si le script la référence
+   déjà (elle est alors le dernier panneau photo du diaporama) —
+   puis message des relations, toujours en tout dernier panneau.
+   Une Fête sans lignes photo se lit exactement comme avant.
    La lecture complète marque watched via le onEnd du lecteur
    (kind « fete ») et ajoute l'album de souvenirs. */
 function playFete(id) {
@@ -9690,8 +9729,11 @@ function playFete(id) {
   currentPlay = { kind: "fete", id };
   setAparteEventMode(false);
   if (entry.npcSprite) sceneGuestArt = { src: entry.npcSprite, name: entry.npcName || "Invité" };
-  const finals = [scenePhotoLine(feteGalleryPhoto(entry), entry.title), feteRelationLine(entry)].filter(Boolean);
-  playScriptObject(entry.script, entry.title, finals, "Fête du village", !!entry.npcSprite);
+  const diapo = feteScriptDiaporama(entry);
+  const finals = [];
+  if (!diapo.groupPhotoInScript) { const gp = scenePhotoLine(feteGalleryPhoto(entry), entry.title); if (gp) finals.push(gp); }
+  finals.push(feteRelationLine(entry));
+  playScriptObject(diapo.script, entry.title, finals, "Fête du village", !!entry.npcSprite);
 }
 /* ═══════════════ VISITES SURPRISE (2026-12-03) ═══════════════
    Mécanique « Visite surprise » des paliers de pesée : le guetteur
