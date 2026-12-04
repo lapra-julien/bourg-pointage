@@ -3492,7 +3492,9 @@ function renderSaisieLocks() {
    (carte « Résultats d'hier »). Seuls les Potins de saisie restent
    immédiats — mais PLAFONNÉS (audit d'équilibrage, 2026-12-01,
    voir addMeal). Le MJ suit le journal via player_inputs : « repas »
-   (ajout), « repas_modif » (portion corrigée), « repas_retrait »
+   (ajout), « repas_photo » (l'image d'une entrée photo, liée par
+   mealId — correctif du 2026-12-04), « repas_modif » (portion
+   corrigée), « repas_retrait »
    (entrée supprimée, ses Potins de saisie sont repris). */
 let mealSeq = 0, editingMealId = null;
 function mealLabel(m) {
@@ -3609,13 +3611,30 @@ $("#btn-meal-slider").addEventListener("click", () => {
     ? "🍽️ Repas noté au journal du jour. Le score sera jugé ce soir sur l'ensemble de la journée — résultat demain matin."
     : "🍽️ Repas noté au journal du jour — Potins de saisie épuisés pour aujourd'hui (5 entrées max) : il comptera quand même pour le jugement de ce soir.");
 });
-$("#meal-photo").addEventListener("change", e => {
-  if (!e.target.files || !e.target.files.length) return;
-  const credit = addMeal({ mode: "photo", portion: null, cran: null, satiety: null, potins: 3 });
+/* Photo de repas : la photo part RÉELLEMENT au MJ (correctif du
+   2026-12-04 — avant, le handler créait l'entrée et affichait
+   « Photo reçue ! » sans jamais lire ni transmettre le fichier :
+   le joueur croyait sa photo envoyée, elle n'arrivait nulle part).
+   Même patron que le ticket de caisse : redimensionnement via
+   resizeImageToDataUrl (canvas, max 1200 px, JPEG q≈0,8), PUIS
+   seulement si la lecture réussit : addMeal crée l'entrée (son id,
+   généré en interne, est relu sur l'objet passé par référence) et
+   un input `repas_photo` { mealId, photoDataUrl, at } part au MJ,
+   qui estime la photo comme un pointage repas par photo. Si la
+   lecture échoue : aucune entrée, aucun input, toast honnête. */
+$("#meal-photo").addEventListener("change", async e => {
+  const file = e.target.files && e.target.files.length ? e.target.files[0] : null;
+  e.target.value = "";
+  if (!file) return;
+  let dataUrl;
+  try { dataUrl = await resizeImageToDataUrl(file, 1200, 0.8); }
+  catch (err) { toast("📷 La photo n'a pas pu être envoyée — réessaie, ou envoie-la directement dans le chat."); return; }
+  const entry = { mode: "photo", portion: null, cran: null, satiety: null, potins: 3 };
+  const credit = addMeal(entry);
+  logInput("repas_photo", { mealId: entry.id, photoDataUrl: dataUrl, at: entry.at });
   toast(credit
     ? "📷 Photo reçue ! Elle rejoint le journal du jour : le MJ l'estimera pour le score provisoire, puis pour le jugement de fin de journée."
     : "📷 Photo reçue et notée au journal du jour — Potins de saisie épuisés pour aujourd'hui (5 entrées max) : le MJ l'estimera quand même pour le jugement de ce soir.");
-  e.target.value = "";
 });
 
 /* ── Ticket de caisse = repas complet (demande du joueur, 2026-12-02) ──
