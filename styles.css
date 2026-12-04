@@ -421,6 +421,36 @@ img{image-rendering:auto}
 .meal-journal .meal-actions{display:flex;align-items:center;gap:6px}
 .meal-btn{background:var(--surface-muted,rgba(32,36,46,.08));border:1px solid rgba(32,36,46,.25);border-radius:8px;min-width:30px;height:30px;font-size:.85rem;cursor:pointer;color:inherit}
 .meal-btn:active{transform:scale(.94)}
+/* ── Carte Repas refonte S6 (2026-12-05) : photo/ticket en accès
+   direct, « Pointage manuel » et les 3 créneaux, accès rapides snack
+   et boisson protéinée ; fenêtre de créneau (repas types / assiette
+   en tuiles / rien mangé) et fenêtre boisson protéinée. Visuel calé
+   sur la maquette S6 validée par le joueur (laiton de la Pointeuse,
+   état « ✓ pointé » en dégradé doré). ── */
+.meal-photorow{margin-top:2px}
+.meal-photorow .action-btn{flex:1;justify-content:center}
+.meal-manual-label{display:block;margin:16px 0 0;font-weight:700;font-size:.98rem;letter-spacing:.2px}
+.meal-slots{display:flex;gap:8px;margin:8px 0 2px}
+.meal-slot{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;background:#fdf6dc;border:2px solid #8a6a2f;color:#4a3a14;border-radius:14px;padding:13px 2px 11px;font-family:var(--font-jeu);font-size:1.08rem;letter-spacing:.3px;line-height:1.1;cursor:pointer}
+.meal-slot img{height:27px;width:auto;image-rendering:pixelated}
+.meal-slot .meal-slot-sub{font-size:.74rem;font-weight:700;letter-spacing:.2px}
+.meal-slot.done{background:linear-gradient(180deg,#d3ab58,#a97f33);color:#241a04;border-color:#5d4718;box-shadow:inset 0 1px 0 rgba(255,255,255,.45)}
+.meal-quickrow{display:flex;justify-content:center;align-items:center;gap:30px;margin-top:9px}
+.meal-quick{display:block;margin:0;padding:2px 6px;background:none;border:none;cursor:pointer;color:var(--texte-doux);font-size:.94rem;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.meal-rowbtn{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;background:#fdf6dc;border:2px solid #8a6a2f;color:#4a3a14;border-radius:12px;padding:13px 12px;margin:7px 0;font-size:1rem;font-weight:700;text-align:left;cursor:pointer}
+.meal-rowbtn .meal-est{font-size:.84rem;font-weight:600;color:#7a6435;white-space:nowrap}
+.meal-rowbtn.meal-autre{justify-content:center;font-weight:600;color:#7a6435}
+.meal-rien{display:block;margin:12px auto 0;padding:2px 6px;background:none;border:none;cursor:pointer;color:var(--texte-doux);font-size:.95rem;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.meal-back{display:block;margin:2px 0 4px;padding:2px 0;background:none;border:none;cursor:pointer;color:var(--texte-doux);font-size:.92rem;font-weight:600;text-decoration:underline;text-underline-offset:3px;text-align:left}
+.meal-instr{display:block;font-size:.95rem;color:#4a3a14;font-weight:600;margin:6px 0 2px}
+.meal-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 4px}
+.meal-tile{background:#fdf6dc;border:2px solid #8a6a2f;color:#4a3a14;border-radius:12px;padding:15px 2px;font-size:.98rem;font-weight:700;text-align:center;line-height:1.15;cursor:pointer}
+.meal-tile.selected{background:linear-gradient(180deg,#d3ab58,#a97f33);color:#241a04;border-color:#5d4718;box-shadow:inset 0 1px 0 rgba(255,255,255,.45)}
+.meal-stamp{width:100%;justify-content:center;margin-top:12px}
+.meal-protein-q{font-size:1rem;font-weight:700;color:#4a3a14;margin:4px 0 10px}
+.meal-protein-chips{display:flex;flex-wrap:wrap;gap:8px}
+.meal-protein-chip{flex:1;min-width:17%;background:#fdf6dc;border:2px solid #8a6a2f;color:#4a3a14;border-radius:12px;padding:13px 2px;font-size:1rem;font-weight:700;text-align:center;cursor:pointer}
+.meal-protein-chip:active{background:linear-gradient(180deg,#d3ab58,#a97f33);color:#241a04;border-color:#5d4718}
 .meal-edit-row{display:flex;flex-wrap:wrap;gap:5px;width:100%;padding-top:6px}
 .meal-portion{border:1px solid rgba(32,36,46,.3);background:transparent;border-radius:999px;padding:4px 10px;font-size:.8rem;cursor:pointer;color:inherit}
 .meal-portion.selected{background:var(--sauge,#7A9B6D);color:#fff;border-color:transparent;font-weight:700}

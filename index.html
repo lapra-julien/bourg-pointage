@@ -237,27 +237,30 @@
       <div id="saisies-okuba-bubble" class="okuba-bubble saisies-bubble hidden" role="status"><span class="okuba-bubble-name">Okuba</span><p id="saisies-okuba-text"></p></div>
     </div>
 
-    <!-- PLANTE : curseur portions + photo -->
+    <!-- PLANTE : photo/ticket en accès direct + pointage manuel par créneau
+         (refonte S6 du joueur, 2026-12-05 : le curseur de portion et la
+         rangée satiété ont disparu ; chaque créneau ouvre une fenêtre de
+         repas types / assiette en tuiles / « Rien mangé ») -->
     <div class="card saisie-card" id="card-plante">
       <img class="okuba-deco-card" src="assets/okuba/okuba-09.png" alt="" aria-hidden="true">
       <h3><img class="pix-icon" src="assets/icons/plate.png" alt="" aria-hidden="true"> Repas <span class="axe-tag plante"><svg class="type-icon" aria-hidden="true"><use href="#type-plante"/></svg>Plante</span></h3>
-      <label class="slider-label">Taille du repas : <strong id="portion-name">Repas normal</strong></label>
-      <input type="range" id="portion-slider" min="1" max="5" step="1" value="3" aria-label="Curseur portions, de frugal à festin">
-      <div class="slider-scale"><span>Frugal</span><span>Léger</span><span>Normal</span><span>Copieux</span><span>Festin</span></div>
-      <div class="chip-row" id="satiety-row">
-        <span class="chip-row-label">Après ce repas :</span>
-        <button class="chip" data-satiety="Pas assez">Pas assez</button>
-        <button class="chip" data-satiety="Juste bien">Juste bien</button>
-        <button class="chip" data-satiety="Trop">Trop</button>
-      </div>
-      <div class="btn-row">
-        <button class="action-btn" id="btn-meal-slider">Tamponner ce repas</button>
+      <div class="btn-row meal-photorow">
         <label class="action-btn photo" for="meal-photo"><img class="pix-icon" src="assets/icons/camera.png" alt="" aria-hidden="true"> Photo du repas</label>
         <input type="file" id="meal-photo" accept="image/*" capture="environment" class="hidden-file">
-        <label class="action-btn ticket" for="meal-ticket-photo">🧾 Envoyer un ticket de caisse</label>
+        <label class="action-btn ticket" for="meal-ticket-photo">🧾 Ticket de caisse</label>
         <input type="file" id="meal-ticket-photo" accept="image/*" class="hidden-file">
       </div>
-      <p class="card-note" id="meal-note">Les repas du jour s'accumulent au journal ci-dessous : le score Plante est calculé sur l'ensemble de la journée, jugé le soir — résultat demain matin. Une photo vaut réponse complète.</p>
+      <span class="meal-manual-label">Pointage manuel</span>
+      <div class="meal-slots" id="meal-slots">
+        <button class="meal-slot" data-meal-slot="matin"><img src="assets/icons/sun-stone.png" alt="" aria-hidden="true">Matin<span class="meal-slot-sub hidden">✓ pointé</span></button>
+        <button class="meal-slot" data-meal-slot="midi"><img src="assets/icons/plate.png" alt="" aria-hidden="true">Midi<span class="meal-slot-sub hidden">✓ pointé</span></button>
+        <button class="meal-slot" data-meal-slot="soir"><img src="assets/icons/moon-stone.png" alt="" aria-hidden="true">Soir<span class="meal-slot-sub hidden">✓ pointé</span></button>
+      </div>
+      <div class="meal-quickrow">
+        <button class="meal-quick" id="btn-meal-snack">＋ Un snack</button>
+        <button class="meal-quick" id="btn-meal-protein">🥤 Boisson protéinée</button>
+      </div>
+      <p class="card-note" id="meal-note">Une photo vaut réponse complète. À la main : touche le repas à pointer — chaque repas vaut 1/3 de la journée. Les repas du jour s'accumulent au journal ci-dessous : le score Plante est calculé sur l'ensemble de la journée, jugé le soir — résultat demain matin.</p>
       <div id="ticket-zone"></div>
     </div>
 
@@ -704,6 +707,36 @@
         <button class="close-btn" id="btn-close-gauge">✕</button>
       </div>
       <div id="gauge-content"></div>
+    </div>
+  </div>
+
+  <!-- ══════════ FENÊTRE REPAS — POINTAGE MANUEL PAR CRÉNEAU (refonte S6, 2026-12-05) ══════════ -->
+  <div id="meal-overlay" class="overlay hidden">
+    <div class="overlay-box">
+      <div class="overlay-head">
+        <h3 id="meal-overlay-title"><img class="pix-icon" src="assets/icons/plate.png" alt="" aria-hidden="true"> Repas — pointage manuel</h3>
+        <button class="close-btn" id="btn-close-meal">✕</button>
+      </div>
+      <div id="meal-overlay-body"></div>
+    </div>
+  </div>
+
+  <!-- ══════════ FENÊTRE BOISSON PROTÉINÉE — GRAMMAGE SEUL (refonte S6, 2026-12-05) ══════════ -->
+  <div id="protein-overlay" class="overlay center hidden">
+    <div class="overlay-box fiche-box">
+      <div class="overlay-head">
+        <h3>🥤 Boisson protéinée</h3>
+        <button class="close-btn" id="btn-close-protein">✕</button>
+      </div>
+      <p class="meal-protein-q">Combien de protéines ?</p>
+      <div class="meal-protein-chips" id="protein-chips">
+        <button class="meal-protein-chip" data-prot="15">15 g</button>
+        <button class="meal-protein-chip" data-prot="20">20 g</button>
+        <button class="meal-protein-chip" data-prot="25">25 g</button>
+        <button class="meal-protein-chip" data-prot="30">30 g</button>
+        <button class="meal-protein-chip" data-prot="40">40 g</button>
+      </div>
+      <p class="card-note">Un toucher et c'est pointé. Les calories, le MJ les estime de son côté — toi, tu ne donnes que les protéines.</p>
     </div>
   </div>
 

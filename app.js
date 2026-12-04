@@ -87,7 +87,7 @@ function defaultPlayer() {
     _fresh: true,          // état créé par défaut, jamais synchronisé : il adopte l'état de la base dès qu'il existe (voir syncPlayerFromMJ)
     openingSeen: false,
     dayLog: [],            // {date, label, potins}
-    meals: [],             // journal des repas du jour : {id, date, label, mode:'curseur'|'photo', portion, cran, satiety, potins, at} — jugés en fin de journée par le MJ (aucun point de jauge immédiat)
+    meals: [],             // journal des repas du jour : {id, date, label, mode:'habituel'|'autre'|'rien'|'proteine'|'photo' (+ anciennes 'curseur'), slot, template/kcal/prot ou tiles/quantite, potins, at} — jugés en fin de journée par le MJ (aucun point de jauge immédiat)
     provisional: null,     // score provisoire écrit par le MJ : {gameDate, kcalEst, proteinEst, mealsCount, updatedAt}
     dayResults: null,      // résultats définitifs de la veille écrits par le MJ : {gameDate, plante, combatProteines, note}
     dayResultsSeen: null,  // gameDate du dayResults déjà marqué « Vu » par le joueur (2026-12-02) — champ propre au joueur, le MJ ne le touche pas : la carte « Résultats d'hier » de l'accueil ne se rend plus pour cette date, définitivement (voir renderDayResults et le filet d'adoption)
@@ -1115,7 +1115,8 @@ const BP_OVERLAY_CLOSE_BTN = {
   "letter-overlay": "#btn-close-letter", "vn-overlay": "#vn-skip", "aparte-overlay": "#ap-close",
   "booster-overlay": "#btn-close-booster", "card-overlay": "#btn-close-cardview",
   "revision-overlay": "#btn-close-revision", "exam-overlay": "#btn-close-exam",
-  "revmodes-overlay": "#btn-close-revmodes"
+  "revmodes-overlay": "#btn-close-revmodes",
+  "meal-overlay": "#btn-close-meal", "protein-overlay": "#btn-close-protein"
 };
 function bpNavCloseOverlay(id) {
   const sel = BP_OVERLAY_CLOSE_BTN[id];
@@ -3399,17 +3400,19 @@ function closeRevision() {
 $("#btn-close-revision").addEventListener("click", closeRevision);
 
 /* ═══════════════ SAISIES ═══════════════ */
+/* PORTIONS ne sert plus qu'à relire les ANCIENNES entrées « curseur »
+   du journal (affichage et correction de portion) : la refonte S6
+   (2026-12-05) a supprimé le curseur et la rangée satiété pour les
+   nouvelles entrées — voir la section Repas ci-dessous. */
 const PORTIONS = ["", "Frugal", "Léger", "Repas normal", "Copieux", "Festin"];
-let selSatiety = null, selEffort = null, selFeeling = null, selConfidence = null;
+let selEffort = null, selFeeling = null, selConfidence = null;
 
-$("#portion-slider").addEventListener("input", e => { $("#portion-name").textContent = PORTIONS[+e.target.value]; });
 function chipSelect(containerSel, attr, cb) {
   $$(containerSel + " .chip").forEach(ch => ch.addEventListener("click", () => {
     $$(containerSel + " .chip").forEach(c => c.classList.remove("selected"));
     ch.classList.add("selected"); cb(ch.dataset[attr]);
   }));
 }
-chipSelect("#satiety-row", "satiety", v => selSatiety = v);
 chipSelect("#feeling-row", "feeling", v => selFeeling = v);
 chipSelect("#confidence-row", "confidence", v => selConfidence = v);
 
@@ -3497,10 +3500,40 @@ function renderSaisieLocks() {
    corrigée), « repas_retrait »
    (entrée supprimée, ses Potins de saisie sont repris). */
 let mealSeq = 0, editingMealId = null;
+/* ── Créneaux repas (refonte S6, 2026-12-05) ──
+   Chaque entrée de repas porte un `slot` : matin / midi / soir /
+   snack. Pour les photos et tickets envoyés depuis la carte, le
+   créneau est déduit de l'heure locale (frontière de journée 04:00 :
+   04:00–10:59 matin, 11:00–16:59 midi, 17:00–03:59 soir). */
+const MEAL_SLOT_LABEL = { matin: "Matin", midi: "Midi", soir: "Soir", snack: "Snack" };
+function currentMealSlot() {
+  const h = new Date().getHours();
+  if (h >= 4 && h < 11) return "matin";
+  if (h >= 11 && h < 17) return "midi";
+  return "soir";
+}
 function mealLabel(m) {
-  return m.mode === "photo"
-    ? "Photo de repas (envoyée au MJ)"
-    : `Repas — ${m.portion.toLowerCase()}${m.satiety ? ", " + m.satiety.toLowerCase() : ""}`;
+  if (m.mode === "photo") return "Photo de repas (envoyée au MJ)";
+  if (m.mode === "habituel") return `${MEAL_SLOT_LABEL[m.slot] || "Repas"} — ${m.templateLabel || "repas habituel"} (≈ ${m.kcal} kcal · ${m.prot} g)`;
+  if (m.mode === "autre") return `${MEAL_SLOT_LABEL[m.slot] || "Repas"} — ${(m.tiles || []).join(", ") || "autre repas"} (${(m.quantite || "Normal").toLowerCase()})`;
+  if (m.mode === "rien") return `${MEAL_SLOT_LABEL[m.slot] || "Repas"} — rien mangé`;
+  if (m.mode === "proteine") return `Boisson protéinée — ${m.prot} g de protéines`;
+  /* anciennes entrées « curseur » (avant la refonte S6) : inchangées */
+  return `Repas — ${(m.portion || "").toLowerCase()}${m.satiety ? ", " + m.satiety.toLowerCase() : ""}`;
+}
+/* État « ✓ pointé » des 3 boutons de créneau de la carte : un créneau
+   est pointé dès qu'une entrée du jour porte son slot (photo, ticket
+   et « rien mangé » compris). Rafraîchi à chaque rendu du journal. */
+function renderMealSlots() {
+  const box = $("#meal-slots");
+  if (!box || !P) return;
+  const today = P.meals.filter(m => m.date === todayStr());
+  box.querySelectorAll("[data-meal-slot]").forEach(btn => {
+    const done = today.some(m => m.slot === btn.dataset.mealSlot);
+    btn.classList.toggle("done", done);
+    const sub = btn.querySelector(".meal-slot-sub");
+    if (sub) sub.classList.toggle("hidden", !done);
+  });
 }
 /* Plafond quotidien des Potins de saisie des repas (audit
    d'équilibrage, 2026-12-01) : seules les 5 PREMIÈRES entrées de la
@@ -3523,7 +3556,16 @@ function addMeal(entry) {
   entry.label = mealLabel(entry);
   P.meals.push(entry);
   if (entry.potins) addPotins(entry.potins, null); // Potins de saisie : immédiats, eux (dans la limite du plafond)
-  logInput("repas", { mealId: entry.id, mode: entry.mode, portion: entry.portion || null, satiety: entry.satiety || null, potins: entry.potins });
+  /* Contrat guetteur (refonte S6) : « habituel » porte ses valeurs
+     EXACTES (kcal/prot du modèle choisi) ; « autre » porte les tuiles
+     et la quantité (le MJ estime) ; « rien » vaut 0/0 et ne compte
+     pas comme un repas ; la boisson protéinée part sous son propre
+     kind `boisson_proteinee` avec le seul grammage (aucun kcal). */
+  if (entry.mode === "proteine") {
+    logInput("boisson_proteinee", { mealId: entry.id, prot: entry.prot, potins: entry.potins });
+  } else {
+    logInput("repas", { mealId: entry.id, mode: entry.mode, slot: entry.slot || null, template: entry.template || null, kcal: entry.kcal != null ? entry.kcal : null, prot: entry.prot != null ? entry.prot : null, tiles: entry.tiles || null, quantite: entry.quantite || null, portion: entry.portion || null, satiety: entry.satiety || null, potins: entry.potins });
+  }
   save(); renderDayLog(); renderMealJournal();
   return entry.potins;
 }
@@ -3560,6 +3602,7 @@ function renderMealJournal() {
       ${editingMealId === m.id ? `<span class="meal-edit-row">${[1, 2, 3, 4, 5].map(c => `<button class="meal-portion${c === m.cran ? " selected" : ""}" data-meal-portion="${m.id}:${c}">${PORTIONS[c]}</button>`).join("")}</span>` : ""}
     </li>`).join("")
     : `<li class="day-log-empty">Aucun repas noté pour l'instant aujourd'hui.</li>`;
+  renderMealSlots(); // l'état « ✓ pointé » des créneaux suit le journal du jour
   renderTickets(); // la zone « Tickets de caisse » vit dans la même carte Repas : elle suit les mêmes rafraîchissements (saisies, lieux, adoption)
 }
 $("#meal-journal").addEventListener("click", e => {
@@ -3604,13 +3647,115 @@ function renderProvisional() {
     <p class="card-note prov-note">Score provisoire — jugement définitif demain matin.</p>`;
 }
 
-$("#btn-meal-slider").addEventListener("click", () => {
-  const cran = +$("#portion-slider").value;
-  const credit = addMeal({ mode: "curseur", portion: PORTIONS[cran], cran, satiety: selSatiety, potins: 2 });
+/* ── Fenêtre de pointage manuel d'un créneau (refonte S6) ──
+   Feuille du bas branchée au bouton Retour système comme tous les
+   overlays (MutationObserver + BP_OVERLAY_CLOSE_BTN). Deux vues :
+   « habituels » (les repas types du créneau, valeurs affichées et
+   appliquées telles quelles par le MJ) et « autre » (l'assiette en
+   tuiles : sélection multiple + quantité). « Rien mangé » valide le
+   créneau à 0. Le snack ouvre directement la vue tuiles. */
+const MEAL_TEMPLATES = {
+  matin: [
+    { id: "matin-habituel", label: "Petit-déjeuner habituel", kcal: 300, prot: 25 },
+    { id: "matin-maison", label: "Petit-déjeuner maison", kcal: 450, prot: 20 },
+    { id: "matin-copieux", label: "Petit-déjeuner copieux", kcal: 600, prot: 30 }
+  ],
+  midi: [
+    { id: "midi-resto", label: "Déjeuner resto", kcal: 850, prot: 55 },
+    { id: "midi-bento", label: "Bento konbini", kcal: 700, prot: 30 },
+    { id: "midi-maison", label: "Déjeuner maison", kcal: 750, prot: 45 },
+    { id: "midi-fastfood", label: "Fast-food", kcal: 1100, prot: 40 }
+  ],
+  soir: [
+    { id: "soir-maison", label: "Dîner maison", kcal: 800, prot: 45 },
+    { id: "soir-resto", label: "Dîner resto", kcal: 950, prot: 50 },
+    { id: "soir-konbini", label: "Dîner konbini", kcal: 650, prot: 30 },
+    { id: "soir-fete", label: "Repas de fête", kcal: 1400, prot: 60 }
+  ]
+};
+const MEAL_TILES = ["Viande", "Poisson", "Œuf", "Fromage / laitage", "Riz / pâtes", "Pain", "Légumes", "Plat tout prêt", "Dessert"];
+const MEAL_QUANTITES = ["Petit", "Normal", "Copieux"];
+let mealOverlayCtx = null; // { slot, view: "habituels"|"autre", tiles: Set, quantite }
+function closeMealOverlay() { $("#meal-overlay").classList.add("hidden"); mealOverlayCtx = null; }
+$("#btn-close-meal").addEventListener("click", closeMealOverlay);
+function openMealOverlay(slot, view) {
+  mealOverlayCtx = { slot, view: view || "habituels", tiles: new Set(), quantite: "Normal" };
+  renderMealOverlay();
+  $("#meal-overlay").classList.remove("hidden");
+}
+function renderMealOverlay() {
+  const ctx = mealOverlayCtx;
+  if (!ctx) return;
+  const title = $("#meal-overlay-title"), body = $("#meal-overlay-body");
+  const slotName = MEAL_SLOT_LABEL[ctx.slot] || "Repas";
+  if (ctx.view === "autre") {
+    title.innerHTML = `<img class="pix-icon" src="assets/icons/plate.png" alt="" aria-hidden="true"> ${slotName} — autre repas`;
+    body.innerHTML = `
+      ${ctx.slot !== "snack" ? `<button class="meal-back" id="meal-ov-back">← Retour aux repas habituels</button>` : ""}
+      <span class="meal-instr">Touche tout ce qu'il y avait dans ce repas :</span>
+      <div class="meal-tiles">${MEAL_TILES.map(t => `<button class="meal-tile${ctx.tiles.has(t) ? " selected" : ""}" data-meal-tile="${t}">${t}</button>`).join("")}</div>
+      <div class="chip-row"><span class="chip-row-label">Quantité :</span>${MEAL_QUANTITES.map(q => `<button class="chip${ctx.quantite === q ? " selected" : ""}" data-meal-quantite="${q}">${q}</button>`).join("")}</div>
+      <button class="action-btn meal-stamp" id="meal-ov-stamp">Tamponner ce repas</button>`;
+    const back = $("#meal-ov-back");
+    if (back) back.addEventListener("click", () => { ctx.view = "habituels"; renderMealOverlay(); });
+    body.querySelectorAll("[data-meal-tile]").forEach(b => b.addEventListener("click", () => {
+      const t = b.dataset.mealTile;
+      if (ctx.tiles.has(t)) ctx.tiles.delete(t); else ctx.tiles.add(t);
+      b.classList.toggle("selected", ctx.tiles.has(t));
+    }));
+    body.querySelectorAll("[data-meal-quantite]").forEach(b => b.addEventListener("click", () => {
+      ctx.quantite = b.dataset.mealQuantite;
+      body.querySelectorAll("[data-meal-quantite]").forEach(x => x.classList.toggle("selected", x === b));
+    }));
+    $("#meal-ov-stamp").addEventListener("click", () => {
+      if (!ctx.tiles.size) { toast("🍽️ Touche au moins un aliment de l'assiette — ou « Rien mangé » si le repas est sauté."); return; }
+      const credit = addMeal({ mode: "autre", slot: ctx.slot, tiles: [...ctx.tiles], quantite: ctx.quantite, potins: 2 });
+      closeMealOverlay();
+      toast(credit
+        ? "🍽️ Repas noté au journal du jour. Le score sera jugé ce soir sur l'ensemble de la journée — résultat demain matin."
+        : "🍽️ Repas noté au journal du jour — Potins de saisie épuisés pour aujourd'hui (5 entrées max) : il comptera quand même pour le jugement de ce soir.");
+    });
+    return;
+  }
+  title.innerHTML = `<img class="pix-icon" src="assets/icons/plate.png" alt="" aria-hidden="true"> ${slotName} — pointage manuel`;
+  body.innerHTML = `
+    ${(MEAL_TEMPLATES[ctx.slot] || []).map(t => `<button class="meal-rowbtn" data-meal-template="${t.id}"><span>${t.label}</span><span class="meal-est">≈ ${t.kcal} kcal · ${t.prot} g de protéines</span></button>`).join("")}
+    <button class="meal-rowbtn meal-autre" id="meal-ov-autre">Autre repas…</button>
+    <button class="meal-rien" id="meal-ov-rien">Rien mangé</button>`;
+  body.querySelectorAll("[data-meal-template]").forEach(b => b.addEventListener("click", () => {
+    const t = (MEAL_TEMPLATES[ctx.slot] || []).find(x => x.id === b.dataset.mealTemplate);
+    if (!t) return;
+    const credit = addMeal({ mode: "habituel", slot: ctx.slot, template: t.id, templateLabel: t.label, kcal: t.kcal, prot: t.prot, potins: 2 });
+    closeMealOverlay();
+    toast(credit
+      ? "🍽️ Repas noté au journal du jour. Le score sera jugé ce soir sur l'ensemble de la journée — résultat demain matin."
+      : "🍽️ Repas noté au journal du jour — Potins de saisie épuisés pour aujourd'hui (5 entrées max) : il comptera quand même pour le jugement de ce soir.");
+  }));
+  $("#meal-ov-autre").addEventListener("click", () => { ctx.view = "autre"; renderMealOverlay(); });
+  $("#meal-ov-rien").addEventListener("click", () => {
+    addMeal({ mode: "rien", slot: ctx.slot, kcal: 0, prot: 0, potins: 0 });
+    closeMealOverlay();
+    toast("🍽️ Créneau noté « rien mangé » — il compte comme pointé, sans aucun jugement.");
+  });
+}
+$$("#meal-slots [data-meal-slot]").forEach(b => b.addEventListener("click", () => openMealOverlay(b.dataset.mealSlot, "habituels")));
+$("#btn-meal-snack").addEventListener("click", () => openMealOverlay("snack", "autre"));
+/* ── Boisson protéinée : le grammage seul (correction définitive du
+   joueur, 2026-12-05) — pas de valeur fixe, pas de calories saisies :
+   une puce de protéines, un toucher, c'est pointé. Plusieurs par
+   jour possibles ; l'entrée se retire du journal comme les repas
+   (repas_retrait). Le MJ ajoute les protéines exactement et estime
+   les calories (≈ 6 kcal par gramme de protéine). Jamais proscrite. */
+$("#btn-meal-protein").addEventListener("click", () => { $("#protein-overlay").classList.remove("hidden"); });
+$("#btn-close-protein").addEventListener("click", () => { $("#protein-overlay").classList.add("hidden"); });
+$$("#protein-chips [data-prot]").forEach(b => b.addEventListener("click", () => {
+  const prot = +b.dataset.prot;
+  const credit = addMeal({ mode: "proteine", slot: null, prot, potins: 1 });
+  $("#protein-overlay").classList.add("hidden");
   toast(credit
-    ? "🍽️ Repas noté au journal du jour. Le score sera jugé ce soir sur l'ensemble de la journée — résultat demain matin."
-    : "🍽️ Repas noté au journal du jour — Potins de saisie épuisés pour aujourd'hui (5 entrées max) : il comptera quand même pour le jugement de ce soir.");
-});
+    ? `🥤 Boisson protéinée pointée — ${prot} g de protéines ajoutés à ta journée.`
+    : `🥤 Boisson protéinée notée — ${prot} g de protéines (Potins de saisie épuisés pour aujourd'hui, 5 entrées max).`);
+}));
 /* Photo de repas : la photo part RÉELLEMENT au MJ (correctif du
    2026-12-04 — avant, le handler créait l'entrée et affichait
    « Photo reçue ! » sans jamais lire ni transmettre le fichier :
@@ -3629,7 +3774,7 @@ $("#meal-photo").addEventListener("change", async e => {
   let dataUrl;
   try { dataUrl = await resizeImageToDataUrl(file, 1200, 0.8); }
   catch (err) { toast("📷 La photo n'a pas pu être envoyée — réessaie, ou envoie-la directement dans le chat."); return; }
-  const entry = { mode: "photo", portion: null, cran: null, satiety: null, potins: 3 };
+  const entry = { mode: "photo", slot: currentMealSlot(), portion: null, cran: null, satiety: null, potins: 3 };
   const credit = addMeal(entry);
   logInput("repas_photo", { mealId: entry.id, photoDataUrl: dataUrl, at: entry.at });
   toast(credit
