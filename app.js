@@ -5397,8 +5397,237 @@ function lieuGaugeAxis(id, meta) {
   if (id === "moulin" && MJ && MJ.gauges && MJ.gauges.electrik) return "electrik"; // Moulin : la carte n'apparaît que l'axe débloqué
   return null;
 }
+/* ── PIÈCE DES RÉSIDENTS (demande du joueur, validée sur maquettes
+   le 2026-12-04 — « Ouh c'est très très bien ») ────────────────
+   En bas de chaque écran de lieu À AXE, une fenêtre-diorama montre
+   la pièce du lieu — son intérieur illustré, recadré au niveau du
+   sol — où les résidents DE CET AXE se promènent. Peuplement 100 %
+   piloté par les données : fiches `axis` + statut « resident » de
+   MJ.residents (même source et même filtre que le Registre,
+   l'overworld et « Habitants présents ») — un départ quitte la
+   pièce, une arrivée y entre, sans aucun code à toucher. Les 9
+   lieux d'axe sont branchés DÈS MAINTENANT (les 4 de départ, le
+   Moulin et les 4 pièces de la maison) : le jour où un axe se
+   débloque (jauge posée dans MJ.gauges), son écran de lieu rend
+   sa pièce immédiatement, marcheurs, grille et bulles compris.
+   GRILLE DE SOL (exigence ferme du joueur, 2026-12-04) : chaque
+   lieu a sa zone de sol marchable PLACE_FLOOR, CALÉE SUR
+   L'ILLUSTRATION de son intérieur (assets/interieurs/<lieu>.webp,
+   2240×1120, affichée en cover dans la bande) — cibles tirées dans
+   la zone ET positions bornées durement à chaque pas : les pieds
+   d'un marcheur ne peuvent JAMAIS sortir du sol réel de l'image
+   (ni mur, ni meuble, ni eau, ni décor vertical). x = centre du
+   marcheur en % de la largeur de la bande ; y = ligne des PIEDS
+   en % de la hauteur de la bande ; bg = le background-position qui
+   amène le sol de l'illustration dans la bande. */
+const PLACE_FLOOR = {
+  dojo:         { bg: "50% 84%", xMin: 4,  xMax: 96, yMin: 58, yMax: 70 }, // plateau de tatamis : devant les équipements du fond, derrière la fosse centrale creusée au premier plan
+  jardins:      { bg: "50% 88%", xMin: 33, xMax: 58, yMin: 66, yMax: 96 }, // allée pavée centrale de la serre, de la fontaine aux bacs — établi à gauche, plantations à droite
+  source:       { bg: "50% 94%", xMin: 4,  xMax: 96, yMin: 87, yMax: 97 }, // plancher de bois au premier plan, devant le bord de pierres du bassin (jamais dans l'eau)
+  bibliotheque: { bg: "50% 90%", xMin: 4,  xMax: 96, yMin: 79, yMax: 96 }, // parquet au premier plan, devant tables, fauteuils et piles de livres
+  moulin:       { bg: "50% 92%", xMin: 4,  xMax: 96, yMin: 85, yMax: 97 }, // plancher clair au premier plan, devant les établis et la machine centrale
+  chambre:      { bg: "50% 92%", xMin: 4,  xMax: 96, yMin: 85, yMax: 97 }, // tapis et parquet au premier plan, devant le lit
+  atelier:      { bg: "50% 94%", xMin: 4,  xMax: 96, yMin: 87, yMax: 97 }, // dalles au premier plan, devant les établis et la caisse à outils
+  salon:        { bg: "50% 92%", xMin: 4,  xMax: 96, yMin: 85, yMax: 97 }, // grand tapis au premier plan, devant la table basse et les canapés
+  cuisine:      { bg: "50% 94%", xMin: 3,  xMax: 58, yMin: 87, yMax: 97 }  // dalles côté meubles et four, à gauche de la table de préparation qui occupe le premier plan droit
+};
+const ROOM_STRIP_H = 124;   // px CSS — la hauteur validée des maquettes (~15 % de l'écran)
+const ROOM_SPRITE_K = 0.62; // taille des planches HGSS dans la pièce (drawH du village, relevé d'un cran comme les maquettes)
+const ROOM_BUBBLE_EXT = 190; // px de couche virtuelle au-dessus de la bande : la bulle y vit sans être rognée par le clip du diorama
+let roomAnim = null;        // { strip, cfg, walkers, raf, lastTs, reduced, layer } — une seule pièce animée à la fois
+let roomBubbleTimer = null, roomBubbleBusy = false;
+
+function stopRoomAnim() {
+  if (roomAnim) { cancelAnimationFrame(roomAnim.raf); roomAnim = null; }
+  clearTimeout(roomBubbleTimer); roomBubbleBusy = false;
+}
+/* Résidents présents dans la pièce d'un axe : même filtre que
+   lieuPresenceHTML et initWalkers (statut calculé « resident » —
+   ni « parti », ni en mission). */
+function roomResidents(axis) {
+  return (MJ.residents || []).filter(r => r.axis === axis && residentStatus(r.id) === "resident");
+}
+function attachRoomSheet(rw) {
+  if (!hgssSheets || !hgssSheets[rw.dex]) { if (rw.sheet) { rw.sheet = null; renderRoomSprite(rw); } return; }
+  // La taille se recalcule ICI, depuis le drawH de l'index : au
+  // montage, l'index n'est pas toujours déjà chargé (base de repli),
+  // et un marcheur ne doit pas garder une taille de repli une fois
+  // sa planche connue.
+  rw.base = Math.round((hgssSheets[rw.dex].drawH || 120) * ROOM_SPRITE_K);
+  if (rw.sheet && rw.sheet.dex === rw.dex) { renderRoomSprite(rw); return; }
+  rw.sheet = { dex: rw.dex };
+  renderRoomSprite(rw);
+}
+/* Contenu du sprite d'un marcheur de pièce : planche HGSS si elle
+   existe (même repli qu'au village), sinon le sprite statique
+   Émeraude — jamais d'erreur, jamais de requête vers un fichier
+   absent (la disponibilité vient de l'index, comme au village). */
+function renderRoomSprite(rw) {
+  const spr = rw.spr;
+  spr.style.width = rw.base + "px";
+  spr.style.height = rw.base + "px";
+  if (rw.sheet) {
+    spr.style.backgroundImage = `url("${HGSS_DIR}${rw.dex}.png")`;
+    if (rw.imgEl) { rw.imgEl.remove(); rw.imgEl = null; }
+  } else {
+    spr.style.backgroundImage = "none";
+    if (!rw.imgEl) {
+      const im = document.createElement("img");
+      im.className = "room-walker-img"; im.alt = ""; im.draggable = false;
+      spr.appendChild(im); rw.imgEl = im;
+    }
+    rw.imgEl.src = villageSprite(rw.dex);
+    rw.imgEl.style.height = Math.round(rw.base * 0.8) + "px";
+  }
+  rw.frameKey = ""; // force la repeinture complète au prochain pas
+}
+/* Pose un marcheur : position (pieds), profondeur (échelle douce :
+   plus bas dans la bande de sol = un peu plus grand, comme une
+   perspective), frame HGSS du moment (mêmes règles qu'au village,
+   via hgssFrameFor). Les data-feet-* exposent les pieds pour les
+   tests de non-dépassement du sol. */
+function paintRoomWalker(rw, cfg) {
+  const t = (rw.y - cfg.yMin) / Math.max(1, cfg.yMax - cfg.yMin); // 0 = fond de la pièce, 1 = devant
+  const scale = 0.86 + 0.16 * t;
+  rw.el.style.left = rw.x + "%";
+  rw.el.style.top = rw.y + "%";
+  rw.el.style.zIndex = String(10 + Math.round(t * 10));
+  rw.el.dataset.feetX = rw.x.toFixed(2);
+  rw.el.dataset.feetY = rw.y.toFixed(2);
+  rw.shadow.style.width = Math.round(rw.base * 0.6 * scale) + "px";
+  let pos = null, flip = false;
+  if (rw.sheet) { const f = hgssFrameFor(rw); pos = `${f.col * 100}% ${(f.row * 100 / 3).toFixed(3)}%`; flip = f.flip; }
+  const key = (pos || "img") + "|" + flip + "|" + scale.toFixed(3);
+  if (key === rw.frameKey) return;
+  rw.frameKey = key;
+  if (pos) rw.spr.style.backgroundPosition = pos;
+  rw.spr.style.transform = `translateX(-50%) scale(${flip ? -scale : scale}, ${scale})`;
+}
+function makeRoomWalker(r, cfg, i, n) {
+  const el = document.createElement("button");
+  el.type = "button"; el.className = "room-walker"; el.dataset.rid = r.id;
+  el.setAttribute("aria-label", r.name);
+  const shadow = document.createElement("span"); shadow.className = "room-walker-shadow";
+  const spr = document.createElement("span"); spr.className = "room-walker-sprite";
+  el.append(shadow, spr);
+  const drawH = (hgssSheets && hgssSheets[r.dex] && hgssSheets[r.dex].drawH) || 120;
+  const rw = {
+    id: r.id, dex: r.dex, name: r.name, el, spr, shadow, imgEl: null, sheet: null, frameKey: "",
+    base: Math.round(drawH * ROOM_SPRITE_K),
+    x: cfg.xMin + (n === 1 ? 0.5 : (i + 0.5) / n) * (cfg.xMax - cfg.xMin),
+    y: cfg.yMin + (n === 1 ? 0.6 : 0.1 + ((i * 37) % 10) / 10 * 0.8) * (cfg.yMax - cfg.yMin),
+    tx: 0, ty: 0, wait: 300 + i * 500, dir: i % 2 ? "gauche" : "droite", moving: false, phase: 0
+  };
+  rw.tx = rw.x; rw.ty = rw.y;
+  attachRoomSheet(rw); renderRoomSprite(rw);
+  el.addEventListener("click", () => onRoomWalkerClick(rw));
+  return rw;
+}
+/* Balade bornée : cibles tirées DANS la grille, déplacement doux,
+   et clamp dur à chaque pas — un pied ne sort jamais de la zone,
+   par construction. Direction et phase déduites du déplacement
+   réel, exactement comme les marcheurs du village. */
+function stepRoom(ts) {
+  const A = roomAnim; if (!A) return;
+  if (!A.strip.isConnected || $("#screen-lieu").classList.contains("hidden")) { stopRoomAnim(); return; }
+  const dt = Math.min(50, ts - (A.lastTs || ts)); A.lastTs = ts;
+  const cfg = A.cfg, W = A.strip.clientWidth || 360, H = ROOM_STRIP_H;
+  for (const rw of A.walkers) {
+    if (rw.wait > 0) { rw.wait -= dt; rw.moving = false; }
+    else {
+      const dxPx = (rw.tx - rw.x) * W / 100, dyPx = (rw.ty - rw.y) * H / 100;
+      const dist = Math.hypot(dxPx, dyPx);
+      if (dist < 1.5) { // arrivé : pause, puis nouvelle cible dans la grille
+        rw.moving = false;
+        rw.wait = 1400 + Math.random() * 3400;
+        rw.tx = cfg.xMin + Math.random() * (cfg.xMax - cfg.xMin);
+        rw.ty = cfg.yMin + Math.random() * (cfg.yMax - cfg.yMin);
+      } else {
+        const step = Math.min(34 * dt / 1000, dist); // ~34 px/s : une balade tranquille
+        const sx = dxPx / dist * step, sy = dyPx / dist * step;
+        rw.x += sx * 100 / W; rw.y += sy * 100 / H;
+        rw.x = Math.min(cfg.xMax, Math.max(cfg.xMin, rw.x)); // BORNES DURES de la grille de sol
+        rw.y = Math.min(cfg.yMax, Math.max(cfg.yMin, rw.y));
+        rw.moving = true;
+        rw.phase = (rw.phase || 0) + step / 30;
+        if (Math.abs(sx) >= Math.abs(sy)) rw.dir = sx > 0 ? "droite" : "gauche";
+        else rw.dir = sy > 0 ? "bas" : "haut";
+      }
+    }
+    paintRoomWalker(rw, cfg);
+  }
+  A.raf = requestAnimationFrame(stepRoom);
+}
+/* Clic sur un marcheur de la pièce : LA bulle de relation de
+   l'overworld — même fonction (relationPhraseFor, déterministe
+   par jour + Pokémon + cible), même boîte DS, même séquence
+   (bulle 3 s, puis la fiche). La réplique est donc strictement la
+   même au village et dans la pièce, toute la journée. La bulle
+   vit dans une couche qui déborde au-dessus de la bande (le clip
+   du diorama ne peut pas la rogner) et passe par fitVillageBubble,
+   la protection anti-rognage du village. */
+function onRoomWalkerClick(rw) {
+  if (roomBubbleBusy) return;
+  const info = relationPhraseFor(rw.id);
+  const A = roomAnim;
+  const b = A && A.layer ? A.layer.querySelector(".room-bubble") : null;
+  if (!info || !b) { openFiche(rw.id); return; }
+  roomBubbleBusy = true;
+  b.querySelector(".okuba-bubble-name").textContent = rw.name;
+  b.querySelector("p").textContent = info.text;
+  const layerH = ROOM_STRIP_H + ROOM_BUBBLE_EXT;
+  const t = (rw.y - A.cfg.yMin) / Math.max(1, A.cfg.yMax - A.cfg.yMin);
+  const sizePx = rw.base * (0.86 + 0.16 * t) * 0.82; // hauteur visible du sprite (le frame HGSS a des marges)
+  const feetPx = rw.y / 100 * ROOM_STRIP_H;
+  b.style.left = rw.x + "%";
+  b.style.top = ((ROOM_BUBBLE_EXT + feetPx - sizePx - 8) / layerH * 100) + "%";
+  b.classList.remove("hidden");
+  fitVillageBubble(b, ((ROOM_BUBBLE_EXT + feetPx + 12) / layerH * 100)); // jamais rognée : bascule sous le sprite si la place manque au-dessus
+  clearTimeout(roomBubbleTimer);
+  roomBubbleTimer = setTimeout(() => { b.classList.add("hidden"); roomBubbleBusy = false; openFiche(rw.id); }, 3000);
+}
+/* Monte la pièce en dernier élément de l'écran de lieu (juste
+   au-dessus du « Retour au village » statique). Conditions, toutes
+   pilotées par les données : lieu d'axe connu (LIEU_POKEDEX_AXIS),
+   grille calibrée, axe DÉBLOQUÉ (jauge présente) et écran non
+   verrouillé. Aucun résident de l'axe → la pièce s'affiche vide,
+   en silence. */
+function mountRoomStrip(lieuId, roomLocked) {
+  const axis = LIEU_POKEDEX_AXIS[lieuId];
+  const cfg = PLACE_FLOOR[lieuId];
+  if (!axis || !cfg || roomLocked || !axisUnlocked(axis)) return;
+  const body = $("#lieu-body"); if (!body) return;
+  const strip = document.createElement("div");
+  strip.className = "room-strip"; strip.id = "room-strip";
+  const clip = document.createElement("div"); clip.className = "room-strip-clip";
+  const bg = document.createElement("div"); bg.className = "room-strip-bg";
+  bg.style.backgroundImage = `url("assets/interieurs/${lieuId}.webp")`;
+  bg.style.backgroundPosition = cfg.bg;
+  const shade = document.createElement("div"); shade.className = "room-strip-shade";
+  clip.append(bg, shade);
+  strip.appendChild(clip);
+  const residents = roomResidents(axis);
+  const walkers = residents.map((r, i) => {
+    const rw = makeRoomWalker(r, cfg, i, residents.length);
+    clip.appendChild(rw.el);
+    paintRoomWalker(rw, cfg);
+    return rw;
+  });
+  const layer = document.createElement("div"); layer.className = "room-bubble-layer";
+  layer.innerHTML = `<div class="okuba-bubble relation-bubble room-bubble hidden" role="status"><span class="okuba-bubble-name"></span><p></p></div>`;
+  strip.appendChild(layer);
+  body.appendChild(strip);
+  const reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  roomAnim = { strip, cfg, walkers, raf: 0, lastTs: 0, reduced, layer };
+  if (!reduced) roomAnim.raf = requestAnimationFrame(stepRoom); // reduced-motion : les marcheurs restent posés dans la pièce, debout
+  getHgssSheets().then(() => { // planches arrivées après le montage : les marcheurs les adoptent
+    if (roomAnim && roomAnim.strip === strip) roomAnim.walkers.forEach(rw => { attachRoomSheet(rw); paintRoomWalker(rw, cfg); });
+  });
+}
+
 function openLieu(id) {
   restoreLieuPanels();
+  stopRoomAnim();
   const meta = lieuMetaFor(id);
   const nom = lieuNom(id);
   const roomLocked = !!(meta.piece && !axisUnlocked(meta.axis)); // pièce dont l'axe n'est pas encore débloqué : écran d'état verrouillé, ni jauge ni panneau
@@ -5614,6 +5843,7 @@ function openLieu(id) {
     wrap.querySelector("#lieu-back-maison").addEventListener("click", () => openLieu("maisonJoueur"));
   }
   showScreen("lieu");
+  mountRoomStrip(id, roomLocked); // PIÈCE DES RÉSIDENTS : dernier élément de l'écran, juste au-dessus du « Retour au village » (no-op hors lieu d'axe débloqué)
 }
 /* ── Puce Okuba de l'écran des saisies (POINTEUSE DIRECTE,
    2026-12-02) ───────────────────────────────────────────────────
@@ -7493,7 +7723,23 @@ function visibleGalleryPhotos() {
   if (!P || !Array.isArray(P.gallery)) return [];
   const hiddenPhotos = hiddenEventPhotoIds();
   const del = galleryDeletedSet();
-  return P.gallery.filter(ph => ph && !hiddenPhotos.has(ph.id) && !del.has(ph.id));
+  /* TRI D'AFFICHAGE (demande du joueur, 2026-12-04) : les photos les
+     plus RÉCENTES d'abord — en descendant, on remonte le temps. Tri
+     de RENDU seulement : le tableau stocké P.gallery garde son ordre
+     d'ajout (le MJ y ajoute des entrées et s'appuie sur les ids, pas
+     sur l'ordre). Date décroissante (champ `date`, repli
+     `createdAt`) ; à date égale, l'entrée ajoutée le plus récemment
+     (fin de tableau) passe d'abord ; sans date lisible, la photo est
+     traitée comme la plus ancienne. */
+  return P.gallery
+    .map((ph, i) => ({ ph, i }))
+    .filter(({ ph }) => ph && !hiddenPhotos.has(ph.id) && !del.has(ph.id))
+    .sort((a, b) => {
+      const ta = Date.parse(a.ph.date || a.ph.createdAt || "") || 0;
+      const tb = Date.parse(b.ph.date || b.ph.createdAt || "") || 0;
+      return (tb - ta) || (b.i - a.i);
+    })
+    .map(({ ph }) => ph);
 }
 function renderGalerie() {
   const box = $("#galerie-body");
