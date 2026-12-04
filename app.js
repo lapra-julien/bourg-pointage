@@ -5888,11 +5888,10 @@ function switchVTab(name) {
   if (name === "souvenirs") renderSouvenirs();
   if (name === "registre") renderVillagePanels();
 }
-$$(".vtab").forEach(t => t.addEventListener("click", () => {
-  // l'onglet Boutique ouvre désormais l'ÉCRAN DE LIEU de la Boutique (sans la carte)
-  if (t.dataset.vtab === "boutique") openLieu("boutique");
-  else switchVTab(t.dataset.vtab);
-}));
+// Depuis le 2026-12-05, il n'y a plus d'onglet « boutique » : le
+// bouton « Le Bazar » du village a été retiré (demande du joueur) ;
+// le Bazar s'ouvre par la carte (bâtiment) ou la pastille Potins.
+$$(".vtab").forEach(t => t.addEventListener("click", () => switchVTab(t.dataset.vtab)));
 /* ═══════════════ JALONS DE VIE : CHECKLIST DES FICHES (2026-12-01) ═══════════════
    Règles adoptées par le joueur : chaque habitant avance vers deux
    jalons (Jalon 1 — Maîtrise, Jalon 2 — Apogée), affichés EN CHIFFRES
