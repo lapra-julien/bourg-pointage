@@ -908,6 +908,11 @@
     <div class="vn-stage aparte-stage">
       <div class="curtain left"></div>
       <div class="curtain right"></div>
+      <!-- Fond « bureau de l'Institut » des scènes de Bilan
+           hebdomadaire : calque affiché par playBilan seulement si
+           assets/bilan/bureau-institut.webp existe (repli : fond
+           de scène habituel) ; masqué à chaque nouvelle scène. -->
+      <div id="ap-bg" class="ap-bg hidden"></div>
       <div id="ap-event-banner" class="ap-event-banner hidden">★ Événement ★</div>
       <img id="ap-art-left" class="vn-art left hidden" alt="">
       <img id="ap-art-right" class="vn-art right hidden" alt="">
@@ -920,6 +925,24 @@
         <img id="ap-photo-img" alt="Photo souvenir">
         <p class="ap-photo-caption">Photo ajoutée à la galerie</p>
       </div>
+      <!-- Panneau COURBE du Bilan hebdomadaire (2026-12-05,
+           forme plein écran validée — APERCU-3) : affiché par le
+           lecteur sur une ligne de speaker « courbe » — grand
+           panneau lavande « Depuis le tout début » avec la courbe
+           de poids en SVG (tracée par bilanChartSVG depuis les
+           pesées, marqueurs de paliers dérivés du poids de
+           départ) ; masqué pour toute autre ligne. -->
+      <div id="ap-chart" class="ap-chart hidden">
+        <div class="ap-chart-head">Depuis le tout début</div>
+        <div class="ap-chart-body" id="ap-chart-body"></div>
+        <div class="ap-chart-foot">Suivi du poids — objectif progressif</div>
+      </div>
+      <!-- Chip DONNÉES du Bilan hebdomadaire (forme validée —
+           APERCU-2) : posé par le lecteur sur une ligne de
+           speaker « donnees » (items), en bas à droite du
+           plateau ; reste visible jusqu'à la prochaine ligne
+           « donnees » (items vide = masqué). -->
+      <div id="ap-data" class="ap-data hidden"><span class="ap-data-ico" aria-hidden="true">📊</span><span class="ap-data-items" id="ap-data-items"></span></div>
       <div class="vn-box" id="ap-box">
         <div class="vn-name" id="ap-name"></div>
         <p class="vn-text" id="ap-text"></p>

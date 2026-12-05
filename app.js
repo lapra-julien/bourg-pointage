@@ -129,6 +129,7 @@ function defaultPlayer() {
     departAnnounced: null, // DÉPART ANNONCÉ (2026-12-03, amendement joueur) — suivi LOCAL de l'annonce : { axis, residentId, at } posé par l'appli à l'émission du choix de départ (emitDepartChoice, en même temps que le filet reserveChoiceSent) ; il survit au solde du choix en attente côté MJ (réserveChoiceSent, lui, s'efface alors) et ne s'efface que lorsque l'entrée readyDepartures CORRESPONDANTE arrive (departedId apparié — voir le filet d'adoption et renderDepartureCard) : tant qu'il est présent sans scène livrée, l'accueil affiche la carte « Départ annoncé » (état en préparation, aucun bouton de scène). Cas newcomerLeft : l'entrée livrée peut n'avoir AUCUN script (confirmText seul) — l'annonce s'efface pareil et le petit mot s'affiche directement, sans état « annoncé » prolongé.
     readyDepartures: [],   // SCÈNES D'ÉCHANGE / DÉPARTS (2026-12-03) — scènes livrées par le guetteur quand un départ est appliqué : {id, departedId, departedName, arrivedId, arrivedName, newcomerLeft, confirmText, script:{lines:[...]}, readyAt, watched} — l'appli ne pose que le drapeau watched ; filet d'adoption par union par id, watched local prioritaire (même patron que readyVisites).
     readyArrivals: [],     // SCÈNES D'INTRODUCTION DES ARRIVÉES (2026-12-05, demande du joueur) — chaque arrivée (jauge ou ambassadeur de Grand Chantier) s'accompagne d'une scène d'accueil livrée par le guetteur : {id, residentId, residentName, axis, title, script:{title, lines, pair}, readyAt, watched} — l'appli ne pose que le drapeau watched ; carte d'accueil « Un nouvel habitant est arrivé ! » tant qu'une entrée n'est pas watched, rejeu ensuite ; filet d'adoption par union par id, watched local prioritaire (même patron que readyDepartures).
+    readyBilans: [],       // BILANS HEBDOMADAIRES (2026-12-05, validés par le joueur) — rapport « façon Pokémon Sleep » déposé chaque lundi par le guetteur : {id, weekLabel, title, script:{title, lines}, chart:{points:[{d, kg}], startKg}|null, focus:{sante, social}, readyAt, watched} — scène VN d'Élise et Romain (Institut Sommeil & Vie), courbe de poids affichée DANS la scène (speaker « courbe »), panneaux de données persistants (speaker « donnees », items) ; l'appli ne pose que le drapeau watched ; carte d'accueil tant qu'un bilan n'est pas regardé, encadré « Focus de la semaine » (focus du plus récent) sur l'accueil, puis Archives « Carnet de santé » ; filet d'adoption par union par id, watched local prioritaire (même patron que readyArrivals). Aucune récompense, jamais.
     mailboxLetters: [],    // BOÎTE AUX LETTRES (2026-12-03) — lettres des partis livrées par le guetteur : {id, departId, fromId, fromName, numero (1|2|3), title, text, deliveredAt, read} — l'appli ne pose que le drapeau read ; filet d'adoption par union par id, read local prioritaire.
     readyVisites: [],      // VISITES SURPRISE (2026-12-03) — visites de PNJ livrées par le MJ : {id, npcId, npcName, milestoneKg, npcSprite, script:{title, lines}, gift:{kind:"standard"}|{kind:"voucher", voucherId}, readyAt, watched} — l'appli ne pose que le drapeau watched ; carte d'accueil sans nom de PNJ tant qu'une visite n'est pas watched ; après visionnage, rejouable depuis l'album de souvenirs
     feteVouchers: [],      // BONS DE FÊTE GRATUITE (2026-12-03) — bons offerts lors des visites surprise à palier multiple de 4 kg : {id, npcId, npcName, milestoneKg, receivedAt} — échangés à la Boutique contre une Fête gratuite (feteRequest price 0, invité = le PNJ du bon)
@@ -150,7 +151,7 @@ function defaultPlayer() {
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!("feteRequest" in P)) P.feteRequest = null; if (!("chantierChoice" in P)) P.chantierChoice = null; if (!("reserveChoiceSent" in P)) P.reserveChoiceSent = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!Array.isArray(P.readyFetes)) P.readyFetes = []; if (!Array.isArray(P.readyVisites)) P.readyVisites = []; if (!Array.isArray(P.readyDepartures)) P.readyDepartures = []; if (!Array.isArray(P.readyArrivals)) P.readyArrivals = []; if (!Array.isArray(P.mailboxLetters)) P.mailboxLetters = []; if (!Array.isArray(P.feteVouchers)) P.feteVouchers = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [], reserveDeleted: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!Array.isArray(P.quiz.reserveDeleted)) P.quiz.reserveDeleted = []; if (!("shopSelection" in P)) P.shopSelection = null; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; P.aparteDay = normAparteDay(P.aparteDay); return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!("feteRequest" in P)) P.feteRequest = null; if (!("chantierChoice" in P)) P.chantierChoice = null; if (!("reserveChoiceSent" in P)) P.reserveChoiceSent = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!Array.isArray(P.readyFetes)) P.readyFetes = []; if (!Array.isArray(P.readyVisites)) P.readyVisites = []; if (!Array.isArray(P.readyDepartures)) P.readyDepartures = []; if (!Array.isArray(P.readyArrivals)) P.readyArrivals = []; if (!Array.isArray(P.readyBilans)) P.readyBilans = []; if (!Array.isArray(P.mailboxLetters)) P.mailboxLetters = []; if (!Array.isArray(P.feteVouchers)) P.feteVouchers = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [], reserveDeleted: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!Array.isArray(P.quiz.reserveDeleted)) P.quiz.reserveDeleted = []; if (!("shopSelection" in P)) P.shopSelection = null; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; P.aparteDay = normAparteDay(P.aparteDay); return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -371,6 +372,7 @@ async function syncPlayerFromMJ() {
     const prevReadyVisites = Array.isArray(P && P.readyVisites) ? P.readyVisites : [];
     const prevReadyDepartures = Array.isArray(P && P.readyDepartures) ? P.readyDepartures : [];
     const prevReadyArrivals = Array.isArray(P && P.readyArrivals) ? P.readyArrivals : [];
+    const prevReadyBilans = Array.isArray(P && P.readyBilans) ? P.readyBilans : [];
     const prevDepartAnnounced = (P && P.departAnnounced && typeof P.departAnnounced === "object") ? P.departAnnounced : null;
     const prevMailboxLetters = Array.isArray(P && P.mailboxLetters) ? P.mailboxLetters : [];
     const prevFeteVouchers = Array.isArray(P && P.feteVouchers) ? P.feteVouchers : [];
@@ -414,6 +416,7 @@ async function syncPlayerFromMJ() {
     if (!Array.isArray(P.readyVisites)) P.readyVisites = [];
     if (!Array.isArray(P.readyDepartures)) P.readyDepartures = [];
     if (!Array.isArray(P.readyArrivals)) P.readyArrivals = [];
+    if (!Array.isArray(P.readyBilans)) P.readyBilans = [];
     if (!Array.isArray(P.mailboxLetters)) P.mailboxLetters = [];
     if (!Array.isArray(P.feteVouchers)) P.feteVouchers = [];
     if (!("event" in P)) P.event = null;
@@ -751,6 +754,16 @@ async function syncPlayerFromMJ() {
       const ra = P.readyArrivals.find(a => a && a.id === la.id);
       if (!ra) P.readyArrivals.push(la);
       else if (la.watched && !ra.watched) ra.watched = true;
+    }
+    /* Filet « Bilans hebdomadaires » (2026-12-05) : union par id
+       des bilans livrés — le watched local gagne, les entrées
+       locales absentes de l'état adopté sont conservées (même
+       patron que les scènes d'introduction). */
+    for (const lb of prevReadyBilans) {
+      if (!lb || !lb.id) continue;
+      const rb = P.readyBilans.find(b => b && b.id === lb.id);
+      if (!rb) P.readyBilans.push(lb);
+      else if (lb.watched && !rb.watched) rb.watched = true;
     }
     /* Filet « Départ annoncé » (2026-12-03) : l'annonce locale
        survit à l'adoption (état adopté basé sur un instantané
@@ -1444,6 +1457,8 @@ function renderHome() {
   renderDepartChoiceCard();
   renderDepartureCard();
   renderArrivalCard();
+  renderBilanCard();
+  renderBilanFocus();
   renderMailboxCard();
   renderEventBanner();
   renderDayResults();
@@ -7923,6 +7938,116 @@ function playArrival(id) {
   playScriptObject(sc, "Arrivée au village", null, "Arrivée au village");
 }
 
+/* ── BILAN HEBDOMADAIRE (2026-12-05) ─────────────────────────
+   Rapport « façon Pokémon Sleep » déposé chaque lundi par le
+   guetteur dans P.readyBilans : scène VN d'Élise (corps &
+   habitudes) et Romain (social & moral), de l'Institut Sommeil
+   & Vie, avec la courbe de poids affichée DANS la scène (lignes
+   de speaker « courbe », voir le lecteur). Carte d'accueil tant
+   qu'un bilan n'est pas regardé ; après visionnage, la carte
+   disparaît et le bilan vit dans les Archives, section
+   « Carnet de santé ». Aucune récompense : l'appli ne pose que
+   le drapeau watched (même patron que les arrivées). */
+function bilanPret() {
+  return (P.readyBilans || []).find(b => b && !b.watched && !readyEntryArchived(b)) || null;
+}
+function ensureBilanContainer() {
+  let el = $("#home-bilan-card");
+  if (el) return el;
+  el = document.createElement("div");
+  el.id = "home-bilan-card";
+  el.className = "home-aparte-card home-bilan-card hidden";
+  el.setAttribute("aria-label", "Bilan hebdomadaire");
+  const anchor = $("#home-arrival-card") || $("#home-departure-card") || $("#home-visite-card") || $("#home-return-card") || $("#home-reserve-card");
+  if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(el, anchor.nextSibling);
+  else { const home = $("#screen-home"); if (home) home.appendChild(el); }
+  return el;
+}
+function renderBilanCard() {
+  if (!P || !MJ) return;
+  const card = ensureBilanContainer();
+  const b = bilanPret();
+  if (!b) { card.classList.add("hidden"); card.innerHTML = ""; return; }
+  // Forme validée par le joueur (APERCU-1) : carte lavande
+  // « Institut » — emblème lune + étoile, portraits ronds des deux
+  // rapporteurs (sprites détourés dans des médaillons lavande ;
+  // repli 🌙 si le fichier n'est pas encore là), titre, semaine,
+  // bouton de lecture.
+  card.innerHTML = `
+    <span class="bilan-card-emblem" aria-hidden="true">🌙<span class="bilan-card-star">★</span></span>
+    <span class="bilan-portraits" aria-hidden="true">
+      <span class="bilan-portrait">🌙<img src="assets/bilan/romain-neutre.webp" alt="" loading="lazy" onerror="this.remove()"></span>
+      <span class="bilan-portrait">🌙<img src="assets/bilan/elise-neutre.webp" alt="" loading="lazy" onerror="this.remove()"></span>
+    </span>
+    <strong class="bilan-card-title">Ton bilan de la semaine est prêt</strong>
+    <small class="bilan-card-sub">${b.weekLabel || "Institut Sommeil & Vie"} — Élise et Romain t'attendent pour le rapport de la semaine.</small>
+    <button class="action-btn aa-btn" id="btn-start-bilan">Lire mon bilan</button>`;
+  card.classList.remove("hidden");
+  card.querySelector("#btn-start-bilan").addEventListener("click", () => playBilan(b.id));
+}
+/* Le bilan le plus récent (regardé ou non) : tri par readyAt
+   (repli : ordre du tableau). Sert à l'encadré « Focus ». */
+function bilanRecent() {
+  const list = (P.readyBilans || []).filter(b => b && b.id);
+  if (!list.length) return null;
+  return list.slice().sort((a, b) => String(a.readyAt || "").localeCompare(String(b.readyAt || ""))).pop();
+}
+function ensureBilanFocusContainer() {
+  let el = $("#home-bilan-focus");
+  if (el) return el;
+  el = document.createElement("div");
+  el.id = "home-bilan-focus";
+  el.className = "home-bilan-focus hidden";
+  el.setAttribute("aria-label", "Focus de la semaine");
+  const anchor = ensureBilanContainer();
+  if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(el, anchor.nextSibling);
+  else { const home = $("#screen-home"); if (home) home.appendChild(el); }
+  return el;
+}
+/* ENCADRÉ « Focus de la semaine » (forme validée, APERCU-1) :
+   sous la carte bilan — ou à son emplacement une fois le bilan
+   regardé — il liste les deux focus (santé + social) du bilan LE
+   PLUS RÉCENT, jusqu'au bilan suivant. Aucun bilan (ou bilan
+   sans champ focus) → aucun encadré. */
+function renderBilanFocus() {
+  if (!P || !MJ) return;
+  const box = ensureBilanFocusContainer();
+  const b = bilanRecent();
+  const f = b && b.focus;
+  if (!f || (!f.sante && !f.social)) { box.classList.add("hidden"); box.innerHTML = ""; return; }
+  box.innerHTML = `
+    <div class="bilan-focus-title">✨ Focus de la semaine</div>
+    ${f.sante ? `<p class="bilan-focus-item"><span class="bilan-focus-check" aria-hidden="true">✓</span><span>${f.sante}</span></p>` : ""}
+    ${f.social ? `<p class="bilan-focus-item"><span class="bilan-focus-check" aria-hidden="true">✓</span><span>${f.social}</span></p>` : ""}`;
+  box.classList.remove("hidden");
+}
+function playBilan(id) {
+  const entry = (P.readyBilans || []).find(b => b && b.id === id);
+  if (!entry) return;
+  if (readyEntryArchived(entry)) { toast("🗄 Ce bilan a été archivé — seul son souvenir reste."); return; }
+  currentPlay = { kind: "bilan", id };
+  setAparteEventMode(false);
+  // La courbe transite par la variable de scène sceneChart
+  // (consultée par le lecteur sur les lignes « courbe ») ; sans
+  // points exploitables, elle vaut null et ces lignes sont
+  // sautées en silence à la lecture.
+  sceneChart = (entry.chart && Array.isArray(entry.chart.points) && entry.chart.points.length) ? entry.chart : null;
+  const lines = Array.isArray(entry.script) ? entry.script : (entry.script && entry.script.lines) || [];
+  const sc = { title: (entry.script && entry.script.title) || entry.title || "Bilan de la semaine", lines, pair: entry.script && entry.script.pair };
+  playScriptObject(sc, "Bilan de la semaine", null, "Bilan hebdomadaire", false, true);
+  // Fond de scène « bureau de l'Institut » (forme validée) :
+  // appliqué seulement si le fichier existe (lot d'assets séparé) ;
+  // sinon le fond de scène habituel reste. playScriptObject a
+  // masqué le calque juste avant — on le réaffiche à l'arrivée de
+  // l'image, si la lecture en cours est toujours ce bilan.
+  const bgProbe = new Image();
+  bgProbe.onload = () => {
+    const bgEl = document.getElementById("ap-bg");
+    if (bgEl && currentPlay && currentPlay.kind === "bilan" && currentPlay.id === id) bgEl.classList.remove("hidden");
+  };
+  bgProbe.src = "assets/bilan/bureau-institut.webp";
+}
+
 /* ── BOÎTE AUX LETTRES (2026-12-03) ─────────────────────────────
    Les partis écrivent au village : le guetteur dépose leurs
    lettres dans P.mailboxLetters (3 par départ, numérotées).
@@ -10157,6 +10282,15 @@ function exchangeVoucher(voucherId) {
 }
 function renderSouvenirs() {
   const evScenes = eventScenesAll();
+  /* CARNET DE SANTÉ (Bilan hebdomadaire, 2026-12-05) : section
+     dédiée des Archives — les bilans non regardés en tête (avec
+     leur bouton de lecture), puis les bilans lus (rejeu via
+     data-replay → replayAparte → playBilan). Les entrées watched
+     des bilans sont EXCLUES du flux générique ci-dessous pour ne
+     pas apparaître deux fois. */
+  const bilansNew = (P.readyBilans || []).filter(b => b && !b.watched && !readyEntryArchived(b));
+  const bilansWatched = (P.watched || []).filter(w => w && w.bilan);
+  const watchedFlow = (P.watched || []).filter(w => !(w && w.bilan));
   $("#vpanel-souvenirs").innerHTML = `
     <div class="reg-head"><img class="okuba-deco-sm" src="assets/okuba/okuba-17.png" alt="" aria-hidden="true">${icon("heart-scale")} <strong>Archives</strong> — les apartés que tu as vécus et les scènes de conclusion des événements restent ici, à revoir quand tu veux.
       <div class="reg-head-btns"><button class="buy-btn nav-panel-btn nav-galerie" id="btn-go-galerie-souv"><img class="nav-wide-bg" src="assets/nav-wide/galerie.webp" alt="" aria-hidden="true"><span class="nav-panel-label">Galerie des missions</span></button></div>
@@ -10168,9 +10302,24 @@ function renderSouvenirs() {
       <p class="res-meta">Scène de conclusion d'événement${s.at ? ` · écrite le ${new Date(s.at).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}` : ""}${s.watched ? " · déjà lue" : " · pas encore lue"}</p>
       <button class="buy-btn event-read-btn" data-event-scene="${s.id}">${icon("curtains")} ${s.watched ? "Relire la scène" : "Lire la scène"}</button>
     </div>`).join("")}` : ""}
-    ${P.watched.length ? P.watched.map(w => { const duo = souvenirDuo(w); return `<div class="aparte-card">${w.fete ? `<span class="event-ribbon fete-ribbon">🎉 Fête du village</span>` : ""}${w.visite ? `<span class="event-ribbon visite-ribbon">🚪 Visite surprise</span>` : ""}${w.arrivee ? `<span class="event-ribbon arrivee-ribbon">🌱 Arrivée au village</span>` : ""}<h4>« ${w.title} »</h4><p class="res-meta">${duo ? `<span class="souv-duo">${duo.map(id => { const r = residentById(id); return r ? `<img class="souv-duo-img" src="${villageSprite(r.dex)}" alt="${r.name}">` : ""; }).join("")}<span class="souv-duo-names">${duoNames(duo[0], duo[1])}</span></span> · ` : ""}Vu le ${new Date(w.date).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}</p>${souvenirArchived(w) ? `<span class="souv-archived">🗄 Scène archivée — seul le souvenir reste</span>` : `<button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button>`}</div>`; }).join("") : (evScenes.length ? "" : `<p class="empty-note">Rien dans tes Archives pour l'instant. Le Bazar est ouvert, juste à côté.</p>`)}`;
+    ${bilansNew.length || bilansWatched.length ? `<h4 class="shop-section-title">📋 Carnet de santé</h4>
+    ${bilansNew.map(b => `<div class="aparte-card bilan-card">
+      <span class="event-ribbon bilan-ribbon">📋 Bilan hebdomadaire</span>
+      <h4>« ${b.title || "Bilan de la semaine"} »</h4>
+      <p class="res-meta">${b.weekLabel || "Institut Sommeil & Vie"} · pas encore lu</p>
+      <button class="buy-btn event-read-btn" data-bilan-play="${b.id}">📋 Lire mon bilan</button>
+    </div>`).join("")}
+    ${bilansWatched.map(w => `<div class="aparte-card bilan-card">
+      <span class="event-ribbon bilan-ribbon">📋 Bilan hebdomadaire</span>
+      <h4>« ${w.title} »</h4>
+      <p class="res-meta">Vu le ${new Date(w.date).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}</p>
+      ${souvenirArchived(w) ? `<span class="souv-archived">🗄 Bilan archivé — seul le souvenir reste</span>` : `<button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button>`}
+    </div>`).join("")}` : ""}
+    ${watchedFlow.length ? watchedFlow.map(w => { const duo = souvenirDuo(w); return `<div class="aparte-card">${w.fete ? `<span class="event-ribbon fete-ribbon">🎉 Fête du village</span>` : ""}${w.visite ? `<span class="event-ribbon visite-ribbon">🚪 Visite surprise</span>` : ""}${w.arrivee ? `<span class="event-ribbon arrivee-ribbon">🌱 Arrivée au village</span>` : ""}<h4>« ${w.title} »</h4><p class="res-meta">${duo ? `<span class="souv-duo">${duo.map(id => { const r = residentById(id); return r ? `<img class="souv-duo-img" src="${villageSprite(r.dex)}" alt="${r.name}">` : ""; }).join("")}<span class="souv-duo-names">${duoNames(duo[0], duo[1])}</span></span> · ` : ""}Vu le ${new Date(w.date).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}</p>${souvenirArchived(w) ? `<span class="souv-archived">🗄 Scène archivée — seul le souvenir reste</span>` : `<button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button>`}</div>`; }).join("") : ""}
+    ${!watchedFlow.length && !evScenes.length && !bilansNew.length && !bilansWatched.length ? `<p class="empty-note">Rien dans tes Archives pour l'instant. Le Bazar est ouvert, juste à côté.</p>` : ""}`;
   const bgs = $("#btn-go-galerie-souv"); if (bgs) bgs.addEventListener("click", () => showScreen("galerie"));
   $$("#vpanel-souvenirs [data-replay]").forEach(b => b.addEventListener("click", () => replayAparte(b.dataset.replay)));
+  $$("#vpanel-souvenirs [data-bilan-play]").forEach(b => b.addEventListener("click", () => playBilan(b.dataset.bilanPlay)));
   $$("#vpanel-souvenirs [data-event-scene]").forEach(b => b.addEventListener("click", () => playEventScene(b.dataset.eventScene)));
 }
 /* Duo d'un souvenir (demande du joueur, 2026-12-01 : les petites
@@ -10194,6 +10343,7 @@ function replayAparte(id) {
   else if ((P.readyFetes || []).some(f => f && f.id === id)) playFete(id);
   else if ((P.readyVisites || []).some(v => v && v.id === id)) playVisite(id);
   else if ((P.readyArrivals || []).some(a => a && a.id === id)) playArrival(id);
+  else if ((P.readyBilans || []).some(b => b && b.id === id)) playBilan(id);
   else playReadyAparte(id);
 }
 
@@ -10203,6 +10353,88 @@ function replayAparte(id) {
    playVisite / playFete, consulté par speakerArt, nettoyé quand
    une autre scène démarre sans invité (voir playScriptObject). */
 let sceneGuestArt = null; // { src, name } | null
+/* Données de la courbe du Bilan hebdomadaire en cours de lecture :
+   posées par playBilan, consultées par le lecteur sur les lignes
+   de speaker « courbe », nettoyées quand une autre scène démarre
+   sans bilan (voir playScriptObject). */
+let sceneChart = null; // { points: [{d, kg}], startKg } | null
+/* Arts des deux rapporteurs de l'Institut Sommeil & Vie (Bilan
+   hebdomadaire) : fichiers fixes assets/bilan/<speaker>-<expr>.webp ;
+   une expression absente ou inconnue retombe sur « neutre ». */
+const BILAN_EXPRS = { elise: ["neutre", "sourire", "serieux", "fierte"], romain: ["neutre", "sourire", "rire", "serieux", "clin-doeil"] };
+function bilanArt(sp, line) {
+  const ok = BILAN_EXPRS[sp] || ["neutre"];
+  const e = line && ok.includes(line.expr) ? line.expr : "neutre";
+  return "assets/bilan/" + sp + "-" + e + ".webp";
+}
+/* Courbe de poids du panneau plein écran « Depuis le tout début »
+   (forme validée par le joueur, APERCU-3) : SVG tracé depuis les
+   VRAIES pesées (chart.points, repris de weightLog par le
+   guetteur) — polyline lavande, points dorés libellés, axes kg /
+   Temps, point de départ étiqueté « <kg> kg · <date> », ligne de
+   départ pointillée, et MARQUEURS DE PALIERS discrets : une ligne
+   horizontale à chaque palier de visite (startKg − 1, − 2, …
+   jusqu'au point le plus bas) — dérivés de chart.startKg, aucun
+   champ supplémentaire. Un seul point : affiché seul, centré,
+   avec son libellé. Aucun point : chaîne vide (la ligne
+   « courbe » a déjà été filtrée en amont). */
+function bilanChartSVG(chart) {
+  const pts = ((chart && chart.points) || []).filter(p => p && typeof p.kg === "number" && isFinite(p.kg))
+    .slice().sort((a, b) => String(a.d || "").localeCompare(String(b.d || "")));
+  if (!pts.length) return "";
+  const W = 560, H = 300, PL = 52, PR = 54, PT = 40, PB = 44;
+  const vals = pts.map(p => p.kg);
+  const hasStart = typeof chart.startKg === "number" && isFinite(chart.startKg);
+  if (hasStart) vals.push(chart.startKg);
+  let min = Math.min(...vals), max = Math.max(...vals);
+  if (max - min < 2) { max += 1; min -= 1; }
+  const pad = (max - min) * 0.15; max += pad; min -= pad;
+  const X = i => pts.length === 1 ? PL + (W - PL - PR) / 2 : PL + (W - PL - PR) * (i / (pts.length - 1));
+  const Y = kg => PT + (H - PT - PB) * (1 - (kg - min) / (max - min));
+  const fmtKg = kg => (Math.round(kg * 10) / 10).toString().replace(".", ",") + " kg";
+  const fmtD = d => {
+    const raw = String(d || "");
+    const dt = raw.includes("T") ? new Date(raw) : new Date(raw + "T12:00:00+09:00");
+    return isNaN(dt) ? raw : dt.toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "Asia/Tokyo" });
+  };
+  let s = "";
+  // Axes : ligne verticale (kg) et horizontale (Temps), discrets.
+  s += `<line x1="${PL}" y1="${PT - 14}" x2="${PL}" y2="${H - PB}" stroke="#B9A8E0" stroke-width="2"/>`;
+  s += `<line x1="${PL}" y1="${H - PB}" x2="${W - PR + 14}" y2="${H - PB}" stroke="#B9A8E0" stroke-width="2"/>`;
+  s += `<text x="16" y="${(PT + H - PB) / 2}" font-size="13" font-weight="700" fill="#7A6BA8" transform="rotate(-90 16 ${(PT + H - PB) / 2})" text-anchor="middle">kg</text>`;
+  s += `<text x="${W - PR + 10}" y="${H - 12}" font-size="13" font-weight="700" fill="#7A6BA8">Temps →</text>`;
+  // Marqueurs de paliers (visites surprise) : startKg − 1, − 2, …
+  // jusqu'au point le plus bas — lignes horizontales discrètes,
+  // libellé du palier à droite.
+  if (hasStart) {
+    const lowest = Math.min(...pts.map(p => p.kg));
+    for (let n = 1; ; n++) {
+      const kg = Math.round((chart.startKg - n) * 10) / 10;
+      if (kg < lowest - 1e-9) break;
+      const y = Y(kg);
+      s += `<line x1="${PL}" y1="${y}" x2="${W - PR}" y2="${y}" stroke="#C9BCE8" stroke-width="1.4" stroke-dasharray="3 5"/>`;
+      s += `<text x="${W - PR + 6}" y="${y + 4}" font-size="11" font-weight="700" fill="#9A86C8">${fmtKg(kg)}</text>`;
+    }
+    const y = Y(chart.startKg);
+    s += `<line x1="${PL}" y1="${y}" x2="${W - PR}" y2="${y}" stroke="#8A6D2F" stroke-width="1.6" stroke-dasharray="6 5"/>`;
+  }
+  if (pts.length > 1) s += `<polyline points="${pts.map((p, i) => X(i) + "," + Y(p.kg)).join(" ")}" fill="none" stroke="#8E7CC3" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+  pts.forEach((p, i) => {
+    s += `<circle cx="${X(i)}" cy="${Y(p.kg)}" r="6.5" fill="#C9A227" stroke="#1E2A44" stroke-width="2.5"/>`;
+    if (i === 0) {
+      // Étiquette du point de départ : « <kg> kg · <date> » (APERCU-3).
+      const label = fmtKg(p.kg) + " · " + fmtD(p.d);
+      const lw = 22 + label.length * 7.4;
+      const lx = Math.min(Math.max(X(i) - 14, PL), W - PR - lw);
+      s += `<rect x="${lx}" y="${Math.max(Y(p.kg) - 42, 4)}" width="${lw}" height="26" rx="13" fill="#FFFFFF" stroke="#8E7CC3" stroke-width="1.6"/>`;
+      s += `<text x="${lx + lw / 2}" y="${Math.max(Y(p.kg) - 42, 4) + 18}" text-anchor="middle" font-size="13.5" font-weight="800" fill="#4A3A75">${label}</text>`;
+    } else {
+      s += `<text x="${X(i)}" y="${Y(p.kg) - 13}" text-anchor="middle" font-size="13" font-weight="800" fill="#1E2A44">${fmtKg(p.kg)}</text>`;
+      s += `<text x="${X(i) + (i === pts.length - 1 ? 6 : 0)}" y="${H - PB + 22}" text-anchor="${i === pts.length - 1 ? "end" : "middle"}" font-size="12" fill="#6B675A">${fmtD(p.d)}</text>`;
+    }
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" class="bilan-chart-svg" role="img" aria-label="Courbe de poids depuis le début">${s}</svg>`;
+}
 function makePlayer(prefix, onEnd, opts) {
   let lines = [], idx = 0, sides = {}, shown = { left: null, right: null };
   /* Mise en scène à TROIS (2026-12-02, choix du joueur) : dès qu'une
@@ -10225,6 +10457,8 @@ function makePlayer(prefix, onEnd, opts) {
   function speakerArt(sp, line) {
     if (sp === "narrateur") return null;
     if (sp === "invite") return sceneGuestArt ? { src: sceneGuestArt.src, name: sceneGuestArt.name } : null;
+    if (sp === "elise") return { src: bilanArt("elise", line), name: "Élise" };
+    if (sp === "romain") return { src: bilanArt("romain", line), name: "Romain" };
     if (sp === "okuba") {
       // Sprite VN par expression : une ligne portant `expr` (scènes
       // à trois écrites par le MJ) affiche le buste correspondant ;
@@ -10294,7 +10528,7 @@ function makePlayer(prefix, onEnd, opts) {
     const entered = [];
     for (let i = 0; i <= idx && i < lines.length; i++) {
       const s = lines[i].speaker;
-      if (s && s !== "narrateur" && !lines[i].photoImg && !entered.includes(s)) entered.push(s);
+      if (s && s !== "narrateur" && s !== "courbe" && s !== "donnees" && !lines[i].photoImg && !entered.includes(s)) entered.push(s);
     }
     const cur = (line.speaker && line.speaker !== "narrateur") ? line.speaker : null;
     const anchor = cur || entered[entered.length - 1] || null;
@@ -10335,6 +10569,50 @@ function makePlayer(prefix, onEnd, opts) {
        la boîte de dialogue porte la mention exacte. Toute autre
        ligne masque le panneau. */
     const photoEl = $("#" + prefix + "-photo");
+    /* PANNEAU COURBE (Bilan hebdomadaire, 2026-12-05) : une ligne
+       de speaker « courbe » affiche le panneau « rapport de
+       recherche » (courbe de poids en SVG, tracée depuis
+       sceneChart), les personnages s'effacent et la boîte de
+       dialogue porte le libellé du rapport ; l'avancement se fait
+       comme une ligne normale. Toute autre ligne masque le
+       panneau. Sans données (sceneChart vide), la ligne a déjà
+       été filtrée à la lecture (voir play). */
+    const chartEl = $("#" + prefix + "-chart");
+    /* PANNEAU DONNÉES (Bilan hebdomadaire, forme validée APERCU-2) :
+       une ligne de speaker « donnees » (items: [chaînes]) affiche
+       ou met à jour le chip de données façon rapport Sleep, en bas
+       à droite du plateau ; le chip RESTE visible pour les lignes
+       suivantes jusqu'à une autre ligne « donnees » ; items vide
+       → le chip se masque (les panneaux disparaissent pendant le
+       volet de Romain). La ligne n'a pas de texte : c'est un
+       battement — l'affichage courant (locuteur, texte, panneau)
+       reste en place, seul le chip change. */
+    if (line.speaker === "donnees") {
+      const dataEl = $("#" + prefix + "-data");
+      if (dataEl) {
+        const items = Array.isArray(line.items) ? line.items.filter(x => typeof x === "string" && x) : [];
+        if (items.length) {
+          const box = dataEl.querySelector(".ap-data-items");
+          if (box) box.textContent = items.join(" • ");
+          dataEl.classList.remove("hidden");
+        } else dataEl.classList.add("hidden");
+      }
+      return;
+    }
+    if (line.speaker === "courbe") {
+      if (photoEl) photoEl.classList.add("hidden");
+      if (chartEl) {
+        const body = chartEl.querySelector(".ap-chart-body");
+        if (body) body.innerHTML = bilanChartSVG(sceneChart);
+        chartEl.classList.remove("hidden");
+      }
+      artL.classList.add("hidden"); artR.classList.add("hidden");
+      $("#" + prefix + "-name").textContent = "📋 Rapport de recherche";
+      $("#" + prefix + "-text").textContent = line.text || "Ta courbe de poids, pesée après pesée.";
+      $("#" + prefix + "-text").classList.remove("relation-note"); // le panneau courbe n'est jamais une note de relation
+      return;
+    }
+    if (chartEl) chartEl.classList.add("hidden");
     if (line.photoImg) {
       if (photoEl) {
         const img = photoEl.querySelector("img");
@@ -10393,16 +10671,20 @@ function makePlayer(prefix, onEnd, opts) {
   function end() { $("#" + (prefix === "vn" ? "vn" : "aparte") + "-overlay").classList.add("hidden"); if (onEnd) onEnd(); }
   return {
     play(newLines, pairSides) {
-      lines = newLines; idx = 0; shown = { left: null, right: null };
+      // Lignes « courbe » sans données de courbe (bilan sans
+      // pesée) : sautées en silence, comme les lignes photo des
+      // fêtes quand la photo a disparu.
+      lines = newLines.filter(l => !(l && l.speaker === "courbe" && !(sceneChart && Array.isArray(sceneChart.points) && sceneChart.points.length)));
+      idx = 0; shown = { left: null, right: null };
       sides = { ...(pairSides || {}) };
       // attribution auto des côtés : premier locuteur non-narrateur à gauche, deuxième à droite
-      for (const l of lines) if (l.speaker !== "narrateur" && !sides[l.speaker]) {
+      for (const l of lines) if (l.speaker !== "narrateur" && l.speaker !== "courbe" && l.speaker !== "donnees" && !sides[l.speaker]) {
         sides[l.speaker] = Object.values(sides).includes("left") ? "right" : "left";
       }
       // Distribution de la scène : 3 locuteurs distincts ou plus
       // (hors narrateur et lignes photo) → staging à trois. Le mode
       // solo (ouverture) n'est jamais concerné.
-      cast = [...new Set(lines.filter(l => l.speaker && l.speaker !== "narrateur" && !l.photoImg).map(l => l.speaker))];
+      cast = [...new Set(lines.filter(l => l.speaker && l.speaker !== "narrateur" && l.speaker !== "courbe" && l.speaker !== "donnees" && !l.photoImg).map(l => l.speaker))];
       trio = !solo && cast.length >= 3;
       enteredOnce = new Set(); lastOkubaVn = null; fitSeq = 0;
       artL.classList.remove("enter-left", "enter-right"); artR.classList.remove("enter-left", "enter-right");
@@ -10412,9 +10694,17 @@ function makePlayer(prefix, onEnd, opts) {
         [...new Set(lines.filter(l => l.speaker === "okuba").map(l => l.expr || "neutre"))]
           .forEach(e => { const i = new Image(); i.src = okubaVnArt(e); });
       }
+      // préchargement des sprites d'Élise et Romain réellement
+      // utilisés par la scène (Bilan hebdomadaire)
+      if (lines.some(l => l.speaker === "elise" || l.speaker === "romain")) {
+        [...new Set(lines.filter(l => l.speaker === "elise" || l.speaker === "romain").map(l => bilanArt(l.speaker, l)))]
+          .forEach(src => { const i = new Image(); i.src = src; });
+      }
       artL.dataset.artkey = ""; artR.dataset.artkey = "";
       artL.removeAttribute("src"); artR.removeAttribute("src");
       const photoEl0 = $("#" + prefix + "-photo"); if (photoEl0) photoEl0.classList.add("hidden"); // panneau photo refermé à chaque nouvelle lecture
+      const chartEl0 = $("#" + prefix + "-chart"); if (chartEl0) chartEl0.classList.add("hidden"); // panneau courbe refermé à chaque nouvelle lecture
+      const dataEl0 = $("#" + prefix + "-data"); if (dataEl0) dataEl0.classList.add("hidden"); // chip de données refermé à chaque nouvelle lecture
       const textEl0 = $("#" + prefix + "-text"); if (textEl0) textEl0.classList.remove("relation-note"); // note de relation refermée à chaque nouvelle lecture
       $("#" + (prefix === "vn" ? "vn" : "aparte") + "-overlay").classList.remove("hidden");
       show();
@@ -10516,6 +10806,17 @@ const apPlayer = makePlayer("ap", () => {
       toast("🌱 Rencontre ajoutée à tes Archives.");
     }
   }
+  if (currentPlay && currentPlay.kind === "bilan") {
+    const entry = (P.readyBilans || []).find(b => b && b.id === currentPlay.id);
+    if (entry && !entry.watched) {
+      entry.watched = true;
+      if (!P.watched.some(w => w.scriptId === entry.id)) {
+        P.watched.push({ scriptId: entry.id, title: entry.title || (entry.script && entry.script.title) || "Bilan de la semaine", date: new Date().toISOString(), bilan: true });
+      }
+      save(); renderHome(); // la carte d'accueil « Ton bilan de la semaine est prêt » disparaît
+      toast("📋 Bilan ajouté à ton Carnet de santé.");
+    }
+  }
   if (currentPlay && currentPlay.kind === "event-scene") {
     const scene = eventScenesAll().find(s => s.id === currentPlay.sceneId);
     if (scene && !scene.watched) {
@@ -10563,8 +10864,13 @@ const apPlayer = makePlayer("ap", () => {
      lecture qui vient de finir) part aussitôt qu'il se referme. */
   setTimeout(() => checkEventScenes(), 60);
 }, { okubaPoses: true }); // apartés + événements : poses animées, comme l'ouverture (purge du rendu 3D, 2026-12-01)
-function playScriptObject(sc, fallbackTitle, finalLine, header, keepGuest) {
+function playScriptObject(sc, fallbackTitle, finalLine, header, keepGuest, keepChart) {
   if (!keepGuest) sceneGuestArt = null;
+  if (!keepChart) sceneChart = null;
+  // Le fond « bureau de l'Institut » ne survit à aucune nouvelle
+  // scène : masqué ici, playBilan le réaffiche si l'asset existe.
+  const apBg = document.getElementById("ap-bg");
+  if (apBg) apBg.classList.add("hidden");
   const sides = {}; if (Array.isArray(sc.pair)) { sides[sc.pair[0]] = "left"; sides[sc.pair[1]] = "right"; }
   // carte de titre du plateau (première « ligne ») — « Aparté » par
   // défaut ; la Fête du village passe son propre en-tête.
@@ -10611,6 +10917,8 @@ function souvenirArchived(w) {
   if (rv) return readyEntryArchived(rv); // souvenir de visite : même garde d'archivage
   const ra = (P.readyArrivals || []).find(x => x && x.id === sid);
   if (ra) return readyEntryArchived(ra); // souvenir d'arrivée : même garde d'archivage
+  const rb = (P.readyBilans || []).find(x => x && x.id === sid);
+  if (rb) return readyEntryArchived(rb); // souvenir de bilan : même garde d'archivage
   const r = (P.readyApartes || []).find(x => x.id === sid || x.id === "stock-" + base);
   return readyEntryArchived(r);
 }
@@ -10637,7 +10945,8 @@ $("#ap-close").addEventListener("click", () => {
     toast("★ C'est la scène d'un événement : elle se lit jusqu'au bout, une seule fois.", 2600);
     return;
   }
-  $("#aparte-overlay").classList.add("hidden"); setAparteEventMode(false); currentPlay = null; sceneGuestArt = null;
+  $("#aparte-overlay").classList.add("hidden"); setAparteEventMode(false); currentPlay = null; sceneGuestArt = null; sceneChart = null;
+  const apBgClose = document.getElementById("ap-bg"); if (apBgClose) apBgClose.classList.add("hidden"); // fond Institut refermé avec le plateau
   setTimeout(() => checkEventScenes(), 60); // une scène différée par ce lecteur peut partir
 });
 

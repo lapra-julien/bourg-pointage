@@ -1160,6 +1160,52 @@ img{image-rendering:auto}
   border:var(--ds-frame);border-radius:9px;font-family:var(--font-jeu);font-size:.92rem;letter-spacing:.4px;
   box-shadow:0 3px 8px rgba(0,0,0,.4);
 }
+/* Panneau COURBE du Bilan hebdomadaire (2026-12-05, forme plein
+   écran validée par le joueur — APERCU-3) : grand panneau lavande
+   « Depuis le tout début » affiché dans le plateau du lecteur sur
+   les lignes de speaker « courbe » — il couvre presque tout le
+   plateau au-dessus de la boîte de dialogue ; courbe de poids en
+   SVG (lavande / doré, marqueurs de paliers). */
+.ap-chart{
+  position:absolute;left:50%;transform:translateX(-50%);top:5%;bottom:28%;z-index:4;
+  width:min(94%,580px);pointer-events:none;text-align:center;
+  display:flex;flex-direction:column;overflow:hidden;
+  background:linear-gradient(180deg,#F4F0FD,#E9E2F9 70%,#E2D8F5);
+  border:3px solid #8E7CC3;border-radius:16px;
+  box-shadow:0 0 0 3px #EFEAFB,0 18px 40px rgba(10,8,30,.6);
+}
+.ap-chart-head{
+  font-family:var(--font-jeu);font-size:1.15rem;letter-spacing:.4px;color:#3D2C66;
+  background:linear-gradient(180deg,#CDBEF0,#BCA9E6);padding:9px 10px 7px;
+  border-bottom:2px solid #8E7CC3;
+}
+.ap-chart-body{flex:1;min-height:0;display:flex;align-items:center;padding:6px 10px 0}
+.ap-chart-body svg{width:100%;height:100%;display:block}
+.ap-chart-foot{
+  font-family:var(--font-jeu);font-size:.82rem;color:#6A559E;letter-spacing:.3px;
+  padding:2px 10px 9px;
+}
+/* Fond « bureau de l'Institut » des scènes de Bilan (calque du
+   plateau des apartés, affiché par playBilan si l'asset existe). */
+.ap-bg{
+  position:absolute;inset:0;z-index:0;
+  background:url("assets/bilan/bureau-institut.webp") center/cover no-repeat #241D33;
+}
+/* Chip DONNÉES du Bilan hebdomadaire (forme validée — APERCU-2) :
+   pastille façon rapport Sleep en bas à droite du plateau, posée
+   par les lignes « donnees » du lecteur ; reste visible jusqu'à
+   la prochaine ligne « donnees ». */
+.ap-data{
+  position:absolute;right:12px;bottom:25%;z-index:5;pointer-events:none;
+  display:flex;align-items:center;gap:7px;max-width:78%;
+  background:linear-gradient(180deg,#FFFFFF,#F1EAF9);
+  border:2.5px solid #8E7CC3;border-radius:999px;
+  box-shadow:0 6px 16px rgba(10,8,30,.45);
+  padding:6px 13px 6px 10px;
+  font-family:var(--font-jeu);font-size:.86rem;color:#3D2C66;
+}
+.ap-data-ico{font-size:.95rem}
+.ap-data.hidden{display:none}
 .aparte-stage .vn-text{font-size:1.12rem;line-height:1.6}
 /* Note de relation (2026-12-03) : dernier panneau d'un aparté dont la
    relation du duo a bougé — message du système, pas une réplique :
@@ -2428,6 +2474,54 @@ svg.gauge-silhouette{filter:none}
 .voucher-confirm-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
 .visite-ribbon{background:var(--sauge-fonce)}
 .arrivee-ribbon{background:#5B8C5A}
+/* ── BILAN HEBDOMADAIRE (2026-12-05) ──
+   Carte d'accueil du bilan (base .home-aparte-card, accent psy —
+   la lavande de l'Institut Sommeil & Vie), carte du Carnet de
+   santé dans les Archives et son ruban. */
+.home-bilan-card{
+  border:2.5px solid var(--psy);color:var(--nuit);
+  background:linear-gradient(180deg,#FBF9FE,#EFE8FA);
+  flex-direction:column;align-items:center;text-align:center;gap:8px;
+  padding:16px 16px 14px;position:relative;
+}
+.bilan-card-emblem{
+  position:absolute;top:-14px;left:50%;transform:translateX(-50%);
+  background:#FBF9FE;border:2px solid var(--psy);border-radius:999px;
+  padding:2px 12px;font-size:1.05rem;line-height:1.3;
+}
+.bilan-card-star{color:var(--dore);font-size:.8rem;vertical-align:top;margin-left:2px}
+.bilan-portraits{display:flex;gap:14px;justify-content:center;margin-top:4px}
+.bilan-portrait{
+  position:relative;width:74px;height:74px;border-radius:50%;overflow:hidden;
+  background:radial-gradient(circle at 50% 35%,#DCD0F5,#B7A3E3);
+  border:3px solid #FFF;box-shadow:0 0 0 2px var(--psy),0 6px 14px rgba(61,44,102,.28);
+  display:flex;align-items:center;justify-content:center;font-size:1.5rem;
+}
+.bilan-portrait img{
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 12%;
+}
+.bilan-card-title{font-family:var(--font-jeu);font-size:1.18rem;color:#3D2C66;line-height:1.3}
+.bilan-card-sub{font-size:.86rem;color:#5B4A85;line-height:1.45;max-width:420px}
+.home-bilan-card .aa-btn{margin-top:2px}
+/* Encadré « Focus de la semaine » de l'accueil (APERCU-1) : fond
+   lavande clair, deux lignes à coche — les focus du bilan le plus
+   récent, affichés jusqu'au bilan suivant. */
+.home-bilan-focus{
+  margin-top:10px;border:2px solid var(--psy);border-radius:14px;
+  background:linear-gradient(180deg,#F3EEFC,#E9E1F8);color:var(--nuit);
+  padding:10px 16px 12px;box-shadow:0 4px 12px rgba(61,44,102,.14);
+}
+.bilan-focus-title{
+  font-family:var(--font-jeu);font-size:1.02rem;color:#3D2C66;text-align:center;
+  padding-bottom:7px;margin-bottom:8px;border-bottom:1.5px solid #CBBDEE;
+}
+.bilan-focus-item{display:flex;align-items:center;gap:10px;font-size:.98rem;font-weight:600;color:#33275A;margin:5px 0}
+.bilan-focus-check{
+  flex:none;width:24px;height:24px;border-radius:50%;background:var(--psy);color:#FFF;
+  display:flex;align-items:center;justify-content:center;font-size:.85rem;font-weight:800;
+}
+.bilan-card{border:2px solid var(--psy)}
+.bilan-ribbon{background:var(--psy)}
 
 /* ── DÉPART / PLAFOND 5 PAR TYPE (2026-12-03, refonte « Départ +
    lettres ») ───────────────────────────────────────────────────
