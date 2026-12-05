@@ -1694,6 +1694,22 @@ img{image-rendering:auto}
 .prog-weight-svg polyline{stroke:var(--dore-fonce);stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round}
 .prog-weight-svg circle{fill:var(--nuit);stroke:var(--ds-paper);stroke-width:1.4}
 .prog-svg-cap{font-size:9.5px;font-weight:700;fill:var(--nuit)}
+/* Ligne d'arrivée de l'objectif de poids (2026-12-06) : dorée, pointillés longs */
+.prog-target-line{stroke:var(--dore);stroke-width:2.2;stroke-dasharray:7 5}
+.prog-target-cap{font-size:9.5px;font-weight:800;fill:var(--dore-fonce)}
+/* Contrôle « objectif » sous la courbe des pesées (2026-12-06) */
+.prog-cible-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
+.prog-cible-label{font-size:.92rem;color:var(--nuit)}
+.prog-cible-btn{padding:7px 12px;font-size:.85rem}
+.prog-cible-edit label{font-size:.9rem;font-weight:700;color:var(--nuit)}
+.prog-cible-input{width:6.2em;padding:7px 9px;font-size:1rem;border:2px solid var(--nuit);border-radius:8px;background:var(--ds-paper);color:var(--nuit)}
+/* Petite ligne discrète « mode protéines » tout en bas de l'écran du Dojo (2026-12-06) :
+   texte réduit, couleur douce, aucun cadre — trouvable mais jamais en évidence. */
+.dojo-prot-line{margin:14px 2px 0;text-align:center}
+.dojo-prot-toggle{background:none;border:none;padding:4px 6px;cursor:pointer;font-family:inherit;font-size:.74rem;color:var(--texte-doux);letter-spacing:.2px}
+.dojo-prot-toggle strong{color:var(--nuit);font-weight:700}
+.dojo-prot-toggle:active{opacity:.65}
+.dojo-prot-hint{opacity:.75}
 /* Grilles calendaires (sport, alimentation, eau) */
 .prog-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:4px 0 2px}
 .prog-cell,.prog-dot{

@@ -104,6 +104,9 @@ function defaultPlayer() {
     cards: { owned: [], totalDrawn: 0 }, // BOOSTERS DE CARTES JAPONAISES (2026-12-02) — champ propre au joueur : owned = ids des cartes du catalogue MJ possédées (jamais de doublon, par construction du tirage) ; totalDrawn = nombre total de cartes tirées
     currentSet: 1,         // PASSAGE DE SET (2026-12-02) — pointeur du set EN COURS : les boosters de la boutique et les colis cartes (egaree/duo) ne tirent QUE dans ce set ; écrit par le MJ (guetteur, à la récupération de la mission d'ouverture du set suivant) ; l'appli ne le modifie jamais. Défaut 1 ; filet d'adoption : le maximum gagne (le pointeur n'avance jamais en arrière)
     pauseMode: { active: false, since: null }, // MODE PAUSE / ABSENCE (2026-12-02) — interrupteur de l'écran des saisies : { active, since (ISO de l'activation, null si inactif) } ; filet d'adoption : absent → inactif. Quand il est actif, le GUETTEUR fige les horloges de conséquences et les événements (voir INFRA) ; côté appli : bandeau d'accueil, pointages toujours possibles. Chaque bascule est journalisée (input mode_pause)
+    poidsCibleKg: null,    // POIDS CIBLE (décision du joueur n°39, 2026-12-06) — objectif de poids en kg, affiché comme ligne d'arrivée sur la courbe « Ma progression » ; posé initialement par le MJ en base (75 kg chez Julien), MODIFIABLE par le joueur dans l'écran « Ma progression » ; null = aucun objectif (aucune ligne). Normalisation : nombre fini > 0, sinon null (voir normPoidsCible) — jamais de valeur par défaut inventée.
+    poidsCibleKgAt: null,  // horodatage ISO de la dernière modification de poidsCibleKg FAITE PAR LE JOUEUR dans l'appli (null tant qu'il ne l'a jamais modifié ici) ; filet d'adoption dans syncPlayerFromMJ : une modification locale horodatée gagne face à un état distant qui ne porte pas d'horodatage plus récent (voir le filet « poids cible »).
+    dojoProteinesMode: "perte", // BOUTON DOJO PROTÉINES (décision du joueur n°31, 2026-12-06) — "perte" (défaut) ou "masse" ; ne change QUE le ratio du seuil de protéines quotidien : perte = 1,3 g/kg, masse = 1,8 g/kg, appliqués au poids le plus récent du weightLog (voir proteinesSeuil). Petit contrôle discret en bas de l'écran du Dojo. Le guetteur lit ce champ pour juger le point Combat-protéines (voir INFRA, entrée du 2026-12-06).
     cardStats: {},         // MAÎTRISE PAR CARTE (2026-12-02) — champ propre au joueur, le MJ ne l'écrit jamais : id de carte -> { seen, ok, ko, streak, dirs:[directions réussies dans la série], mastered, fragile, everMastered, lostMastery } ; alimenté EN DIRECT par la révision libre, l'examen et le quiz (voir recordCardResult) ; filet d'adoption dans syncPlayerFromMJ (l'entrée la plus avancée gagne, par carte)
     trophies: { sets: {} }, // TROPHÉES PAR SET (2026-12-02, validés par le joueur ; structure PAR SET depuis le passage de set) — champ propre au joueur : { sets: { [set]: { unlocked: { [trophyId]: dateISO } } } } ; l'ancien format plat { unlocked: {...} } (les trophées du Set 1) est MIGRÉ sous le set 1 par normTrophies() ; déblocage + crédit de récompense UNE seule fois par checkTrophies() ; filet d'adoption par UNION PAR SET dans syncPlayerFromMJ (un trophée débloqué ne se reperd ni ne se recrédite jamais)
     freeBoosters: 0,       // boosters OFFERTS en attente (récompense du trophée « Set complet — collection ») : consommés EN PRIORITÉ à l'achat d'un booster (prix 0 Baie) ; filet d'adoption : le maximum gagne
@@ -151,7 +154,7 @@ function defaultPlayer() {
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!("feteRequest" in P)) P.feteRequest = null; if (!("chantierChoice" in P)) P.chantierChoice = null; if (!("reserveChoiceSent" in P)) P.reserveChoiceSent = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!Array.isArray(P.readyFetes)) P.readyFetes = []; if (!Array.isArray(P.readyVisites)) P.readyVisites = []; if (!Array.isArray(P.readyDepartures)) P.readyDepartures = []; if (!Array.isArray(P.readyArrivals)) P.readyArrivals = []; if (!Array.isArray(P.readyBilans)) P.readyBilans = []; if (!Array.isArray(P.mailboxLetters)) P.mailboxLetters = []; if (!Array.isArray(P.feteVouchers)) P.feteVouchers = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null }; P.quiz = { nextAt: P.quiz.nextAt || null }; /* RÉSERVE SUPPRIMÉE (2026-12-05) : reserve/reserveDeleted d'un ancien état sont écartés — la prochaine sauvegarde les efface de la base */ if (!("shopSelection" in P)) P.shopSelection = null; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; P.aparteDay = normAparteDay(P.aparteDay); return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!("feteRequest" in P)) P.feteRequest = null; if (!("chantierChoice" in P)) P.chantierChoice = null; if (!("reserveChoiceSent" in P)) P.reserveChoiceSent = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!Array.isArray(P.readyFetes)) P.readyFetes = []; if (!Array.isArray(P.readyVisites)) P.readyVisites = []; if (!Array.isArray(P.readyDepartures)) P.readyDepartures = []; if (!Array.isArray(P.readyArrivals)) P.readyArrivals = []; if (!Array.isArray(P.readyBilans)) P.readyBilans = []; if (!Array.isArray(P.mailboxLetters)) P.mailboxLetters = []; if (!Array.isArray(P.feteVouchers)) P.feteVouchers = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null }; P.quiz = { nextAt: P.quiz.nextAt || null }; /* RÉSERVE SUPPRIMÉE (2026-12-05) : reserve/reserveDeleted d'un ancien état sont écartés — la prochaine sauvegarde les efface de la base */ if (!("shopSelection" in P)) P.shopSelection = null; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); P.poidsCibleKg = normPoidsCible(P.poidsCibleKg); if (typeof P.poidsCibleKgAt !== "string" || !P.poidsCibleKgAt) P.poidsCibleKgAt = null; P.dojoProteinesMode = normDojoProteinesMode(P.dojoProteinesMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; P.aparteDay = normAparteDay(P.aparteDay); return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -398,6 +401,10 @@ async function syncPlayerFromMJ() {
     const prevTrophies = (P && P.trophies && typeof P.trophies === "object" && !Array.isArray(P.trophies)) ? P.trophies : { sets: {} };
     const prevCurrentSet = (P && typeof P.currentSet === "number" && Number.isFinite(P.currentSet) && P.currentSet >= 1) ? P.currentSet : 1;
     const prevPauseMode = (P && P.pauseMode && typeof P.pauseMode === "object" && !Array.isArray(P.pauseMode)) ? P.pauseMode : null;
+    const prevPoidsCible = normPoidsCible(P && P.poidsCibleKg);
+    const prevPoidsCibleAt = (P && typeof P.poidsCibleKgAt === "string" && P.poidsCibleKgAt) ? P.poidsCibleKgAt : null;
+    const prevDojoMode = normDojoProteinesMode(P && P.dojoProteinesMode);
+    const prevDojoModePresent = !!(P && (P.dojoProteinesMode === "perte" || P.dojoProteinesMode === "masse"));
     const prevFreeBoosters = (P && typeof P.freeBoosters === "number") ? P.freeBoosters : 0;
     const prevFreeAparte25 = (P && typeof P.freeAparte25 === "number") ? P.freeAparte25 : 0;
     const prevTrophyRecoveries = (P && typeof P.trophyRecoveries === "number") ? P.trophyRecoveries : 0;
@@ -445,6 +452,16 @@ async function syncPlayerFromMJ() {
     // pauseMode : null si l'état adopté ne le porte PAS (le filet
     // « mode pause » plus bas fera alors foi de l'état local).
     P.pauseMode = (P.pauseMode && typeof P.pauseMode === "object" && !Array.isArray(P.pauseMode)) ? normPauseMode(P.pauseMode) : null;
+    /* Poids cible (2026-12-06) : normalisation des deux champs,
+       puis filet ci-dessous (après les filets historiques). */
+    P.poidsCibleKg = normPoidsCible(P.poidsCibleKg);
+    if (typeof P.poidsCibleKgAt !== "string" || !P.poidsCibleKgAt) P.poidsCibleKgAt = null;
+    /* Mode protéines du Dojo (2026-12-06) : si l'état adopté porte
+       un mode valide, il fait foi (c'est l'écho des pousses de
+       l'appli) ; s'il ne le porte pas (instantané antérieur à la
+       fonction), le mode local fait foi — même patron que le
+       filet « mode pause ». */
+    P.dojoProteinesMode = (P.dojoProteinesMode === "perte" || P.dojoProteinesMode === "masse") ? P.dojoProteinesMode : prevDojoMode;
     if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1;
     if (typeof P.freeBoosters !== "number") P.freeBoosters = 0;
     if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0;
@@ -594,6 +611,23 @@ async function syncPlayerFromMJ() {
        à la fonction), l'état local fait foi ; sinon l'état adopté
        (qui est l'écho des pousses de l'appli) fait foi. */
     if (!P.pauseMode) P.pauseMode = normPauseMode(prevPauseMode);
+    /* Filet « poids cible » (2026-12-06) : poidsCibleKg est posé
+       par le MJ en base (valeur initiale) MAIS modifiable par le
+       joueur dans l'appli — chaque modification faite dans l'appli
+       est horodatée (poidsCibleKgAt) et poussée aussitôt par le
+       chemin de sauvegarde normal. À l'adoption : si le joueur a
+       modifié sa cible localement (horodatage présent) et que
+       l'état distant ne porte PAS d'horodatage plus récent (état
+       MJ écrit depuis une lecture antérieure à la modification,
+       ou valeur initiale posée sans horodatage), la modification
+       locale gagne — elle sera ré-émise à la prochaine sauvegarde.
+       Si les deux côtés portent un horodatage, le plus récent
+       gagne ; sans aucun horodatage, l'état adopté fait foi (c'est
+       le cas de la pose initiale par le MJ). */
+    if (prevPoidsCibleAt && (!P.poidsCibleKgAt || prevPoidsCibleAt > P.poidsCibleKgAt)) {
+      P.poidsCibleKg = prevPoidsCible;
+      P.poidsCibleKgAt = prevPoidsCibleAt;
+    }
     /* Filet « tickets de caisse » (2026-12-02) : union par id — un
        ticket envoyé localement après le dernier instantané lu par le
        MJ (donc absent de l'état adopté) est conservé avec son statut
@@ -975,6 +1009,59 @@ function renderSaisiesDay() {
 function normPauseMode(v) {
   if (!v || typeof v !== "object" || Array.isArray(v)) return { active: false, since: null };
   return { active: v.active === true, since: (v.active === true && typeof v.since === "string") ? v.since : null };
+}
+/* ── POIDS CIBLE & SEUIL DE PROTÉINES (décisions du joueur
+   n°39 et n°31, 2026-12-06) ─────────────────────────────────────
+   poidsCibleKg : nombre fini > 0, sinon null — aucune valeur par
+   défaut n'est jamais inventée (le MJ pose la valeur initiale en
+   base, le joueur la modifie dans « Ma progression »). */
+function normPoidsCible(v) {
+  return (typeof v === "number" && Number.isFinite(v) && v > 0) ? v : null;
+}
+/* Mode protéines du Dojo : "masse" ou "perte" (défaut). */
+function normDojoProteinesMode(v) {
+  return v === "masse" ? "masse" : "perte";
+}
+/* Poids le plus récent du journal des pesées (entrée à la date la
+   plus tardive portant un kg numérique), ou null si aucune pesée. */
+function dernierPoidsKg() {
+  const log = (Array.isArray(P && P.weightLog) ? P.weightLog : [])
+    .filter(w => w && w.d && typeof w.kg === "number" && Number.isFinite(w.kg))
+    .slice().sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+  return log.length ? log[log.length - 1].kg : null;
+}
+/* Seuil de protéines du moment (décision n°31) : ratio du mode
+   Dojo en cours (perte = 1,3 g/kg ; masse = 1,8 g/kg) appliqué au
+   poids le plus récent, arrondi au gramme. Aucun poids connu →
+   repli historique de 120 g. C'est le SEUL effet du bouton Dojo :
+   ni calories, ni autres jugements, ni paliers ne changent. */
+function proteinesSeuil() {
+  const mode = normDojoProteinesMode(P && P.dojoProteinesMode);
+  const ratio = mode === "masse" ? 1.8 : 1.3;
+  const poids = dernierPoidsKg();
+  const seuil = (poids !== null) ? Math.round(ratio * poids) : 120;
+  return { mode, ratio, poids, seuil };
+}
+/* ── PETITE LIGNE DISCRÈTE DU DOJO (décision n°31 + précision du
+   joueur, 2026-12-06) : le réglage du mode protéines n'est PAS un
+   gros interrupteur — c'est une petite ligne de texte tactile,
+   tout en bas de l'écran du Dojo, en caractères réduits et couleur
+   douce. Elle montre le mode en cours et le seuil calculé du
+   moment ; un toucher bascule entre « Perte de poids » et
+   « Prise de masse » (les deux seules positions). */
+function dojoProteinesLineHTML() {
+  const ps = proteinesSeuil();
+  return `<p class="dojo-prot-line"><button type="button" id="dojo-prot-toggle" class="dojo-prot-toggle" aria-label="Changer le mode protéines du Dojo">Mode protéines : <strong>${ps.mode === "masse" ? "Prise de masse" : "Perte de poids"}</strong> · seuil du moment : ${ps.seuil} g <span class="dojo-prot-hint">(toucher pour changer)</span></button></p>`;
+}
+function setDojoProteinesMode(mode) {
+  P.dojoProteinesMode = normDojoProteinesMode(mode);
+  save(); // chemin de sauvegarde normal de l'appli (local + pousse Supabase)
+  const line = $("#dojo-prot-toggle");
+  if (line) { const wrap = line.closest(".dojo-prot-line"); if (wrap) wrap.outerHTML = dojoProteinesLineHTML(); bindDojoProteinesLine(); }
+}
+function bindDojoProteinesLine() {
+  const btn = $("#dojo-prot-toggle");
+  if (btn) btn.addEventListener("click", () => setDojoProteinesMode(normDojoProteinesMode(P.dojoProteinesMode) === "masse" ? "perte" : "masse"));
 }
 /* Compteur des apartés payés du jour (prix progressifs, 2026-12-03) :
    forme saine = { date: "YYYY-MM-DD" (journée de jeu) ou null,
@@ -1981,6 +2068,7 @@ $("#missions-home-overlay").addEventListener("click", e => { if (e.target.id ===
    fera apparaître sa section dès qu'il entrera dans les jauges. */
 let progPeriod = 28;        // période affichée : 7 | 28 | Infinity (« tout »)
 let progAlimDetail = null;  // journée sélectionnée dans la grille Plante
+let progCibleEditing = false; // POIDS CIBLE (2026-12-06) : formulaire de modification de l'objectif ouvert dans la carte Pesée
 const DAY_MS = 86400 * 1000;
 function dayAddStr(dstr, n) { return new Date(Date.parse(dstr + "T00:00:00Z") + n * DAY_MS).toISOString().slice(0, 10); }
 const MOIS_COURT = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
@@ -2078,7 +2166,7 @@ function progPeriodDates(knownDates) {
 }
 /* Barres verticales maison (divs) : items = [{d, v}] (v null = jour
    sans donnée, emplacement vide) ; thr = seuil optionnel dessiné en
-   tirets dans chaque piste (ex. 120 g de protéines). */
+   tirets dans chaque piste (ex. le seuil de protéines calculé). */
 function progBars(items, maxV, cls, fmtV, thr) {
   const max = Math.max(maxV || 0, 1);
   // Étiquettes de valeur : toutes si le graphique est aéré ; en mode
@@ -2099,19 +2187,51 @@ function progBars(items, maxV, cls, fmtV, thr) {
       <span class="prog-bar-day">${e.d.slice(8)}</span></div>`;
   }).join("")}</div>`;
 }
+/* Contrôle « objectif de poids » de la carte Pesée (décision du
+   joueur n°39, 2026-12-06) : affichage de la cible en cours +
+   bouton « Modifier mon objectif » ; en mode édition, une petite
+   saisie (nombre + Valider / Annuler). La validation passe par
+   setPoidsCible : écriture dans P + horodatage de modification +
+   sauvegarde normale de l'appli (aucune écriture directe). */
+function poidsCibleControlHTML() {
+  const cible = normPoidsCible(P.poidsCibleKg);
+  if (progCibleEditing) {
+    return `<div class="prog-cible-row prog-cible-edit">
+      <label for="cible-input">Objectif (kg) :</label>
+      <input type="number" id="cible-input" class="prog-cible-input" min="30" max="300" step="0.1" inputmode="decimal" value="${cible !== null ? String(cible).replace(".", ",") : ""}" placeholder="75">
+      <button type="button" class="action-btn prog-cible-btn" id="btn-cible-ok">Valider</button>
+      <button type="button" class="action-btn prog-cible-btn alt" id="btn-cible-cancel">Annuler</button>
+    </div>`;
+  }
+  return `<div class="prog-cible-row">
+    <span class="prog-cible-label">${cible !== null ? `🎯 Objectif : <strong>${fmtKg(cible)} kg</strong>` : "🎯 Aucun objectif de poids pour l'instant"}</span>
+    <button type="button" class="action-btn prog-cible-btn" id="btn-cible-edit">${cible !== null ? "Modifier mon objectif" : "Fixer mon objectif"}</button>
+  </div>`;
+}
+function setPoidsCible(v) {
+  P.poidsCibleKg = v;
+  P.poidsCibleKgAt = new Date().toISOString(); // marque la modification du joueur (filet d'adoption, voir syncPlayerFromMJ)
+  save();
+}
 /* Pesée : TOUT le journal (les pesées sont rares, la période ne les
-   filtre pas). Aucun objectif affiché, aucun commentaire de valeur. */
+   filtre pas). Depuis le 2026-12-06 (décision n°39) : la ligne
+   d'arrivée de l'objectif du joueur (P.poidsCibleKg) est tracée
+   sur la courbe quand elle existe — aucun autre commentaire de
+   valeur. */
 function progWeightHTML() {
   const log = (Array.isArray(P.weightLog) ? P.weightLog : [])
     .filter(w => w && w.d && typeof w.kg === "number")
     .slice().sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
   if (!log.length) return `<div class="card prog-card">
     <h3>${icon("chart")} Pesée</h3>
-    <p class="prog-empty">Aucune pesée pour l'instant — envoie une photo de ta balance quand tu veux.</p></div>`;
+    <p class="prog-empty">Aucune pesée pour l'instant — envoie une photo de ta balance quand tu veux.</p>
+    ${poidsCibleControlHTML()}</div>`;
   const last = log[log.length - 1], first = log[0];
   const delta = Math.round((last.kg - first.kg) * 10) / 10;
   const W = 320, H = 112, PADX = 10, PADT = 16, PADB = 14;
+  const cible = normPoidsCible(P.poidsCibleKg);
   const kgs = log.map(w => w.kg);
+  if (cible !== null) kgs.push(cible); // la ligne d'arrivée reste dans le cadre de la courbe
   let min = Math.min(...kgs), max = Math.max(...kgs);
   if (max - min < 2) { const mid = (max + min) / 2; min = mid - 1; max = mid + 1; }
   const X = i => log.length === 1 ? W / 2 : PADX + (W - 2 * PADX) * i / (log.length - 1);
@@ -2139,16 +2259,23 @@ function progWeightHTML() {
     ${ticks}
     <g class="scale-needle" data-angle="${ang(last.kg).toFixed(1)}" style="transform:rotate(-80deg)"><line x1="100" y1="108" x2="100" y2="30"/><circle cx="100" cy="100" r="7" class="scale-hub"/></g>
   </svg>`;
+  /* Ligne d'arrivée de l'objectif (décision n°39) : dorée, en
+     pointillés longs, avec sa petite étiquette lisible. */
+  const targetSVG = cible !== null ? `
+      <line x1="${PADX}" y1="${Y(cible).toFixed(1)}" x2="${W - PADX}" y2="${Y(cible).toFixed(1)}" class="prog-target-line"></line>
+      <text x="${W - PADX}" y="${(Y(cible) - 5).toFixed(1)}" text-anchor="end" class="prog-target-cap">Objectif : ${fmtKg(cible)} kg</text>` : "";
   return `<div class="card prog-card">
     <h3>${icon("chart")} Pesée</h3>
     ${dial}
     <p class="prog-big">${fmtKg(last.kg)} <small>kg</small></p>
     <p class="prog-sub">Dernière pesée : ${fmtDayCourt(last.d)}${log.length > 1 ? ` · <strong>${delta > 0 ? "+" : ""}${fmtKg(delta)} kg</strong> depuis la première (${fmtDayCourt(first.d)})` : ""} · ${log.length} pesée${log.length > 1 ? "s" : ""} au journal</p>
     <svg class="prog-weight-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Courbe des pesées">
+      ${targetSVG}
       <polyline points="${pts}" fill="none"></polyline>
       ${dots}
       ${cap(first, 0, "start")}${log.length > 1 ? cap(last, log.length - 1, "end") : ""}
-    </svg></div>`;
+    </svg>
+    ${poidsCibleControlHTML()}</div>`;
 }
 function progPsyHTML(entries, periodSet) {
   const psyItems = entries.map(e => ({ d: e.d, v: e.psy }));
@@ -2183,14 +2310,18 @@ function progSportHTML(entries) {
     return `<div class="prog-cell ${cls}" title="${fmtDayCourt(e.d)} — ${LEG[cls]}"><span>${e.d.slice(8)}</span></div>`;
   }).join("");
   const protItems = entries.map(e => ({ d: e.d, v: e.prot }));
-  const maxProt = Math.max(150, ...protItems.map(i => i.v || 0));
+  /* Seuil de protéines CALCULÉ (décision n°31, 2026-12-06) :
+     ratio du mode Dojo en cours × poids le plus récent (repli
+     120 g sans pesée) — remplace l'ancien seuil fixe de 120 g. */
+  const ps = proteinesSeuil();
+  const maxProt = Math.max(150, ps.seuil, ...protItems.map(i => i.v || 0));
   return `<div class="card prog-card">
     <h3>${icon("dumbbell")} Sport <span class="axe-tag combat">${axisIcon("combat")}Combat</span></h3>
     <p class="prog-sub">Tes jours d'effort</p>
     <div class="prog-grid">${cells}</div>
     <p class="prog-legend"><span class="prog-lg prog-lg-salle"></span>Salle <span class="prog-lg prog-lg-sport"></span>Effort <span class="prog-lg prog-lg-aucun"></span>Pointé sans effort <span class="prog-lg prog-lg-vide"></span>Rien</p>
-    <p class="prog-sub">Protéines par jour (seuil : 120 g, en tirets)</p>
-    ${progBars(protItems, maxProt, "prog-bars-prot", v => v + " g", 120)}
+    <p class="prog-sub">Protéines par jour (seuil : ${ps.seuil} g — ${String(ps.ratio).replace(".", ",")} g/kg en mode ${ps.mode === "masse" ? "prise de masse" : "perte de poids"}, en tirets)</p>
+    ${progBars(protItems, maxProt, "prog-bars-prot", v => v + " g", ps.seuil)}
   </div>`;
 }
 function progAlimHTML(entries) {
@@ -2285,6 +2416,18 @@ $$("#screen-progression .prog-period-btn").forEach(b => b.addEventListener("clic
   renderProgression();
 }));
 $("#prog-body").addEventListener("click", e => {
+  if (e.target.closest("#btn-cible-edit")) { progCibleEditing = true; renderProgression(); const inp = $("#cible-input"); if (inp) { inp.focus(); inp.select(); } return; }
+  if (e.target.closest("#btn-cible-cancel")) { progCibleEditing = false; renderProgression(); return; }
+  if (e.target.closest("#btn-cible-ok")) {
+    const inp = $("#cible-input");
+    const v = inp ? parseFloat(String(inp.value).replace(",", ".")) : NaN;
+    if (!Number.isFinite(v) || v < 30 || v > 300) { toast("Objectif non pris en compte : indique un poids entre 30 et 300 kg.", 3600); return; }
+    setPoidsCible(Math.round(v * 10) / 10);
+    progCibleEditing = false;
+    renderProgression();
+    toast(`🎯 Objectif mis à jour : ${fmtKg(P.poidsCibleKg)} kg — la ligne d'arrivée de ta courbe suit.`, 3600);
+    return;
+  }
   const d = e.target.closest("[data-prog-day]");
   if (d) { progAlimDetail = d.dataset.progDay; renderProgression(); }
 });
@@ -6392,6 +6535,12 @@ function openLieu(id) {
   }
   showScreen("lieu");
   mountRoomStrip(id, roomLocked); // PIÈCE DES RÉSIDENTS : dernier élément de l'écran, juste au-dessus du « Retour au village » (no-op hors lieu d'axe débloqué)
+  if (id === "dojo") { // PETITE LIGNE DISCRÈTE « mode protéines » (2026-12-06) : tout en bas de l'écran du Dojo, après la pièce des résidents — dernier élément de #lieu-body, juste au-dessus du bouton « Retour au village » du bas d'écran.
+    const wrap = document.createElement("div");
+    wrap.innerHTML = dojoProteinesLineHTML();
+    $("#lieu-body").appendChild(wrap.firstElementChild);
+    bindDojoProteinesLine();
+  }
   renderLieuSwipeNav();   // NAVIGATION PAR SWIPE : bande voisins + points (masquée hors file, Pointeuse comprise)
   preloadLieuNeighbors(id); // intérieurs des lieux voisins préchargés : glissement instantané
   applyLieuSlide();       // transition de glissement si l'arrivée vient d'un swipe ou de la bande
@@ -10881,6 +11030,12 @@ function bilanChartSVG(chart) {
   const vals = pts.map(p => p.kg);
   const hasStart = typeof chart.startKg === "number" && isFinite(chart.startKg);
   if (hasStart) vals.push(chart.startKg);
+  /* Ligne d'arrivée de l'objectif du joueur (décision n°39,
+     2026-12-06) : même traitement que la courbe « Ma progression »
+     (dorée, pointillés longs, étiquette « Objectif : X kg ») —
+     lue dans P.poidsCibleKg, absente si aucun objectif. */
+  const cible = normPoidsCible(P && P.poidsCibleKg);
+  if (cible !== null) vals.push(cible);
   let min = Math.min(...vals), max = Math.max(...vals);
   if (max - min < 2) { max += 1; min -= 1; }
   const pad = (max - min) * 0.15; max += pad; min -= pad;
@@ -10912,6 +11067,11 @@ function bilanChartSVG(chart) {
     }
     const y = Y(chart.startKg);
     s += `<line x1="${PL}" y1="${y}" x2="${W - PR}" y2="${y}" stroke="#8A6D2F" stroke-width="1.6" stroke-dasharray="6 5"/>`;
+  }
+  if (cible !== null) {
+    const y = Y(cible);
+    s += `<line x1="${PL}" y1="${y}" x2="${W - PR}" y2="${y}" stroke="#C9A227" stroke-width="2.4" stroke-dasharray="10 6"/>`;
+    s += `<text x="${PL + 6}" y="${y - 7}" font-size="12.5" font-weight="800" fill="#8A6D2F">Objectif : ${fmtKg(cible)}</text>`;
   }
   if (pts.length > 1) s += `<polyline points="${pts.map((p, i) => X(i) + "," + Y(p.kg)).join(" ")}" fill="none" stroke="#8E7CC3" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>`;
   pts.forEach((p, i) => {
