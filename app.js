@@ -1229,7 +1229,7 @@ function showScreen(name) {
   window.scrollTo({ top: 0 });
   if (name === "village") { renderVillagePanels(); startVillageAnim(); }
   else stopVillageAnim();
-  if (name === "saisies") { renderDayLog(); renderSaisieLocks(); renderMealJournal(); renderProvisional(); renderSaisiesDay(); }
+  if (name === "saisies") { ticketsFoldOpen = false; renderDayLog(); renderSaisieLocks(); renderMealJournal(); renderProvisional(); renderSaisiesDay(); }
   if (name === "event") renderEvent();
   if (name === "progression") renderProgression();
   if (name === "galerie") renderGalerie();
@@ -3838,6 +3838,13 @@ $("#meal-ticket-photo").addEventListener("change", e => {
   sendMealTicket(e.target.files[0]);
   e.target.value = "";
 });
+/* Section « Tickets de caisse du jour » REPLIABLE (demande du
+   joueur, 2026-12-05) : repliée par défaut à l'ouverture de
+   l'écran des saisies, dépliée en un toucher — même principe que
+   le corrigé d'examen repliable à la Bibliothèque. État
+   d'affichage de session seulement : aucune écriture en base,
+   aucun input ; le contenu des cartes ne change pas. */
+let ticketsFoldOpen = false;
 function renderTickets() {
   const el = $("#ticket-zone");
   if (!el || !P) return;
@@ -3846,7 +3853,12 @@ function renderTickets() {
     .filter(t => t && t.at && gameDateOf(Date.parse(t.at)) === today);
   if (!list.length) { el.innerHTML = ""; return; }
   el.innerHTML = `<div class="ticket-list">
-    <h4 class="ticket-title">🧾 Tickets de caisse du jour</h4>
+    <button type="button" class="ticket-fold-head" data-ticket-fold aria-expanded="${ticketsFoldOpen ? "true" : "false"}">
+      <span class="exam-fold-chev" aria-hidden="true">${ticketsFoldOpen ? "▾" : "▸"}</span>
+      <span class="ticket-title">🧾 Tickets de caisse du jour</span>
+      <span class="ticket-count">${list.length} ticket${list.length > 1 ? "s" : ""}</span>
+    </button>
+    <div class="ticket-fold-body"${ticketsFoldOpen ? "" : " hidden"}>
     ${list.map(t => {
       if (t.status === "done" && t.result) {
         const r = t.result;
@@ -3862,7 +3874,10 @@ function renderTickets() {
       }
       return `<div class="ticket-card pending"><p>🧾 Ticket envoyé — le MJ calcule les calories et protéines…</p></div>`;
     }).join("")}
+    </div>
   </div>`;
+  const foldBtn = el.querySelector("[data-ticket-fold]");
+  if (foldBtn) foldBtn.addEventListener("click", () => { ticketsFoldOpen = !ticketsFoldOpen; renderTickets(); });
 }
 /* Boisson : DEUX boutons seulement (simplification demandée par le
    joueur, 2026-12-01, qui remplace l'ancienne grille détaillée).
