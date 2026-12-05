@@ -1594,6 +1594,31 @@ img{image-rendering:auto}
     inset 0 -12px 20px rgba(122,110,70,.14), inset 0 2px 0 #fff;
 }
 
+/* ── Flèche d'attention (2026-12-05) ─────────────
+   Pastille fixe discrète en bas de l'écran (accueil, et Village
+   pour un nouveau lieu) : signale un élément nouveau non vu plus
+   bas, clic = défilement doux jusqu'à lui. Rebond doux en boucle ;
+   z-index 50 : au-dessus du contenu et de l'en-tête (40), sous les
+   modales et le lecteur VN (60+). */
+.attention-arrow{
+  position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:50;
+  display:flex;align-items:center;gap:8px;cursor:pointer;font:inherit;
+  background:linear-gradient(180deg,#FFFFFF,var(--ds-paper) 60%,#F0EDDC);color:var(--ink);
+  border:var(--ds-frame);border-radius:999px;
+  box-shadow:0 0 0 3px var(--ds-paper), 0 0 0 5.5px var(--ink), var(--ombre-forte);
+  padding:8px 14px;font-size:.88rem;font-weight:700;max-width:92vw;white-space:nowrap;
+  animation:attention-bounce 1.6s ease-in-out infinite;
+}
+.attention-arrow.hidden{display:none}
+.attention-arrow-chev{font-size:1rem;line-height:1}
+@keyframes attention-bounce{
+  0%,100%{transform:translateX(-50%) translateY(0)}
+  50%{transform:translateX(-50%) translateY(6px)}
+}
+@media (prefers-reduced-motion: reduce){
+  .attention-arrow{animation:none}
+}
+
 /* ── Toast : mini boîte système façon DS ──────── */
 .toast{
   position:fixed;left:50%;transform:translateX(-50%);bottom:calc(22px + env(safe-area-inset-bottom,0px));z-index:100;
@@ -1842,6 +1867,30 @@ button.colis-card:active{transform:translateY(2px);box-shadow:none}
 .galerie-del:active{background:#B4452F;color:#FFF7EA}
 .gallery-full{width:100%;border-radius:12px;border:var(--ds-frame)}
 .gallery-caption{margin-top:10px;font-size:.95rem;line-height:1.45}
+/* ── Navigation de la visionneuse Galerie (swipe, 2026-12-05) ──
+   Rangée discrète SOUS la légende (jamais sur la photo) : flèches
+   ‹ › latérales (désactivées aux extrémités, pas de boucle) et
+   points de progression au centre — le point courant est plein.
+   Au-delà de 12 photos, un compteur « i / n » remplace les points. */
+.gallery-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
+.gallery-arrow{
+  flex:none;width:40px;height:40px;border-radius:50%;cursor:pointer;
+  background:linear-gradient(180deg,var(--nuit-clair),var(--nuit));color:var(--creme);
+  border:2px solid var(--ink);font-size:1.35rem;line-height:1;font-weight:700;
+  display:flex;align-items:center;justify-content:center;padding:0 0 3px;
+}
+.gallery-arrow:disabled{opacity:.32;cursor:default}
+.gallery-arrow:not(:disabled):active{transform:scale(.93)}
+.gallery-dots{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center}
+.gallery-dot{width:8px;height:8px;border-radius:50%;background:rgba(32,36,46,.28)}
+.gallery-dot.current{background:var(--nuit);transform:scale(1.3)}
+.gallery-pos{font-size:.88rem;font-weight:700;opacity:.75}
+/* Léger rebond quand un swipe bute sur une extrémité de la série. */
+.gallery-bump-next{animation:gallery-bump-next .22s ease}
+.gallery-bump-prev{animation:gallery-bump-prev .22s ease}
+@keyframes gallery-bump-next{0%{transform:translateX(0)}35%{transform:translateX(-9px)}100%{transform:translateX(0)}}
+@keyframes gallery-bump-prev{0%{transform:translateX(0)}35%{transform:translateX(9px)}100%{transform:translateX(0)}}
+@media (prefers-reduced-motion: reduce){ .gallery-bump-next,.gallery-bump-prev{animation:none} }
 .gallery-del-text{font-size:.98rem;line-height:1.5;margin:6px 0 12px}
 .gallery-del-btns{justify-content:flex-end}
 .gallery-del-confirm{background:linear-gradient(180deg,#C6503A,#A5522F);color:#FFF7EA;border-color:#7E3520}
@@ -2522,6 +2571,42 @@ svg.gauge-silhouette{filter:none}
 }
 .bilan-card{border:2px solid var(--psy)}
 .bilan-ribbon{background:var(--psy)}
+/* ── QUESTIONNAIRE DE FIN DE BILAN (2026-12-05) ──
+   Dans le lecteur : les choix vivent DANS la boîte de dialogue
+   (même cadre DS que les scènes), en boutons tactiles pleine
+   largeur par paires ; « Passer » est un petit bouton discret,
+   toujours visible, sans aucun habillage culpabilisant. En mode
+   questionnaire, la flèche d'avancement ▼ disparaît (on n'avance
+   que par les réponses) et la boîte perd son curseur de dialogue. */
+.vn-box.quest-mode{cursor:default}
+.vn-box.quest-mode .vn-next{display:none}
+.bilan-quest{margin-top:12px}
+.bilan-quest-progress{
+  font-size:.8rem;font-weight:700;letter-spacing:.4px;color:#7A6BA8;
+  text-align:center;margin-bottom:8px;min-height:1em;
+}
+.bilan-quest-choices{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.bilan-quest-choice{
+  font:inherit;font-weight:700;font-size:1rem;color:#33275A;cursor:pointer;
+  background:linear-gradient(180deg,#FFFFFF,#EFE8FA);
+  border:2.5px solid var(--psy);border-radius:12px;padding:12px 8px;min-height:52px;
+  box-shadow:0 3px 0 #B7A3E3,0 5px 10px rgba(61,44,102,.18);
+}
+.bilan-quest-choice:active{transform:translateY(2px);box-shadow:0 1px 0 #B7A3E3}
+.bilan-quest-go{grid-column:1 / -1}
+.bilan-quest-skip{
+  display:block;margin:12px auto 0;font:inherit;font-size:.88rem;font-weight:600;
+  color:#8A7FA8;background:none;border:none;text-decoration:underline;
+  text-underline-offset:3px;cursor:pointer;padding:6px 14px;
+}
+/* Réponses affichées au Carnet de santé (Archives) : une ligne
+   simple par question, libellé court en lavande. */
+.bilan-answers{
+  margin:8px 0 4px;padding:8px 12px;border:1.5px solid #CBBDEE;border-radius:10px;
+  background:linear-gradient(180deg,#FBF9FE,#F3EEFC);text-align:left;
+}
+.bilan-answer-row{margin:3px 0;font-size:.92rem;color:#33275A}
+.bilan-answer-q{font-weight:800;color:#5B4A85}
 
 /* ── DÉPART / PLAFOND 5 PAR TYPE (2026-12-03, refonte « Départ +
    lettres ») ───────────────────────────────────────────────────

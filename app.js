@@ -100,7 +100,7 @@ function defaultPlayer() {
     claimedMissions: [], // ids des missions dont la récompense a été RÉCUPÉRÉE, tous chemins confondus (carte de célébration, carte « Pendant ton absence », versement immédiat du ticker en pleine session) — champ propre au joueur ; filet d'adoption dans syncPlayerFromMJ : une récompense récupérée ne redevient jamais récupérable
     missionStories: {},  // POP-UP DE FIN DE MISSION (2026-12-02) — récits écrits par le MJ DÈS LE DÉPART de chaque mission : { [missionId]: { title, text, writtenAt } } où text est une NARRATION EN PROSE (paragraphes séparés par des sauts de ligne — les scènes dialoguées façon visual novel sont réservées aux apartés) — LECTURE SEULE côté appli : le récit ne porte AUCUN montant, le bloc des gains est calculé par l'appli à l'affichage (voir missionStoryGainsHTML)
     missionStorySeen: [], // ids des missions dont la pop-up d'histoire a déjà été montrée — champ propre au joueur, le MJ ne le touche pas ; filet d'adoption par union dans syncPlayerFromMJ (une pop-up montrée ne réapparaît jamais ; l'histoire reste relisible tant que la récompense n'est pas récupérée)
-    quiz: { nextAt: null, reserve: [], reserveDeleted: [] }, // QUIZ D'OKUBA (2026-12-01) — champ propre au joueur : nextAt = fin du délai d'1 h entre deux quiz (null = prêt) ; reserve = colis gagnés sans équipe éligible, en attente d'envoi [{id}] (max 2) ; reserveDeleted = TOMBSTONES des colis supprimés de la réserve par le joueur (ids, 2026-12-02) : le filet d'adoption ne ressuscite jamais un colis supprimé (voir askDeleteReserveColis)
+    quiz: { nextAt: null }, // QUIZ D'OKUBA (2026-12-01) — champ propre au joueur : nextAt = fin du délai d'1 h entre deux quiz (null = prêt). SANS RÉSERVE (règle du joueur, 2026-12-05) : un colis gagné sans équipe éligible est PERDU — les anciens champs reserve / reserveDeleted ont disparu ; les normalisations et le filet d'adoption les ÉCARTENT de tout état chargé, de sorte que la prochaine sauvegarde les efface de la base.
     cards: { owned: [], totalDrawn: 0 }, // BOOSTERS DE CARTES JAPONAISES (2026-12-02) — champ propre au joueur : owned = ids des cartes du catalogue MJ possédées (jamais de doublon, par construction du tirage) ; totalDrawn = nombre total de cartes tirées
     currentSet: 1,         // PASSAGE DE SET (2026-12-02) — pointeur du set EN COURS : les boosters de la boutique et les colis cartes (egaree/duo) ne tirent QUE dans ce set ; écrit par le MJ (guetteur, à la récupération de la mission d'ouverture du set suivant) ; l'appli ne le modifie jamais. Défaut 1 ; filet d'adoption : le maximum gagne (le pointeur n'avance jamais en arrière)
     pauseMode: { active: false, since: null }, // MODE PAUSE / ABSENCE (2026-12-02) — interrupteur de l'écran des saisies : { active, since (ISO de l'activation, null si inactif) } ; filet d'adoption : absent → inactif. Quand il est actif, le GUETTEUR fige les horloges de conséquences et les événements (voir INFRA) ; côté appli : bandeau d'accueil, pointages toujours possibles. Chaque bascule est journalisée (input mode_pause)
@@ -129,7 +129,7 @@ function defaultPlayer() {
     departAnnounced: null, // DÉPART ANNONCÉ (2026-12-03, amendement joueur) — suivi LOCAL de l'annonce : { axis, residentId, at } posé par l'appli à l'émission du choix de départ (emitDepartChoice, en même temps que le filet reserveChoiceSent) ; il survit au solde du choix en attente côté MJ (réserveChoiceSent, lui, s'efface alors) et ne s'efface que lorsque l'entrée readyDepartures CORRESPONDANTE arrive (departedId apparié — voir le filet d'adoption et renderDepartureCard) : tant qu'il est présent sans scène livrée, l'accueil affiche la carte « Départ annoncé » (état en préparation, aucun bouton de scène). Cas newcomerLeft : l'entrée livrée peut n'avoir AUCUN script (confirmText seul) — l'annonce s'efface pareil et le petit mot s'affiche directement, sans état « annoncé » prolongé.
     readyDepartures: [],   // SCÈNES D'ÉCHANGE / DÉPARTS (2026-12-03) — scènes livrées par le guetteur quand un départ est appliqué : {id, departedId, departedName, arrivedId, arrivedName, newcomerLeft, confirmText, script:{lines:[...]}, readyAt, watched} — l'appli ne pose que le drapeau watched ; filet d'adoption par union par id, watched local prioritaire (même patron que readyVisites).
     readyArrivals: [],     // SCÈNES D'INTRODUCTION DES ARRIVÉES (2026-12-05, demande du joueur) — chaque arrivée (jauge ou ambassadeur de Grand Chantier) s'accompagne d'une scène d'accueil livrée par le guetteur : {id, residentId, residentName, axis, title, script:{title, lines, pair}, readyAt, watched} — l'appli ne pose que le drapeau watched ; carte d'accueil « Un nouvel habitant est arrivé ! » tant qu'une entrée n'est pas watched, rejeu ensuite ; filet d'adoption par union par id, watched local prioritaire (même patron que readyDepartures).
-    readyBilans: [],       // BILANS HEBDOMADAIRES (2026-12-05, validés par le joueur) — rapport « façon Pokémon Sleep » déposé chaque lundi par le guetteur : {id, weekLabel, title, script:{title, lines}, chart:{points:[{d, kg}], startKg}|null, focus:{sante, social}, readyAt, watched} — scène VN d'Élise et Romain (Institut Sommeil & Vie), courbe de poids affichée DANS la scène (speaker « courbe »), panneaux de données persistants (speaker « donnees », items) ; l'appli ne pose que le drapeau watched ; carte d'accueil tant qu'un bilan n'est pas regardé, encadré « Focus de la semaine » (focus du plus récent) sur l'accueil, puis Archives « Carnet de santé » ; filet d'adoption par union par id, watched local prioritaire (même patron que readyArrivals). Aucune récompense, jamais.
+    readyBilans: [],       // BILANS HEBDOMADAIRES (2026-12-05, validés par le joueur) — rapport « façon Pokémon Sleep » déposé chaque lundi par le guetteur : {id, weekLabel, title, script:{title, lines}, chart:{points:[{d, kg}], startKg}|null, focus:{sante, social}, readyAt, watched} — scène VN d'Élise et Romain (Institut Sommeil & Vie), courbe de poids affichée DANS la scène (speaker « courbe »), panneaux de données persistants (speaker « donnees », items) ; l'appli ne pose que le drapeau watched ; signal = le stand de l'Institut sur la place du village tant qu'un bilan n'est pas regardé (carte d'accueil supprimée le 2026-12-05 au soir), encadré « Focus de la semaine » (focus du plus récent) sur l'accueil, puis Archives « Carnet de santé » ; filet d'adoption par union par id, watched local prioritaire (même patron que readyArrivals). Aucune récompense, jamais.
     mailboxLetters: [],    // BOÎTE AUX LETTRES (2026-12-03) — lettres des partis livrées par le guetteur : {id, departId, fromId, fromName, numero (1|2|3), title, text, deliveredAt, read} — l'appli ne pose que le drapeau read ; filet d'adoption par union par id, read local prioritaire.
     readyVisites: [],      // VISITES SURPRISE (2026-12-03) — visites de PNJ livrées par le MJ : {id, npcId, npcName, milestoneKg, npcSprite, script:{title, lines}, gift:{kind:"standard"}|{kind:"voucher", voucherId}, readyAt, watched} — l'appli ne pose que le drapeau watched ; carte d'accueil sans nom de PNJ tant qu'une visite n'est pas watched ; après visionnage, rejouable depuis l'album de souvenirs
     feteVouchers: [],      // BONS DE FÊTE GRATUITE (2026-12-03) — bons offerts lors des visites surprise à palier multiple de 4 kg : {id, npcId, npcName, milestoneKg, receivedAt} — échangés à la Boutique contre une Fête gratuite (feteRequest price 0, invité = le PNJ du bon)
@@ -151,7 +151,7 @@ function defaultPlayer() {
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!("feteRequest" in P)) P.feteRequest = null; if (!("chantierChoice" in P)) P.chantierChoice = null; if (!("reserveChoiceSent" in P)) P.reserveChoiceSent = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!Array.isArray(P.readyFetes)) P.readyFetes = []; if (!Array.isArray(P.readyVisites)) P.readyVisites = []; if (!Array.isArray(P.readyDepartures)) P.readyDepartures = []; if (!Array.isArray(P.readyArrivals)) P.readyArrivals = []; if (!Array.isArray(P.readyBilans)) P.readyBilans = []; if (!Array.isArray(P.mailboxLetters)) P.mailboxLetters = []; if (!Array.isArray(P.feteVouchers)) P.feteVouchers = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [], reserveDeleted: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!Array.isArray(P.quiz.reserveDeleted)) P.quiz.reserveDeleted = []; if (!("shopSelection" in P)) P.shopSelection = null; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; P.aparteDay = normAparteDay(P.aparteDay); return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!("feteRequest" in P)) P.feteRequest = null; if (!("chantierChoice" in P)) P.chantierChoice = null; if (!("reserveChoiceSent" in P)) P.reserveChoiceSent = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!Array.isArray(P.readyFetes)) P.readyFetes = []; if (!Array.isArray(P.readyVisites)) P.readyVisites = []; if (!Array.isArray(P.readyDepartures)) P.readyDepartures = []; if (!Array.isArray(P.readyArrivals)) P.readyArrivals = []; if (!Array.isArray(P.readyBilans)) P.readyBilans = []; if (!Array.isArray(P.mailboxLetters)) P.mailboxLetters = []; if (!Array.isArray(P.feteVouchers)) P.feteVouchers = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null }; P.quiz = { nextAt: P.quiz.nextAt || null }; /* RÉSERVE SUPPRIMÉE (2026-12-05) : reserve/reserveDeleted d'un ancien état sont écartés — la prochaine sauvegarde les efface de la base */ if (!("shopSelection" in P)) P.shopSelection = null; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; P.aparteDay = normAparteDay(P.aparteDay); return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -383,7 +383,7 @@ async function syncPlayerFromMJ() {
     const prevClaimed = Array.isArray(P.claimedMissions) ? P.claimedMissions : [];
     const prevStorySeen = Array.isArray(P && P.missionStorySeen) ? P.missionStorySeen : [];
     const prevEventSeen = (P && P.eventSeen && typeof P.eventSeen === "object" && !Array.isArray(P.eventSeen)) ? P.eventSeen : null;
-    const prevQuiz = (P && P.quiz && typeof P.quiz === "object") ? P.quiz : { nextAt: null, reserve: [], reserveDeleted: [] };
+    const prevQuiz = (P && P.quiz && typeof P.quiz === "object") ? P.quiz : { nextAt: null };
     const prevShopSelection = (P && Array.isArray(P.shopSelection) && P.shopSelection.length) ? P.shopSelection : null;
     const prevAparteDay = normAparteDay(P && P.aparteDay);
     const prevConsumed = Array.isArray(P && P.quizConsumed) ? P.quizConsumed : [];
@@ -433,9 +433,8 @@ async function syncPlayerFromMJ() {
     if (!Array.isArray(P.claimedMissions)) P.claimedMissions = [];
     if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {};
     if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = [];
-    if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [], reserveDeleted: [] };
-    if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = [];
-    if (!Array.isArray(P.quiz.reserveDeleted)) P.quiz.reserveDeleted = [];
+    if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null };
+    P.quiz = { nextAt: P.quiz.nextAt || null }; // RÉSERVE SUPPRIMÉE (2026-12-05) : une ancienne réserve portée par l'état adopté est abandonnée ici (voir le filet « quiz d'Okuba » plus bas)
     if (!Array.isArray(P.shopSelection)) P.shopSelection = [];
     P.aparteDay = normAparteDay(P.aparteDay);
     if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 };
@@ -608,29 +607,21 @@ async function syncPlayerFromMJ() {
       P.tickets = [...byId.values()].sort((a, b) => String(a.at || "").localeCompare(String(b.at || "")));
     }
     /* Filet « quiz d'Okuba » (2026-12-01) : P.quiz est un champ propre
-       au joueur — l'adoption ne doit ni rouvrir un quiz déjà joué
-       (nextAt : le plus tardif des deux fait foi) ni perdre un colis
-       en réserve (union des réserves, dédupliquée, plafond 2).
+       au joueur — l'adoption ne doit pas rouvrir un quiz déjà joué
+       (nextAt : le plus tardif des deux fait foi).
+       SANS RÉSERVE (règle du joueur, 2026-12-05) : les anciens champs
+       reserve / reserveDeleted — encore présents dans l'état en base
+       au moment de la suppression — sont purement ÉCARTÉS des deux
+       côtés : l'état adopté ne conserve que nextAt, et la prochaine
+       sauvegarde de l'appli les efface de la base. Aucun colis n'est
+       plus jamais stocké.
        Le quizPool, lui, est un champ MJ : l'état adopté fait foi,
        SAUF les questions déjà consommées localement (quizConsumed),
        qui ne doivent jamais ressusciter si l'instantané MJ est plus
        ancien que la consommation. Les scènes de retour (returnScenes,
-       champ MJ) gardent leurs drapeaux watched locaux par id.
-       TOMBSTONES de réserve (2026-12-02) : P.quiz.reserveDeleted
-       (ids des colis supprimés par le joueur) est fusionné par UNION
-       des deux côtés, puis filtre UNIQUEMENT les entrées venant de
-       l'état adopté qui ne sont pas déjà présentes localement —
-       l'union partant de la réserve locale, une copie encore en
-       réserve n'est jamais filtrée, et un colis supprimé ne peut
-       pas ressusciter depuis un instantané MJ antérieur à la
-       suppression. Un gain ultérieur du même colis retire son id
-       des tombstones (voir reviveReserveId). */
-    const reserveDeletedUnion = [...new Set([...(Array.isArray(prevQuiz.reserveDeleted) ? prevQuiz.reserveDeleted : []), ...(Array.isArray(P.quiz.reserveDeleted) ? P.quiz.reserveDeleted : [])])];
-    const reserveDelSet = new Set(reserveDeletedUnion);
-    const reserveUnion = [...(Array.isArray(prevQuiz.reserve) ? prevQuiz.reserve : [])];
-    for (const c of P.quiz.reserve) if (c && c.id && !reserveDelSet.has(c.id) && !reserveUnion.some(x => x && x.id === c.id)) reserveUnion.push(c);
+       champ MJ) gardent leurs drapeaux watched locaux par id. */
     const nextAts = [prevQuiz.nextAt, P.quiz.nextAt].filter(Boolean).map(t => Date.parse(t)).filter(n => !isNaN(n));
-    P.quiz = { nextAt: nextAts.length ? new Date(Math.max(...nextAts)).toISOString() : null, reserve: reserveUnion.slice(0, 2), reserveDeleted: reserveDeletedUnion.slice(-50) };
+    P.quiz = { nextAt: nextAts.length ? new Date(Math.max(...nextAts)).toISOString() : null };
     /* Filet « sélection de la boutique » (bassin d'apartés,
        2026-12-02) : P.shopSelection est un champ propre au joueur
        (le MJ ne l'écrit jamais) — la sélection tirée localement
@@ -763,7 +754,14 @@ async function syncPlayerFromMJ() {
       if (!lb || !lb.id) continue;
       const rb = P.readyBilans.find(b => b && b.id === lb.id);
       if (!rb) P.readyBilans.push(lb);
-      else if (lb.watched && !rb.watched) rb.watched = true;
+      else {
+        if (lb.watched && !rb.watched) rb.watched = true;
+        /* Réponses du questionnaire de fin de bilan : écrites par
+           l'APPLI seule (le MJ ne les modifie jamais) — la valeur
+           locale gagne toujours sur un instantané distant plus
+           ancien (answers encore null côté base). */
+        if (lb.answers != null && rb.answers == null) rb.answers = lb.answers;
+      }
     }
     /* Filet « Départ annoncé » (2026-12-03) : l'annonce locale
        survit à l'adoption (état adopté basé sur un instantané
@@ -1256,7 +1254,7 @@ function showScreen(name) {
   if (name === "village") { renderVillagePanels(); startVillageAnim(); }
   else stopVillageAnim();
   if (name === "saisies") { ticketsFoldOpen = false; renderDayLog(); renderSaisieLocks(); renderMealJournal(); renderProvisional(); renderSaisiesDay(); }
-  if (name === "event") renderEvent();
+  if (name === "event") { renderEvent(); const evA = currentEvent(); if (evA && evA.missionId) marquerMissionSpecialeVue(evA.missionId); } // FLÈCHE D'ATTENTION : ouvrir l'écran Événement = avoir aperçu sa mission spéciale
   if (name === "progression") renderProgression();
   if (name === "galerie") renderGalerie();
   if (name === "mailbox") renderMailbox();
@@ -1264,6 +1262,7 @@ function showScreen(name) {
   if (name === "collection") renderCollection();
   if (name === "trophees") renderTropheesScreen();
   if (name === "home") renderHome();
+  updateAttentionArrow(); // FLÈCHE D'ATTENTION (2026-12-05) : visible seulement sur l'accueil et le Village
 }
 $$("[data-back]").forEach(b => b.addEventListener("click", () => showScreen(b.dataset.back)));
 $("#btn-go-saisies").addEventListener("click", () => showScreen("saisies"));
@@ -1453,12 +1452,10 @@ function renderHome() {
   renderFetePrepNote();
   renderVisiteCard();
   renderReturnCard();
-  renderReserveCard();
   renderDepartChoiceCard();
   renderDepartureCard();
   renderArrivalCard();
-  renderBilanCard();
-  renderBilanFocus();
+  renderBilanFocus(); // pas de carte bilan sur l'accueil : le signal est le stand sur la place (2026-12-05)
   renderMailboxCard();
   renderEventBanner();
   renderDayResults();
@@ -1466,6 +1463,7 @@ function renderHome() {
   renderCelebrationCards();
   renderHomeMissionsCard();
   renderLifeTrace();
+  updateAttentionArrow(); // FLÈCHE D'ATTENTION (2026-12-05) : recalculée à chaque rendu de l'accueil
   /* La carte « L'état du village, en un coup d'œil » a été RETIRÉE
      le 2026-12-02 au soir à la demande du joueur (il ne la lisait
      jamais) : simple affichage, aucune donnée ni mécanique n'en
@@ -2496,12 +2494,35 @@ function aparteRelationLine(entry) {
   return { speaker: "narrateur", text, relationNote: entry.relationChange };
 }
 
+/* ÉVÉNEMENT REMONTÉ (décision du joueur, 2026-12-05) : tant qu'un
+   événement est actif, sa carte se place JUSTE SOUS les deux
+   bannières fixes de l'accueil (Village puis Pointeuse), au-dessus
+   de TOUT le reste du contenu dynamique — exception assumée à la
+   règle d'ordre du 2026-12-03. Le déplacement est fait ici, au
+   rendu : actif → la carte devient le premier élément dynamique
+   (avant #home-celebration-cards) ; inactif → elle retrouve sa
+   place historique (juste avant #home-life-trace), masquée, donc
+   l'ordre visible est inchangé quand aucun événement n'est actif. */
+function placeEventBanner() {
+  const card = $("#home-event-banner");
+  if (!card || !card.parentNode) return;
+  const actif = !!(P && currentEvent() && eventPhase() === "actif");
+  if (actif) {
+    const first = $("#home-celebration-cards");
+    if (first && first.parentNode && card !== first) first.parentNode.insertBefore(card, first);
+  } else {
+    const lt = $("#home-life-trace");
+    if (lt && lt.parentNode && card.nextSibling !== lt) lt.parentNode.insertBefore(card, lt);
+  }
+}
+
 /* Bandeau doré de l'accueil : visible UNIQUEMENT pendant la fenêtre
    active de l'événement, avec son compte à rebours (rafraîchi chaque
    seconde par l'intervalle des .event-countdown). */
 function renderEventBanner() {
   const card = $("#home-event-banner");
   if (!card || !P) return;
+  placeEventBanner();
   const ev = currentEvent();
   if (!ev || eventPhase() !== "actif") { card.classList.add("hidden"); card.innerHTML = ""; return; }
   card.innerHTML = `
@@ -2511,6 +2532,179 @@ function renderEventBanner() {
   card.classList.remove("hidden");
   card.querySelector("#btn-go-event").addEventListener("click", () => showScreen("event"));
 }
+
+/* ═══════════════ FLÈCHE D'ATTENTION (décision du joueur, 2026-12-05) ═══════════════
+   Quand un élément NOUVEAU et NON VU mérite l'attention plus bas
+   dans l'accueil, une petite flèche fixe en bas de l'écran (rebond
+   doux, cliquable) défile doucement jusqu'à lui. Elle s'éteint dès
+   que l'élément a été vu (états watched/seen existants) ou qu'il
+   n'existe plus. JAMAIS pour les éléments permanents (missions
+   ordinaires, boutique, focus de la semaine…) ; le BILAN n'est PAS
+   un déclencheur (son signal est le stand sur la place du village).
+   Déclencheurs, PAR ORDRE DE PRIORITÉ (la flèche pointe le plus
+   prioritaire) :
+   (1) arrivée d'un nouveau Pokémon (readyArrivals non regardée) ;
+   (2) arrivée d'un nouveau lieu (axe débloqué non encore visité) ;
+   (3) événement ouvert (actif, intro non vue — voir note plus bas) ;
+   (4) mission spéciale d'événement (active, pas encore aperçue) ;
+   (5) scène prête (aparté / fête / visite / départ non regardé).
+   RÈGLE DE VISIBILITÉ retenue : la flèche n'apparaît que si la
+   cible n'est PAS déjà visible dans la fenêtre (son rectangle ne
+   croise pas le viewport) ; elle se recalcule au rendu, au
+   défilement et au redimensionnement. Le chevron suit la direction
+   réelle (↓ cible en dessous, ↑ cible au-dessus — cas de la carte
+   événement, remontée tout en haut par le chantier « événement
+   remonté » : le déclencheur (3) ne sert donc que lorsque le joueur
+   a défilé plus bas sans avoir lu l'intro, et la flèche le ramène
+   en haut ; à l'arrivée sur l'accueil, la carte est visible et
+   aucune flèche ne s'affiche pour elle).
+   DÉTECTION « NOUVEAU LIEU » (déclencheur 2) — CÔTÉ CLIENT
+   UNIQUEMENT, aucune écriture en base, aucun champ de P : les axes
+   débloqués se lisent dans MJ.gauges (axisUnlocked) ; les lieux
+   déjà visités vivent dans localStorage (« bp-lieux-vus-v1 »,
+   liste d'axes). Au tout premier passage (clé absente), la liste
+   est initialisée avec les axes DÉJÀ débloqués : ils comptent
+   comme connus (pas de fausse nouveauté pour les lieux ouverts
+   avant cette fonctionnalité). Ensuite, tout axe qui apparaît dans
+   MJ.gauges sans être dans la liste est « nouveau » ; ouvrir son
+   lieu (openLieu) l'ajoute à la liste et éteint la flèche.
+   Même patron pour la mission spéciale (déclencheur 4) : les
+   missions aperçues vivent dans localStorage
+   (« bp-missions-speciales-vues-v1 ») ; ouvrir l'écran Événement
+   marque la mission spéciale de l'événement actif comme aperçue.
+   Sur l'accueil, la flèche « nouveau lieu » mène à l'écran Village ;
+   sur l'écran Village, la même flèche reste affichée (sans règle
+   de viewport : la cible est l'écran du lieu, pas encore ouvert)
+   et son clic ouvre directement le lieu concerné. */
+const LS_LIEUX_VUS_KEY = "bp-lieux-vus-v1";
+const LS_MISSIONS_SPECIALES_VUES_KEY = "bp-missions-speciales-vues-v1";
+/* Axe → lieu qui le porte (inverse de LIEU_POKEDEX_AXIS, hors
+   « place » qui n'a pas d'écran de lieu). */
+const AXIS_LIEU = { combat: "dojo", plante: "jardins", eau: "source", psy: "bibliotheque", electrik: "moulin", sol: "atelier", spectre: "chambre", normal: "salon", feu: "cuisine" };
+const LIEU_AXIS = { dojo: "combat", jardins: "plante", source: "eau", bibliotheque: "psy", moulin: "electrik", atelier: "sol", chambre: "spectre", salon: "normal", cuisine: "feu" };
+function lsStringSet(key) {
+  try { const raw = localStorage.getItem(key); if (raw === null) return null; const a = JSON.parse(raw); return new Set(Array.isArray(a) ? a.filter(x => typeof x === "string") : []); }
+  catch (e) { return null; }
+}
+function lsSaveSet(key, set) { try { localStorage.setItem(key, JSON.stringify([...set])); } catch (e) {} }
+/* Axes dont le lieu est débloqué (jauge présente dans les données MJ). */
+function lieuxDebloques() { return Object.keys(AXIS_LIEU).filter(a => axisUnlocked(a)); }
+/* Lieux vus (axes) — initialise la base de référence au premier
+   passage : les axes déjà débloqués comptent comme connus. */
+function lieuxVus() {
+  let s = lsStringSet(LS_LIEUX_VUS_KEY);
+  if (s === null) { s = new Set(lieuxDebloques()); lsSaveSet(LS_LIEUX_VUS_KEY, s); }
+  return s;
+}
+function nouveauLieuNonVu() {
+  if (!MJ) return null;
+  const vus = lieuxVus();
+  const axis = lieuxDebloques().find(a => !vus.has(a));
+  return axis ? { axis, lieuId: AXIS_LIEU[axis] } : null;
+}
+function marquerLieuVu(lieuId) {
+  const axis = LIEU_AXIS[lieuId];
+  if (!axis) return;
+  const vus = lieuxVus();
+  if (!vus.has(axis)) { vus.add(axis); lsSaveSet(LS_LIEUX_VUS_KEY, vus); }
+}
+function missionsSpecialesVues() {
+  let s = lsStringSet(LS_MISSIONS_SPECIALES_VUES_KEY);
+  if (s === null) { s = new Set(); lsSaveSet(LS_MISSIONS_SPECIALES_VUES_KEY, s); }
+  return s;
+}
+function marquerMissionSpecialeVue(missionId) {
+  if (!missionId) return;
+  const s = missionsSpecialesVues();
+  if (!s.has(missionId)) { s.add(missionId); lsSaveSet(LS_MISSIONS_SPECIALES_VUES_KEY, s); }
+}
+/* La mission spéciale de l'événement actif, pas encore aperçue et
+   pas encore lancée — sinon null. */
+function missionSpecialeNonVue() {
+  const ev = currentEvent();
+  if (!ev || eventPhase() !== "actif" || !ev.missionId) return null;
+  const m = (MJ.missions || []).find(x => x && x.id === ev.missionId && x.eventMission);
+  if (!m) return null;
+  if (P.missions && P.missions[ev.missionId]) return null; // déjà lancée (ou terminée) : aperçue par définition
+  if (missionsSpecialesVues().has(ev.missionId)) return null;
+  return m;
+}
+/* Candidat le plus prioritaire pour l'écran d'ACCUEIL, ou null.
+   Chaque candidat : { kind, label, targetEl|null, lieu? } — le
+   candidat « lieu » n'a pas d'élément cible sur l'accueil (sa
+   cible est l'écran Village). */
+function attentionCandidateHome() {
+  if (!P || !MJ) return null;
+  // (1) Arrivée d'un nouveau Pokémon.
+  if (arrivalPrete()) return { kind: "arrival", label: "Un nouvel habitant est arrivé!", targetEl: $("#home-arrival-card") };
+  // (2) Nouveau lieu non visité.
+  const nl = nouveauLieuNonVu();
+  if (nl) return { kind: "lieu", label: "Un nouveau lieu t'attend!", lieu: nl };
+  // (3) Événement ouvert, intro non vue.
+  const ev = currentEvent();
+  if (ev && eventPhase() === "actif" && !eventSeenAll().intro[ev.id])
+    return { kind: "event", label: "Un événement t'attend", targetEl: $("#home-event-banner") };
+  // (4) Mission spéciale d'événement non aperçue.
+  if (missionSpecialeNonVue())
+    return { kind: "eventMission", label: "Une mission spéciale", targetEl: $("#home-event-banner") };
+  // (5) Scène prête non regardée : aparté, fête, visite, départ.
+  if ((P.readyApartes || []).some(r => r && !r.watched)) return { kind: "scene", label: "Un aparté t'attend", targetEl: $("#home-aparte-card") };
+  if (typeof fetePrete === "function" && fetePrete()) return { kind: "scene", label: "Une fête t'attend", targetEl: $("#home-fete-card") };
+  if (typeof visitePrete === "function" && visitePrete()) return { kind: "scene", label: "Une visite surprise t'attend", targetEl: $("#home-visite-card") };
+  if (typeof departurePrete === "function" && departurePrete()) return { kind: "scene", label: "Un départ t'attend", targetEl: $("#home-departure-card") };
+  return null;
+}
+let attentionCurrent = null; // candidat affiché : { screen, kind, label, targetEl?, lieu? }
+/* La cible est-elle déjà visible dans la fenêtre ? (Un rectangle
+   qui croise le viewport compte comme visible.) */
+function attentionTargetVisible(el) {
+  if (!el || el.classList.contains("hidden")) return false;
+  const r = el.getBoundingClientRect();
+  return r.height > 0 && r.bottom > 0 && r.top < window.innerHeight;
+}
+function updateAttentionArrow() {
+  const btn = $("#attention-arrow");
+  if (!btn) return;
+  const homeVisible = !$("#screen-home").classList.contains("hidden");
+  const villageVisible = !$("#screen-village").classList.contains("hidden");
+  let cand = null;
+  if (homeVisible) {
+    cand = attentionCandidateHome();
+    // Règle de visibilité : pas de flèche si la cible est déjà à
+    // l'écran. Le candidat « lieu » n'a pas de cible sur l'accueil :
+    // il reste affiché tant que le lieu n'a pas été visité.
+    if (cand && cand.kind !== "lieu" && attentionTargetVisible(cand.targetEl)) cand = null;
+  } else if (villageVisible) {
+    const nl = (P && MJ) ? nouveauLieuNonVu() : null;
+    if (nl) cand = { kind: "lieu", label: "Un nouveau lieu t'attend!", lieu: nl };
+  }
+  if (!cand) { attentionCurrent = null; btn.classList.add("hidden"); btn.innerHTML = ""; return; }
+  let chev = "↓";
+  if (cand.targetEl) { const r = cand.targetEl.getBoundingClientRect(); if (r.bottom <= 0) chev = "↑"; }
+  attentionCurrent = { screen: homeVisible ? "home" : "village", ...cand };
+  btn.innerHTML = `<span class="attention-arrow-label">${cand.label}</span><span class="attention-arrow-chev" aria-hidden="true">${chev}</span>`;
+  btn.setAttribute("aria-label", `${cand.label} — aller à l'élément`);
+  btn.classList.remove("hidden");
+}
+$("#attention-arrow").addEventListener("click", () => {
+  const c = attentionCurrent;
+  if (!c) return;
+  if (c.kind === "lieu") {
+    if (c.screen === "home") { showScreen("village"); return; } // l'accueil mène au Village ; la flèche y persiste jusqu'à l'ouverture du lieu
+    if (c.lieu) openLieu(c.lieu.lieuId); // sur le Village : ouvrir le lieu (le marque vu, la flèche s'éteint)
+    return;
+  }
+  if (c.targetEl) c.targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+});
+/* Recalcul au défilement / redimensionnement (rAF, sans rafale). */
+let attentionRafPending = false;
+function attentionScheduleUpdate() {
+  if (attentionRafPending) return;
+  attentionRafPending = true;
+  requestAnimationFrame(() => { attentionRafPending = false; updateAttentionArrow(); });
+}
+window.addEventListener("scroll", attentionScheduleUpdate, { passive: true });
+window.addEventListener("resize", attentionScheduleUpdate);
 
 /* Écran Événement : titre + compte à rebours, scène d'introduction
    (lecteur VN doré), carte de la mission spéciale (mécanique
@@ -4227,6 +4421,32 @@ const BUILDINGS = [
 ];
 const POINTEUSE = { x: 9.6, y: 2.66, w: 4.56, h: 5.9 }; // la machine en laiton ET son anneau de fleurs, au centre de la place (mesure v7 : 40,0 % / 3,7 % / 19,0 % / 8,2 %)
 
+/* ── LE STAND BILAN DE L'INSTITUT (2026-12-05, décision du joueur) ──
+   Le signal du bilan hebdomadaire : quand un bilan non regardé
+   attend dans P.readyBilans, l'Institut plante son stand sur la
+   place, À GAUCHE du monument de la Pointeuse — Romain et Élise
+   attablés derrière leur table, pancarte « Bilan ». Toucher le
+   stand lance la lecture du bilan (playBilan) ; dès que le bilan
+   est regardé, le stand disparaît jusqu'au lundi suivant. Visuel
+   unique détouré (assets/bilan/stand-bilan.webp), dessiné dans la
+   passe de profondeur des marcheurs (tri par la ligne des pieds) :
+   un Pokémon peut passer devant ou derrière le stand. Purement
+   décoratif : aucun trajet bloqué, aucune zone de lieu modifiée,
+   et l'ancienne carte d'accueil du bilan est SUPPRIMÉE (l'encadré
+   « Focus de la semaine », lui, reste sur l'accueil).
+   Position : centre et ligne des pieds en TUILES, largeur en px
+   canvas (échelle des marcheurs : un habitant = 132 px). */
+const BILAN_STAND = { cx: 6.1, feet: 7.6, w: 192 };
+const bilanStandImg = new Image(); bilanStandImg.src = "assets/bilan/stand-bilan.webp";
+/* Rectangle canvas (px) occupé par le stand, ou null tant que
+   l'image n'est pas chargée ; hauteur déduite de son ratio réel. */
+function bilanStandRect() {
+  if (!bilanStandImg.complete || !bilanStandImg.naturalWidth) return null;
+  const W = BILAN_STAND.w, H = W * bilanStandImg.naturalHeight / bilanStandImg.naturalWidth;
+  const cxp = BILAN_STAND.cx * TILE + TILE / 2, fyp = BILAN_STAND.feet * TILE + TILE / 2;
+  return { x0: cxp - W / 2, x1: cxp + W / 2, y0: fyp - H, y1: fyp, feetY: fyp };
+}
+
 /* ── Le réseau de routes (demande du joueur, 2026-12-01) ──
    Les habitants AU SOL se déplacent UNIQUEMENT le long des routes
    et allées dessinées sur la carte. CARTE v7 (2026-12-02) : une
@@ -5028,16 +5248,138 @@ function drawWalkerSheet(ctx, w, g, bob, lift) {
   return true;
 }
 
+/* ── DÉPLACEMENTS DES RÉSIDENTS PAR ZONE (décisions du joueur,
+   2026-12-05) ─────────────────────────────────────────────────
+   Fini le départ groupé depuis la place de la Pointeuse : chaque
+   résident présent APPARAÎT devant le lieu de SON axe et déambule
+   dans une ZONE LOCALE autour de ce lieu (destinations = nœuds du
+   réseau de routes proches du lieu, jamais toute la carte).
+   Correspondance axe → lieu : Combat→Dojo, Plante→Jardins,
+   Eau→Source, Psy→Bibliothèque, Électrik→Moulin, et les quatre
+   axes-pièces de la Maison (Sol→Atelier, Spectre→Chambre,
+   Normal→Salon, Feu→Cuisine) partagent la zone « maison » : ils
+   apparaissent sur la carte autour du bâtiment de la Maison, mais
+   à QUATRE points DISTINCTS (un par pièce : porte principale,
+   côté sud sur la rue, côté ouest, côté jardin à l'est) et
+   déambulent dans le jardin / la rue de la maison. À L'INTÉRIEUR
+   de l'écran Maison, rien ne change : chaque résident reste dans
+   SA pièce (pièces des lieux, PLACE_FLOOR — autre système).
+   PLAFOND DOUX : au plus ZONE_CAP Pokémon dehors à la fois dans
+   une même zone ; les suivants restent « à l'intérieur » de leur
+   bâtiment (absents de la carte et non cliquables dessus, mais
+   présents partout ailleurs : pièces, missions, fiches — le
+   recensement des pièces ne passe pas par les marcheurs). Une
+   ROTATION toutes les ZONE_ROTATION_MS échange, dans chaque zone
+   pleine, le marcheur dehors depuis le plus longtemps contre le
+   premier dedans (file tournante : chacun sort à son tour,
+   personne ne « disparaît »). EXCURSIONS : de temps en temps
+   (ZONE_EXCURSION_P), un marcheur emprunte les rues pour flâner
+   dans une zone VOISINE, puis sa destination suivante le ramène
+   dans sa zone. Tout est calculé côté client depuis les fiches
+   residents (axis + statut) : aucune écriture, aucun contrat de
+   données nouveau. Les Pokémon en mission restent absents
+   (residentStatus), Okuba garde sa balade de place, la passe de
+   profondeur et le stand bilan sont inchangés. */
+const ZONE_CAP = 4;                    // plafond doux : Pokémon dehors simultanément par zone
+const ZONE_ROTATION_MS = 150000;       // rotation des zones pleines : toutes les 2 min 30
+let ZONE_EXCURSION_P = 0.12;           // probabilité, à chaque nouvelle destination, d'une excursion vers une zone voisine (let : réglable en test)
+const SPAWN_JITTER = 0.4;              // décalage aléatoire (tuiles) autour du point d'apparition
+/* Point d'apparition par axe : `at` = coordonnées [colonne, rangée]
+   devant la porte du lieu ; `node` = nœud du réseau le plus proche,
+   point de départ des trajets. Pour la Maison, les 4 points sont
+   distincts : porteMaison (porte principale, Atelier/Sol), un point
+   de la rue 41 au sud (Chambre/Spectre), rueO41 à l'ouest
+   (Salon/Normal) et un point de la rue 41 côté jardin à l'est
+   (Cuisine/Feu) — les deux points « rue » sont posés SUR le segment
+   mai41–rueC41, donc sur la chaussée dessinée. */
+const AXIS_SPAWN = {
+  combat:   { zone: "dojo",        at: RN.porteDojo,    node: "porteDojo" },
+  plante:   { zone: "jardins",     at: RN.porteJardins, node: "porteJardins" },
+  eau:      { zone: "source",      at: RN.porteSource,  node: "porteSource" },
+  psy:      { zone: "bibliotheque", at: RN.porteBiblio, node: "porteBiblio" },
+  electrik: { zone: "moulin",      at: RN.porteMoulin,  node: "porteMoulin" },
+  sol:      { zone: "maison",      at: RN.porteMaison,  node: "porteMaison" },
+  spectre:  { zone: "maison",      at: [6.8, 41.4],     node: "mai41" },
+  normal:   { zone: "maison",      at: RN.rueO41,       node: "rueO41" },
+  feu:      { zone: "maison",      at: [8.8, 41.4],     node: "rueC41" }
+};
+/* Nœuds de déambulation de chaque zone : uniquement des nœuds
+   PROCHES du lieu (la zone se lit d'un coup d'œil sur la carte).
+   Les trajets entre deux nœuds d'une même zone restent dans la
+   zone (arêtes directes ou via un nœud de la zone). */
+const ZONE_NODES = {
+  dojo:        ["porteDojo", "doj52", "rueE52", "src52"],
+  jardins:     ["porteJardins", "jar52", "jardinsN", "rueO52"],
+  source:      ["porteSource", "srcO", "etangN", "etangO", "srcN"],
+  bibliotheque: ["porteBiblio", "bib21", "rueE21"],
+  moulin:      ["porteMoulin", "mou31", "rueC31"],
+  maison:      ["porteMaison", "mai41", "rueO41", "rueC41"],
+  place:       ["plPorte", "plS", "plO", "plE", "plNO", "plNE", "plO2", "plE2", "plSortie"] // repli : axe inconnu (comportement historique)
+};
+/* Rayon de la zone autour de son point d'ancrage (la porte du
+   lieu) : distance du nœud de zone le plus éloigné + 1 tuile de
+   marge (décalage d'apparition et segments). Sert de référence
+   lisible (et aux tests) : la déambulation normale ne le dépasse
+   pas ; seules les excursions en sortent, temporairement. */
+const ZONE_RADIUS = { dojo: 6.0, jardins: 9.5, source: 7.8, bibliotheque: 4.8, moulin: 4.6, maison: 8.9, place: 10.1 };
+const ZONE_NEIGHBORS = {
+  dojo: ["source", "jardins"], source: ["dojo"], jardins: ["dojo", "maison"],
+  maison: ["jardins", "moulin"], moulin: ["maison", "bibliotheque"], bibliotheque: ["moulin"], place: []
+};
+let zoneRosters = {};        // zone -> file tournante de TOUS ses marcheurs (dehors puis dedans, dans l'ordre de sortie)
+let lastZoneRotation = null; // performance.now() de la dernière rotation (null = pas encore initialisé)
+function walkerSpawnOf(r) { return AXIS_SPAWN[r.axis] || { zone: "place", at: RN.plPorte, node: "plPorte" }; }
+/* (Re)place un marcheur à son point d'apparition, avec le léger
+   décalage aléatoire prévu autour de la porte de son lieu. */
+function placeWalkerAtSpawn(w) {
+  const j = () => (Math.random() * 2 - 1) * SPAWN_JITTER;
+  w.x = w.spawnAt[0] + j(); w.y = w.spawnAt[1] + j();
+  w.tx = w.x; w.ty = w.y; w.px = w.x; w.py = w.y;
+  w.node = NI[w.spawnNode]; w.destNode = w.node; w.destZone = w.zone;
+  w.path = []; w.away = false;
+  w.wait = Math.random() * 200;
+}
+function makeVillageWalker(r) {
+  const sp = walkerSpawnOf(r);
+  const w = { id: r.id, dex: r.dex, name: r.name, flying: residentIsFlying(r),
+              zone: sp.zone, spawnAt: sp.at, spawnNode: sp.node, inside: false, away: false, destZone: sp.zone,
+              x: sp.at[0], y: sp.at[1], tx: sp.at[0], ty: sp.at[1], node: NI[sp.node], destNode: NI[sp.node], path: [], wait: 0, img: null,
+              dir: "bas", moving: false, phase: 0, px: sp.at[0], py: sp.at[1], sheet: null };
+  placeWalkerAtSpawn(w);
+  const im = new Image(); im.crossOrigin = "anonymous"; im.src = villageSprite(r.dex); w.img = im;
+  attachHgssSheet(w); // planche déjà connue (index lu) ; sinon getHgssSheets la rattachera
+  return w;
+}
 function initWalkers() {
-  walkers = MJ.residents.filter(r => residentStatus(r.id) === "resident").map((r, i) => {
-    const key = WAYPOINT_KEYS[i % WAYPOINT_KEYS.length];
-    const idx = NI[key], pt = RN[key];
-    return { id: r.id, dex: r.dex, name: r.name, flying: residentIsFlying(r), x: pt[0], y: pt[1], tx: pt[0], ty: pt[1], node: idx, destNode: idx, path: [], wait: Math.random() * 200, img: null,
-             dir: "bas", moving: false, phase: 0, px: pt[0], py: pt[1], sheet: null };
+  const all = MJ.residents.filter(r => residentStatus(r.id) === "resident").map(makeVillageWalker);
+  zoneRosters = {};
+  for (const w of all) (zoneRosters[w.zone] = zoneRosters[w.zone] || []).push(w);
+  walkers = [];
+  for (const z in zoneRosters) zoneRosters[z].forEach((w, i) => {
+    w.inside = i >= ZONE_CAP; // plafond doux : les suivants restent à l'intérieur
+    if (!w.inside) walkers.push(w);
   });
-  walkers.forEach(w => { const im = new Image(); im.crossOrigin = "anonymous"; im.src = villageSprite(w.dex); w.img = im; });
-  walkers.forEach(attachHgssSheet); // planches déjà connues (index lu) ; sinon getHgssSheets les rattachera
+  lastZoneRotation = performance.now();
   getHgssSheets();
+}
+/* Rotation des zones pleines : la file de chaque zone pleine
+   avance d'un cran — le marcheur dehors depuis le plus longtemps
+   rentre, le premier dedans sort à son point d'apparition. Les
+   zones à ZONE_CAP résidents ou moins ne tournent jamais. */
+function rotateZones() {
+  for (const z in zoneRosters) {
+    const q = zoneRosters[z];
+    if (!q || q.length <= ZONE_CAP) continue;
+    q.push(q.shift());
+    const out = new Set(q.slice(0, ZONE_CAP));
+    for (const w of q) {
+      if (out.has(w) && w.inside) { w.inside = false; placeWalkerAtSpawn(w); attachHgssSheet(w); walkers.push(w); }
+      else if (!out.has(w) && !w.inside) {
+        w.inside = true; w.path = [];
+        const i = walkers.indexOf(w); if (i >= 0) walkers.splice(i, 1);
+      }
+    }
+  }
 }
 function residentStatus(id) {
   const m = Object.entries(P.missions).find(([, v]) => v.status === "encours" && missionTeam(v).includes(id));
@@ -5149,61 +5491,95 @@ function drawVillage() {
     roundRectPath(ctx, r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0, 18); ctx.stroke();
   } else zoneFlash = null;
   // habitants en balade (sprites officiels GRAND FORMAT, par-dessus
-  // le décor) + étiquette de nom lisible d'un coup d'œil
+  // le décor) + étiquette de nom lisible d'un coup d'œil.
+  // PASSE DE PROFONDEUR (2026-12-05) : marcheurs, Okuba et le stand
+  // Bilan sont dessinés TRIÉS PAR LEUR LIGNE DE PIEDS (y croissant) —
+  // chacun passe devant ou derrière les autres selon sa position
+  // sur la carte, comme dans les jeux dont elle s'inspire.
   const now = performance.now();
+  const drawList = [];
   for (const w of walkers) {
     const g = walkerGeom(w);
-    const bob = Math.sin(now / 180 + w.x) * 3;
-    // TYPE VOL : ombre portée au sol et sprite en altitude — on
-    // LIT le vol d'un coup d'œil, le Pokémon survole les toits.
-    const lift = w.flying ? 36 + Math.sin(now / 320 + w.y) * 5 : 0;
-    if (w.flying) {
-      ctx.fillStyle = "rgba(20,26,40,.28)";
-      ctx.beginPath(); ctx.ellipse(g.cx, g.cy + 10, 34, 10, 0, 0, Math.PI * 2); ctx.fill();
-    }
-    // Marche HGSS si une planche existe pour l'espèce, sinon le
-    // sprite statique Émeraude historique (même dessin qu'avant).
-    if (!drawWalkerSheet(ctx, w, g, bob, lift)) {
-      if (w.img && w.img.complete && w.img.naturalWidth) ctx.drawImage(w.img, g.cx - VILLAGE_SPRITE / 2, g.cy - VILLAGE_SPRITE + 12 + bob - lift, VILLAGE_SPRITE, VILLAGE_SPRITE);
-    }
-    ctx.font = "bold 21px 'Segoe UI', sans-serif";
-    const label = w.name, lw = ctx.measureText(label).width + 22;
-    ctx.fillStyle = "rgba(24,32,52,.78)";
-    roundRectPath(ctx, g.cx - lw / 2, g.cy + 12, lw, 30, 15); ctx.fill();
-    ctx.strokeStyle = "rgba(233,206,122,.8)"; ctx.lineWidth = 1.5;
-    roundRectPath(ctx, g.cx - lw / 2, g.cy + 12, lw, 30, 15); ctx.stroke();
-    ctx.fillStyle = "#FAF5E9"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(label, g.cx, g.cy + 27);
-    ctx.textBaseline = "alphabetic";
+    drawList.push({ y: g.cy, draw: () => {
+      const bob = Math.sin(now / 180 + w.x) * 3;
+      // TYPE VOL : ombre portée au sol et sprite en altitude — on
+      // LIT le vol d'un coup d'œil, le Pokémon survole les toits.
+      const lift = w.flying ? 36 + Math.sin(now / 320 + w.y) * 5 : 0;
+      if (w.flying) {
+        ctx.fillStyle = "rgba(20,26,40,.28)";
+        ctx.beginPath(); ctx.ellipse(g.cx, g.cy + 10, 34, 10, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      // Marche HGSS si une planche existe pour l'espèce, sinon le
+      // sprite statique Émeraude historique (même dessin qu'avant).
+      if (!drawWalkerSheet(ctx, w, g, bob, lift)) {
+        if (w.img && w.img.complete && w.img.naturalWidth) ctx.drawImage(w.img, g.cx - VILLAGE_SPRITE / 2, g.cy - VILLAGE_SPRITE + 12 + bob - lift, VILLAGE_SPRITE, VILLAGE_SPRITE);
+      }
+      ctx.font = "bold 21px 'Segoe UI', sans-serif";
+      const label = w.name, lw = ctx.measureText(label).width + 22;
+      ctx.fillStyle = "rgba(24,32,52,.78)";
+      roundRectPath(ctx, g.cx - lw / 2, g.cy + 12, lw, 30, 15); ctx.fill();
+      ctx.strokeStyle = "rgba(233,206,122,.8)"; ctx.lineWidth = 1.5;
+      roundRectPath(ctx, g.cx - lw / 2, g.cy + 12, lw, 30, 15); ctx.stroke();
+      ctx.fillStyle = "#FAF5E9"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(label, g.cx, g.cy + 27);
+      ctx.textBaseline = "alphabetic";
+    } });
   }
   // Okuba : même traitement que les Pokémon (taille, bobbing,
-  // étiquette), dessiné après eux — purement décoratif.
+  // étiquette) — purement décoratif.
   if (okubaWalker) {
     const w = okubaWalker;
     const cx = w.x * TILE + TILE / 2, cy = w.y * TILE + TILE / 2;
-    const bob = Math.sin(now / 180 + w.x) * 3;
-    if (w.img && w.img.complete && w.img.naturalWidth) ctx.drawImage(w.img, cx - VILLAGE_SPRITE / 2, cy - VILLAGE_SPRITE + 12 + bob, VILLAGE_SPRITE, VILLAGE_SPRITE);
-    ctx.font = "bold 21px 'Segoe UI', sans-serif";
-    const label = w.name, lw = ctx.measureText(label).width + 22;
-    ctx.fillStyle = "rgba(24,32,52,.78)";
-    roundRectPath(ctx, cx - lw / 2, cy + 12, lw, 30, 15); ctx.fill();
-    ctx.strokeStyle = "rgba(233,206,122,.8)"; ctx.lineWidth = 1.5;
-    roundRectPath(ctx, cx - lw / 2, cy + 12, lw, 30, 15); ctx.stroke();
-    ctx.fillStyle = "#FAF5E9"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(label, cx, cy + 27);
-    ctx.textBaseline = "alphabetic";
+    drawList.push({ y: cy, draw: () => {
+      const bob = Math.sin(now / 180 + w.x) * 3;
+      if (w.img && w.img.complete && w.img.naturalWidth) ctx.drawImage(w.img, cx - VILLAGE_SPRITE / 2, cy - VILLAGE_SPRITE + 12 + bob, VILLAGE_SPRITE, VILLAGE_SPRITE);
+      ctx.font = "bold 21px 'Segoe UI', sans-serif";
+      const label = w.name, lw = ctx.measureText(label).width + 22;
+      ctx.fillStyle = "rgba(24,32,52,.78)";
+      roundRectPath(ctx, cx - lw / 2, cy + 12, lw, 30, 15); ctx.fill();
+      ctx.strokeStyle = "rgba(233,206,122,.8)"; ctx.lineWidth = 1.5;
+      roundRectPath(ctx, cx - lw / 2, cy + 12, lw, 30, 15); ctx.stroke();
+      ctx.fillStyle = "#FAF5E9"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(label, cx, cy + 27);
+      ctx.textBaseline = "alphabetic";
+    } });
   }
+  // Le stand Bilan de l'Institut : dessiné seulement si un bilan
+  // non regardé attend (voir bilanStandEntry) ; sa clé de tri est
+  // la ligne des pieds de la table.
+  const standRect = bilanStandEntry() ? bilanStandRect() : null;
+  if (standRect) {
+    drawList.push({ y: standRect.feetY, draw: () => {
+      ctx.drawImage(bilanStandImg, standRect.x0, standRect.y0, standRect.x1 - standRect.x0, standRect.y1 - standRect.y0);
+    } });
+  }
+  drawList.sort((a, b) => a.y - b.y);
+  for (const item of drawList) item.draw();
   updateQuizBadge(); // badge « ! » du quiz d'Okuba : suit le marcheur, visible seulement si un quiz est prêt
 }
 const WALK_SPEED = .032; // tuiles par image (~1,9 tuile/s à 60 i/s)
-/* Choix d'une nouvelle destination pour un habitant : un nœud du
-   réseau différent du nœud courant. Au sol, le trajet est calculé
-   sur le graphe (findRoadPath) ; en vol, la destination suffit —
-   le trajet sera une ligne droite. */
+/* Choix d'une nouvelle destination pour un habitant : un nœud de
+   SA zone (déambulation locale autour de son lieu), différent du
+   nœud courant. De temps en temps (ZONE_EXCURSION_P), la
+   destination est tirée dans une zone VOISINE : le marcheur part
+   flâner là-bas (w.away), et son choix suivant le ramène chez lui.
+   Au sol, le trajet est calculé sur le graphe (findRoadPath) ;
+   en vol, la destination suffit — le trajet sera une ligne
+   droite. */
 function chooseWalkerDest(w) {
-  let dest = w.node;
-  while (dest === w.node) dest = NI[WAYPOINT_KEYS[Math.floor(Math.random() * WAYPOINT_KEYS.length)]];
+  const home = w.zone || "place";
+  let targetZone = home;
+  if (!w.away && Math.random() < ZONE_EXCURSION_P && (ZONE_NEIGHBORS[home] || []).length) {
+    const nz = ZONE_NEIGHBORS[home];
+    targetZone = nz[Math.floor(Math.random() * nz.length)];
+  }
+  const keys = ZONE_NODES[targetZone] || ZONE_NODES.place;
+  let dest = w.node, guard = 0;
+  do { dest = NI[keys[Math.floor(Math.random() * keys.length)]]; } while (dest === w.node && keys.length > 1 && ++guard < 12);
+  if (dest === w.node && keys.length > 1) return false; // tirage malchanceux : on réessaiera après une pause
   w.destNode = dest;
+  w.destZone = targetZone;
+  w.away = targetZone !== home;
   if (w.flying) { w.path = null; return true; }
   const from = (typeof w.node === "number") ? w.node : nearestRoadNode(w.x, w.y, null);
   const path = findRoadPath(from, dest);
@@ -5212,6 +5588,11 @@ function chooseWalkerDest(w) {
   return true;
 }
 function stepWalkers() {
+  // Rotation des zones pleines (plafond doux) : contrôlée à chaque
+  // image, déclenchée toutes les ZONE_ROTATION_MS.
+  const rotNow = performance.now();
+  if (lastZoneRotation === null) lastZoneRotation = rotNow;
+  else if (rotNow - lastZoneRotation >= ZONE_ROTATION_MS) { lastZoneRotation = rotNow; rotateZones(); }
   for (const w of walkers) {
     // Animation de marche HGSS : direction et phase déduites du
     // déplacement réel depuis le pas précédent — on ne fait que
@@ -5235,13 +5616,13 @@ function stepWalkers() {
       const t = ROAD_NODES[w.destNode];
       w.tx = t[0]; w.ty = t[1];
       const dx = t[0] - w.x, dy = t[1] - w.y, d = Math.hypot(dx, dy);
-      if (d < .08) { w.node = w.destNode; w.wait = 120 + Math.random() * 300; }
+      if (d < .08) { w.node = w.destNode; if (w.destZone === w.zone) w.away = false; w.wait = 120 + Math.random() * 300; }
       else { const s = Math.min(WALK_SPEED * 1.25, d); w.x += dx / d * s; w.y += dy / d * s; }
       continue;
     }
     // AU SOL : uniquement le long du réseau de routes.
     if (!w.path || !w.path.length) { if (!chooseWalkerDest(w)) { w.wait = 200; continue; } if (!w.path.length) { w.node = w.destNode; w.wait = 120 + Math.random() * 300; continue; } }
-    if (stepAlongPath(w, WALK_SPEED)) { w.node = w.destNode; w.wait = 120 + Math.random() * 300; }
+    if (stepAlongPath(w, WALK_SPEED)) { w.node = w.destNode; if (w.destZone === w.zone) w.away = false; w.wait = 120 + Math.random() * 300; }
   }
 }
 function startVillageAnim() {
@@ -5792,6 +6173,7 @@ function mountRoomStrip(lieuId, roomLocked) {
 }
 
 function openLieu(id) {
+  marquerLieuVu(id); // FLÈCHE D'ATTENTION (2026-12-05) : ouvrir un lieu le marque « vu » côté client (localStorage, aucune écriture en base)
   restoreLieuPanels();
   stopRoomAnim();
   const meta = lieuMetaFor(id);
@@ -6182,7 +6564,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const cv = $("#village-canvas");
   // toucher (pointerdown) : surlignage bref de la zone du bâtiment
   cv.addEventListener("pointerdown", e => {
-    if (walkerAt(e.clientX, e.clientY) || okubaAt(e.clientX, e.clientY)) return; // un personnage : pas de zone dessous
+    if (walkerAt(e.clientX, e.clientY) || okubaAt(e.clientX, e.clientY) || standBilanAt(e.clientX, e.clientY)) return; // un personnage ou le stand : pas de zone dessous
     const { px, py } = canvasPoint(e.clientX, e.clientY);
     const z = zoneAt(px, py);
     if (z) zoneFlash = { rect: z.rect, until: performance.now() + 450 };
@@ -6191,13 +6573,14 @@ document.addEventListener("DOMContentLoaded", () => {
     const w = walkerAt(e.clientX, e.clientY);
     if (w) { onWalkerClick(w); return; } // bulle de relation (3 s), puis la fiche — voir onWalkerClick
     if (okubaAt(e.clientX, e.clientY)) { if (quizReady()) openQuiz(); else showOkubaBubble(); return; } // quiz prêt → le quiz ; sinon, sa phrase du jour
+    if (standBilanAt(e.clientX, e.clientY)) { const b = bilanStandEntry(); if (b) { playBilan(b.id); return; } } // le stand de l'Institut → le bilan qui attend
     const { px, py } = canvasPoint(e.clientX, e.clientY);
     const z = zoneAt(px, py);
     if (z) lieuAction(z.lieu);
   });
   cv.addEventListener("mousemove", e => {
     const { px, py } = canvasPoint(e.clientX, e.clientY);
-    cv.style.cursor = (walkerAt(e.clientX, e.clientY) || okubaAt(e.clientX, e.clientY) || zoneAt(px, py)) ? "pointer" : "default";
+    cv.style.cursor = (walkerAt(e.clientX, e.clientY) || okubaAt(e.clientX, e.clientY) || standBilanAt(e.clientX, e.clientY) || zoneAt(px, py)) ? "pointer" : "default";
   });
 });
 
@@ -6354,7 +6737,7 @@ function jalonChecklistHTML(r) {
   </div>`;
 }
 
-function renderVillagePanels() { refreshBuildingStates(); renderRegistre(); }
+function renderVillagePanels() { refreshBuildingStates(); renderRegistre(); updateAttentionArrow(); }
 function renderRegistre() {
   $("#vpanel-registre").innerHTML = `
     <div class="reg-head"><img class="okuba-deco-sm" src="assets/okuba/okuba-03.png" alt="" aria-hidden="true">${icon("book")} <strong>Registre du Village</strong> — ${MJ.residents.length} espèce(s) rencontrée(s) sur le périmètre Gén. 1–4 (493). Le Registre garde la trace de tous les habitants, pour toujours.
@@ -6623,18 +7006,11 @@ function renderMissions() {
     || (catalogueIx.get(a.id) || 0) - (catalogueIx.get(b.id) || 0) || String(a.id).localeCompare(String(b.id)));
   const dispoActives = cats.dispo.length + quests.length + chantiers.length + openings.length;
   $("#missions-badge").textContent = dispoActives || "";
-  // Bandeau « Colis en réserve » (quiz d'Okuba) : les colis gagnés
-  // sans équipe éligible attendent ici ; bouton « Envoyer » vers une
-  // mission en cours éligible (sans colis, ≥ 1 h avant sa fin).
+  // (Le bandeau « Colis en réserve » a disparu avec la réserve
+  // elle-même — règle du joueur, 2026-12-05 : plus aucun stockage.)
   const chantierStrip = chantierChoiceStripHTML();
-  const reserve = (P.quiz && Array.isArray(P.quiz.reserve)) ? P.quiz.reserve : [];
-  const reserveStrip = reserve.length ? `<div class="reserve-strip">
-      <h4 class="reserve-title">📦 Colis en réserve (${reserve.length}/2)</h4>
-      ${reserve.map((c, i) => { const def = COLIS[c.id]; return def ? `<div class="reserve-item"><span class="reserve-colis">${def.emoji} ${def.label}</span><button class="buy-btn reserve-send" data-reserve-send="${i}">Envoyer à une équipe</button><button class="buy-btn reserve-del" data-reserve-del="${i}">Supprimer</button></div>` : ""; }).join("")}
-    </div>` : "";
   $("#missions-list").innerHTML = `
     ${chantierStrip}
-    ${reserveStrip}
     ${chantiers.length ? `<h4 class="mission-cat chantier-cat">🔨 Grands Chantiers <span class="count">(${chantiers.length})</span></h4>
     ${chantiers.map(missionCardHTML).join("")}` : ""}
     ${quests.length ? `<h4 class="mission-cat quest-cat">${icon("moon-stone")} Quêtes d'évolution <span class="count">(${quests.length})</span></h4>
@@ -6651,8 +7027,6 @@ function renderMissions() {
   const btnChantier = $("#missions-list #btn-chantier-choice");
   if (btnChantier) btnChantier.addEventListener("click", openChantierChoice);
   fitMissionFigures($("#missions-list")); // no-op si le tableau est masqué : openMissions le rappelle après affichage
-  $$("#missions-list [data-reserve-send]").forEach(b => b.addEventListener("click", () => openReserveSend(+b.dataset.reserveSend)));
-  $$("#missions-list [data-reserve-del]").forEach(b => b.addEventListener("click", () => askDeleteReserveColis(+b.dataset.reserveDel)));
   // Section « Terminées » DÉPLIABLE (demande du joueur, 2026-12-01) :
   // la bannière sert de bouton, la liste est cachée par défaut.
   // État purement visuel et local à ce rendu : chaque nouveau rendu
@@ -7010,7 +7384,7 @@ setInterval(() => {
    notion}]) : l'appli CONSOMME la question affichée, juste ou faux,
    et repousse le prochain quiz d'1 h (P.quiz.nextAt, champ joueur).
    AMENDEMENT n°1 du joueur — ÉLIGIBILITÉ des missions cibles, au gain
-   comme à l'envoi depuis la réserve : (a) la mission ne porte AUCUN
+   comme à l'envoi : (a) la mission ne porte AUCUN
    colis ; (b) il reste AU MOINS 1 HEURE avant sa fin (le MJ a ainsi
    le temps de préparer les contenus avant le retour de l'équipe).
    AMENDEMENT n°2 — GÉNÉRATION À L'ENVOI : chaque envoi journalise un
@@ -7023,9 +7397,10 @@ setInterval(() => {
    récupération (applyColisCompletion, une seule fois, drapeau
    st.colisDone) — les affinités incrémentent DIRECTEMENT la jauge :
    le guetteur détectera le franchissement de seuil, l'appli ne
-   déclenche aucune arrivée. Réserve (P.quiz.reserve, max 2) : colis
-   gagnés sans équipe éligible, envoyables depuis l'accueil ou le
-   tableau des missions. */
+   déclenche aucune arrivée. SANS RÉSERVE (règle du joueur,
+   2026-12-05) : un colis gagné au quiz sans équipe éligible pour
+   lui est PERDU — il n'existe plus aucun stockage de colis (les
+   anciens champs P.quiz.reserve / reserveDeleted ont disparu). */
 /* ── Catalogue des colis — 30 colis (2026-12-02), en trois
    raretés : 19 simples, 7 rares, 4 légendaires. Base de 20 colis
    validés par le joueur : `coupdepouce`, `adresse`, `dore` et
@@ -7085,7 +7460,6 @@ const COLIS = {
 const COLIS_SIMPLES = ["encas", "dessert", "piece", "aimant", "panier", "sauvages", "recolte", "outil", "carte", "sablier", "ramen", "lettre", "potin", "photo", "gouter", "cadeau", "piquenique", "rate", "boisson"];
 const COLIS_RARES = ["royale", "fusee", "egaree", "complice", "excuses", "rumeur", "photoequipe"];
 const COLIS_LEGENDAIRES = ["proteine", "rapport", "duo", "mediation"];
-const COLIS_RESERVE_MAX = 2;
 const COLIS_MIN_RESTANT_MS = 3600000; // amendement n°1 : au moins 1 h avant la fin de la mission
 const QUIZ_BAIES_REWARD = 5; // bonne réponse au quiz d'Okuba : +5 BAIES, créditées par l'appli au moment de la réponse (décision du joueur, 2026-12-02 — l'étude finance les boosters, en complément des crédits MJ). Un échec ne crédite rien.
 
@@ -7196,25 +7570,20 @@ function drawColisPair(rand) {
 }
 /* ── Migration du catalogue (refonte 2026-12-02) ──
    Les anciens ids (coupdepouce, adresse, dore, surprise) peuvent
-   encore traîner dans l'état du joueur (réserve, missions en cours
-   ou terminées non récupérées). Règles, sans crash ni perte
-   silencieuse : un id inconnu dans la RÉSERVE est remplacé par un
-   colis simple tiré au hasard du nouveau catalogue ; un colis
-   inconnu déjà ATTACHÉ à une mission est réécrit en Encas partagé
-   (il sera traité comme tel à la récupération — filet doublé dans
-   colisCompletionCalc via colisKnownOrEnacs). Les entrées sont
-   normalisées { id } (le drapeau « boosted » disparaît) et, pour
-   les ids connus, le nom et l'émoji attachés sont rafraîchis
-   depuis le catalogue. Appelée au chargement de l'état local et
-   après chaque adoption de l'état MJ. */
+   encore traîner dans l'état du joueur (missions en cours ou
+   terminées non récupérées). Règle, sans crash ni perte
+   silencieuse : un colis inconnu déjà ATTACHÉ à une mission est
+   réécrit en Encas partagé (il sera traité comme tel à la
+   récupération — filet doublé dans colisCompletionCalc via
+   colisKnownOrEnacs). Le nom et l'émoji attachés sont rafraîchis
+   depuis le catalogue, et le drapeau « boosted » disparaît.
+   (La réserve de colis, elle, n'existe plus depuis le 2026-12-05 :
+   ses entrées éventuelles sont écartées par les normalisations
+   de P.quiz, sans migration.) Appelée au chargement de l'état
+   local et après chaque adoption de l'état MJ. */
 function colisKnownOrEnacs(id) { return COLIS[id] ? id : "encas"; }
 function migrateColisCatalogue() {
   if (!P) return;
-  if (P.quiz && Array.isArray(P.quiz.reserve)) {
-    P.quiz.reserve = P.quiz.reserve
-      .map(c => ({ id: (c && COLIS[c.id]) ? c.id : COLIS_SIMPLES[Math.floor(Math.random() * COLIS_SIMPLES.length)] }))
-      .slice(0, COLIS_RESERVE_MAX);
-  }
   if (P.missions) Object.values(P.missions).forEach(st => {
     if (!st || !st.colis) return;
     const id = colisKnownOrEnacs(st.colis.id);
@@ -7240,13 +7609,13 @@ function updateQuizBadge() {
 /* ── Modale du quiz : machine à étapes ──
    question → (faux) wrong | (juste) pair → team →
    [member si Boisson protéinée] → done ;
-   sans équipe éligible : pair → reserveDone ; réserve pleine :
-   reserveFull. L'envoi depuis la réserve entre directement à « team »
-   (openReserveSend). */
+   sans équipe éligible pour le colis choisi : pair → lost
+   (le colis est PERDU — plus de réserve depuis le 2026-12-05) ;
+   revalidation échouée à l'envoi : → lost aussi. */
 let quizUI = null;
 function openQuiz() {
   if (!quizReady()) return;
-  quizUI = { step: "question", question: P.quizPool[0], pair: null, chosen: null, mid: null, fromReserve: null, fromReserveColis: null, doneText: "", reserveNote: null };
+  quizUI = { step: "question", question: P.quizPool[0], pair: null, chosen: null, mid: null, doneText: "", lostNote: null };
   $("#quiz-overlay").classList.remove("hidden");
   renderQuiz();
 }
@@ -7281,7 +7650,7 @@ function renderQuiz() {
     return;
   }
   if (q.step === "pair") {
-    const dest = colisTargets().length ? "Choisis le colis, puis l'équipe qui le recevra." : "Aucune équipe n'est en mission éligible : ton colis partira en réserve.";
+    const dest = colisTargets().length ? "Choisis le colis, puis l'équipe qui le recevra." : "Aucune équipe n'est en mission éligible en ce moment : le colis que tu choisiras sera perdu.";
     box.innerHTML = `
       <p class="quiz-verdict ok">✅ Bonne réponse ! +${QUIZ_BAIES_REWARD} Baies</p>
       <p class="quiz-okuba">Okuba te présente deux colis. ${dest}</p>
@@ -7316,20 +7685,12 @@ function renderQuiz() {
     box.querySelectorAll("[data-quiz-member]").forEach(b => b.addEventListener("click", () => sendColis(quizUI.mid, quizUI.chosen, { residentId: b.dataset.quizMember })));
     return;
   }
-  if (q.step === "reserveDone") {
+  if (q.step === "lost") {
     const d = COLIS[q.chosen.id];
     box.innerHTML = `
-      <p class="quiz-verdict ok">📦 En réserve !</p>
-      ${q.reserveNote ? `<p class="quiz-okuba">${q.reserveNote}</p>` : ""}
-      <p class="quiz-okuba">${d.emoji} <strong>${d.label}</strong> attend dans la réserve (accueil ou tableau des missions) : tu pourras l'envoyer à une équipe en mission quand tu voudras.</p>
-      <button class="action-btn" data-quiz-close="1">Fermer</button>`;
-    bindQuizClose(box);
-    return;
-  }
-  if (q.step === "reserveFull") {
-    box.innerHTML = `
       <p class="quiz-verdict ok">✅ Bonne réponse ! +${QUIZ_BAIES_REWARD} Baies</p>
-      <p class="quiz-okuba">Okuba désigne la réserve, pleine à craquer : « Deux colis en attente, c'est le maximum du règlement. Envoie-les d'abord — le prochain quiz arrive dans une heure. »</p>
+      ${q.lostNote ? `<p class="quiz-okuba">${q.lostNote}</p>` : `<p class="quiz-okuba">Okuba secoue doucement la tête : « Aucune équipe ne peut recevoir ce colis en ce moment… il est perdu. Le prochain quiz arrive dans une heure. »</p>`}
+      <p class="quiz-okuba">${d.emoji} <strong>${d.label}</strong> n'a pas pu partir : sans équipe éligible au moment du choix, le colis est perdu.</p>
       <button class="action-btn" data-quiz-close="1">Fermer</button>`;
     bindQuizClose(box);
     return;
@@ -7358,8 +7719,8 @@ function answerQuiz(idx) {
   if (qu.cardId) recordCardResult(qu.cardId, ok, qu.dir || "sens");
   const fxZ = drainMasteryFX(); // animation étoile si cette réponse vient de maîtriser la carte (2026-12-04)
   if (fxZ.length) showMasteryFX(document.querySelector("#quiz-overlay"), cardTitleOf(fxZ[0].cardId), fxZ[0].regained);
-  if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [] };
-  if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = [];
+  if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null };
+  P.quiz = { nextAt: P.quiz.nextAt || null }; // forme stricte { nextAt } : aucun champ de réserve ne survit (2026-12-05)
   P.quiz.nextAt = new Date(Date.now() + 3600000).toISOString(); // prochain quiz dans 1 h, réussi ou raté
   // Bonne réponse : +5 Baies, créditées ICI, une seule fois — la
   // question vient d'être consommée ci-dessus et la garde d'entrée
@@ -7371,8 +7732,10 @@ function answerQuiz(idx) {
   save();
   if (ok) renderBandeau(); // la pilule Baies de l'en-tête se met à jour derrière la modale
   if (!ok) { quizUI.step = "wrong"; renderQuiz(); return; }
-  const targets = colisTargets();
-  if (!targets.length && P.quiz.reserve.length >= COLIS_RESERVE_MAX) { quizUI.step = "reserveFull"; renderQuiz(); return; }
+  // La paire est TOUJOURS tirée (2026-12-05 : plus de pré-contrôle
+  // de réserve pleine — la réserve n'existe plus ; si aucune équipe
+  // n'est éligible pour le colis choisi, il sera perdu, et l'écran
+  // « pair » l'annonce dès le choix).
   quizUI.pair = drawColisPair();
   quizUI.step = "pair";
   renderQuiz();
@@ -7387,14 +7750,14 @@ function chooseColis(i) {
 function proceedColisDestination() {
   if (!quizUI || !quizUI.chosen) return;
   if (colisTargetsFor(quizUI.chosen.id).length) { quizUI.step = "team"; renderQuiz(); return; }
-  // Aucune équipe éligible POUR CE COLIS : le colis part en réserve (plafond déjà vérifié à la réponse).
-  // Pour un colis Relations dont les conditions ne sont remplies par aucune équipe
-  // en mission, la note neutre explique pourquoi (jamais de chiffre).
-  if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = [];
-  if (P.quiz.reserve.length < COLIS_RESERVE_MAX) { P.quiz.reserve.push({ id: quizUI.chosen.id }); reviveReserveId(quizUI.chosen.id); }
-  quizUI.reserveNote = colisRelationsNoTargetMessage(quizUI.chosen.id);
-  save(); renderHome();
-  quizUI.step = "reserveDone"; renderQuiz();
+  // Aucune équipe éligible POUR CE COLIS : le colis est PERDU
+  // (règle du joueur, 2026-12-05 — la réserve de colis a été
+  // supprimée : plus aucun stockage, aucune écriture, aucun input).
+  // Pour un colis Relations dont les conditions ne sont remplies
+  // par aucune équipe en mission, la note neutre explique pourquoi
+  // (jamais de chiffre) ; elle s'affiche à l'étape « lost ».
+  quizUI.lostNote = colisRelationsNoTargetMessage(quizUI.chosen.id);
+  quizUI.step = "lost"; renderQuiz();
 }
 function chooseColisTeam(mid) {
   if (!quizUI || quizUI.step !== "team") return;
@@ -7402,45 +7765,27 @@ function chooseColisTeam(mid) {
   if (quizUI.chosen.id === "proteine") { quizUI.step = "member"; renderQuiz(); return; }
   sendColis(mid, quizUI.chosen, {});
 }
-/* Envoi depuis la réserve : entrée directe à l'étape « équipe ». */
-function openReserveSend(idx) {
-  const c = P && P.quiz && Array.isArray(P.quiz.reserve) ? P.quiz.reserve[idx] : null;
-  if (!c || !COLIS[c.id]) return;
-  if (!colisTargetsFor(c.id).length) {
-    // Aucune cible pour CE colis : message spécifique neutre si c'est une
-    // condition Relations qui bloque (jamais de chiffre), sinon le message général.
-    const note = colisRelationsNoTargetMessage(c.id);
-    toast(note ? `📦 ${note}` : "⏳ Aucune équipe en mission éligible pour recevoir un colis (mission en cours, sans colis, à plus d'1 h de sa fin).");
-    return;
-  }
-  // L'identité du colis (son id) est capturée ici : le retrait
-  // de la réserve à l'envoi se fera par identité, jamais par index
-  // (l'ordre de la réserve peut changer entre l'ouverture et l'envoi).
-  quizUI = { step: "team", question: null, pair: null, chosen: { id: c.id }, mid: null, fromReserve: idx, fromReserveColis: { id: c.id }, doneText: "", reserveNote: null };
-  $("#quiz-overlay").classList.remove("hidden");
-  renderQuiz();
-}
-
 /* ── Envoi d'un colis à une mission ──
    Attache le colis à l'état de la mission, applique les effets TEMPS
    (fin avancée), journalise `colis_envoye` pour TOUS les colis
    (amendement n°2 : le MJ prépare les contenus pendant la mission) et
-   `colis_parcours` pour la Boisson protéinée. Si l'envoi vient de la
-   réserve, l'entrée en est retirée — par IDENTITÉ (voir sendColis).
+   `colis_parcours` pour la Boisson protéinée. L'envoi ne peut venir
+   QUE du flux direct du quiz (question → pair → team → [member]) :
+   la réserve de colis a été supprimée le 2026-12-05, il n'existe
+   plus aucun envoi différé.
    REVALIDATION À L'ENVOI (audit d'équilibrage, 2026-12-01) :
    sendColis est le point de commit de tout le flux — il RECALCULE
    l'éligibilité de la mission cible avant la moindre mutation
    (mêmes conditions que colisTargets() : mission en cours, AUCUN
    colis déjà attaché, au moins 1 h avant sa fin), car elle a pu
    expirer pendant les étapes intermédiaires (choix de l'équipe,
-   choix du membre pour la Boisson
-   protéinée, attente avant un envoi depuis la réserve). Éligibilité
+   choix du membre pour la Boisson protéinée). Éligibilité
    expirée → envoi annulé proprement, AVANT toute mutation : message
-   clair, retour à l'étape « équipe », et le colis n'est PAS
-   consommé (il reste en réserve s'il en venait ; sinon il y part —
-   le gain du quiz n'est jamais perdu). Un drapeau d'envoi en cours
-   interdit en plus toute réentrance (double tap pendant l'envoi) :
-   un seul attachement, un seul input `colis_envoye`. */
+   clair, étape « lost » de la modale, et le colis est PERDU
+   (règle du joueur, 2026-12-05 — plus de réserve où le ranger).
+   Un drapeau d'envoi en cours interdit en plus toute réentrance
+   (double tap pendant l'envoi) : un seul attachement, un seul
+   input `colis_envoye`. */
 function colisTimeAdvanceMs(colis, m) {
   switch (colis.id) {
     case "outil": return 30 * 60000;
@@ -7466,23 +7811,17 @@ function sendColis(mid, colis, extra) {
      l'équipe ou la matrice ont pu changer pendant les étapes. */
   const relRefus = colisRelationsRefus(colis.id, st);
   if (st.status !== "encours" || st.colis || (st.endsAt - Date.now()) < COLIS_MIN_RESTANT_MS || relRefus) {
-    const fromReserve = !!(quizUI && quizUI.fromReserveColis);
-    let enReserve = fromReserve;
-    // Colis gagné au quiz (pas encore en réserve) : il y part, le
-    // gain n'est pas perdu — sauf réserve déjà pleine (cas limite :
-    // le colis reste alors porté par la modale, étape « équipe »).
-    if (quizUI && !fromReserve && Array.isArray(P.quiz.reserve) && P.quiz.reserve.length < COLIS_RESERVE_MAX) {
-      P.quiz.reserve.push({ id: colis.id });
-      reviveReserveId(colis.id);
-      save(); renderHome();
-      enReserve = true;
-    }
+    // REVALIDATION échouée : le colis est PERDU (règle du joueur,
+    // 2026-12-05 — la réserve n'existe plus, rien ne le conserve).
+    // Aucune mutation n'a eu lieu ; la modale passe à l'étape
+    // « lost », qui dit la même chose que le toast, sans détour.
     toast(relRefus && st.status === "encours" && !st.colis && (st.endsAt - Date.now()) >= COLIS_MIN_RESTANT_MS
-      ? `📦 Envoi annulé : ${relRefus} ${enReserve ? "Ton colis est en réserve — il n'est pas perdu." : "Choisis une autre équipe."}`
-      : `⏳ Envoi annulé : cette équipe n'est plus éligible (mission terminée, colis déjà en route, ou retour dans moins d'1 h). ${enReserve ? "Ton colis est en réserve — il n'est pas perdu." : "Choisis une autre équipe."}`, 4600);
+      ? `📦 Envoi annulé : ${relRefus} Le colis est perdu.`
+      : `⏳ Envoi annulé : cette équipe n'est plus éligible (mission terminée, colis déjà en route, ou retour dans moins d'1 h). Le colis est perdu.`, 4600);
     if (quizUI) {
       quizUI.mid = null;
-      quizUI.step = (enReserve && !fromReserve) ? "reserveDone" : "team"; // retour au choix d'équipe (ou confirmation de réserve)
+      quizUI.lostNote = null;
+      quizUI.step = "lost";
       renderQuiz();
     }
     return false;
@@ -7496,15 +7835,6 @@ function sendColis(mid, colis, extra) {
     if (adv) st.endsAt -= adv;
     logInput("colis_envoye", { missionId: mid, title: m.title, team: missionTeam(st), lieu: m.lieu, colisId: colis.id, endsAt: new Date(st.endsAt).toISOString() });
     if (colis.id === "proteine" && extra && extra.residentId) logInput("colis_parcours", { missionId: mid, residentId: extra.residentId });
-    /* Retrait de la réserve par IDENTITÉ : l'entrée capturée à
-       l'ouverture de l'envoi (son id), retrouvée où qu'elle
-       soit dans la réserve actuelle — jamais par index positionnel,
-       l'ordre a pu changer entre-temps (adoption MJ, autre envoi). */
-    if (quizUI && quizUI.fromReserveColis) {
-      const ri = (Array.isArray(P.quiz.reserve) ? P.quiz.reserve : []).findIndex(c => c && c.id === quizUI.fromReserveColis.id);
-      if (ri >= 0) P.quiz.reserve.splice(ri, 1);
-      quizUI.fromReserve = null; quizUI.fromReserveColis = null;
-    }
     save(); renderBandeau();
     if (!$("#missions-overlay").classList.contains("hidden")) renderMissions();
     if (!$("#screen-home").classList.contains("hidden")) renderHome();
@@ -7943,47 +8273,36 @@ function playArrival(id) {
    guetteur dans P.readyBilans : scène VN d'Élise (corps &
    habitudes) et Romain (social & moral), de l'Institut Sommeil
    & Vie, avec la courbe de poids affichée DANS la scène (lignes
-   de speaker « courbe », voir le lecteur). Carte d'accueil tant
-   qu'un bilan n'est pas regardé ; après visionnage, la carte
-   disparaît et le bilan vit dans les Archives, section
-   « Carnet de santé ». Aucune récompense : l'appli ne pose que
-   le drapeau watched (même patron que les arrivées). */
-function bilanPret() {
-  return (P.readyBilans || []).find(b => b && !b.watched && !readyEntryArchived(b)) || null;
+   de speaker « courbe », voir le lecteur). SIGNAL (décision du
+   joueur, 2026-12-05 au soir) : le STAND de l'Institut sur la
+   place du village, à gauche de la Pointeuse (voir BILAN_STAND
+   et drawVillage) — présent seulement tant qu'un bilan n'est
+   pas regardé, il disparaît dès la lecture faite ; l'ancienne
+   carte d'accueil « Ton bilan de la semaine est prêt » est
+   SUPPRIMÉE. Après visionnage, le bilan vit dans les Archives,
+   section « Carnet de santé », et l'encadré « Focus de la
+   semaine » reste sur l'accueil. Aucune récompense : l'appli
+   ne pose que le drapeau watched (même patron que les
+   arrivées). */
+/* Le bilan que le stand annonce : le non regardé LE PLUS RÉCENT
+   (tri par readyAt), ou null — le stand n'existe que pour lui. */
+function bilanStandEntry() {
+  const list = (P.readyBilans || []).filter(b => b && !b.watched && !readyEntryArchived(b));
+  if (!list.length) return null;
+  return list.slice().sort((a, b) => String(a.readyAt || "").localeCompare(String(b.readyAt || ""))).pop();
 }
-function ensureBilanContainer() {
-  let el = $("#home-bilan-card");
-  if (el) return el;
-  el = document.createElement("div");
-  el.id = "home-bilan-card";
-  el.className = "home-aparte-card home-bilan-card hidden";
-  el.setAttribute("aria-label", "Bilan hebdomadaire");
-  const anchor = $("#home-arrival-card") || $("#home-departure-card") || $("#home-visite-card") || $("#home-return-card") || $("#home-reserve-card");
-  if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(el, anchor.nextSibling);
-  else { const home = $("#screen-home"); if (home) home.appendChild(el); }
-  return el;
-}
-function renderBilanCard() {
-  if (!P || !MJ) return;
-  const card = ensureBilanContainer();
-  const b = bilanPret();
-  if (!b) { card.classList.add("hidden"); card.innerHTML = ""; return; }
-  // Forme validée par le joueur (APERCU-1) : carte lavande
-  // « Institut » — emblème lune + étoile, portraits ronds des deux
-  // rapporteurs (sprites détourés dans des médaillons lavande ;
-  // repli 🌙 si le fichier n'est pas encore là), titre, semaine,
-  // bouton de lecture.
-  card.innerHTML = `
-    <span class="bilan-card-emblem" aria-hidden="true">🌙<span class="bilan-card-star">★</span></span>
-    <span class="bilan-portraits" aria-hidden="true">
-      <span class="bilan-portrait">🌙<img src="assets/bilan/romain-neutre.webp" alt="" loading="lazy" onerror="this.remove()"></span>
-      <span class="bilan-portrait">🌙<img src="assets/bilan/elise-neutre.webp" alt="" loading="lazy" onerror="this.remove()"></span>
-    </span>
-    <strong class="bilan-card-title">Ton bilan de la semaine est prêt</strong>
-    <small class="bilan-card-sub">${b.weekLabel || "Institut Sommeil & Vie"} — Élise et Romain t'attendent pour le rapport de la semaine.</small>
-    <button class="action-btn aa-btn" id="btn-start-bilan">Lire mon bilan</button>`;
-  card.classList.remove("hidden");
-  card.querySelector("#btn-start-bilan").addEventListener("click", () => playBilan(b.id));
+/* Hit-test du stand Bilan (même patron qu'okubaAt). Priorité des
+   touchers du village : Pokémon en balade, puis Okuba, puis le
+   stand, puis les zones de bâtiments — le stand est posé sur la
+   place, dans la zone tactile élargie de la Pointeuse, il doit
+   donc être testé AVANT zoneAt. Aucun bilan en attente (ou image
+   pas encore chargée) → false, le toucher suit son cours normal. */
+function standBilanAt(cx, cy) {
+  if (!bilanStandEntry()) return false;
+  const r = bilanStandRect();
+  if (!r) return false;
+  const { px, py } = canvasPoint(cx, cy);
+  return px >= r.x0 - 6 && px <= r.x1 + 6 && py >= r.y0 - 6 && py <= r.y1 + 10;
 }
 /* Le bilan le plus récent (regardé ou non) : tri par readyAt
    (repli : ordre du tableau). Sert à l'encadré « Focus ». */
@@ -7999,16 +8318,17 @@ function ensureBilanFocusContainer() {
   el.id = "home-bilan-focus";
   el.className = "home-bilan-focus hidden";
   el.setAttribute("aria-label", "Focus de la semaine");
-  const anchor = ensureBilanContainer();
+  const anchor = $("#home-arrival-card") || $("#home-departure-card") || $("#home-visite-card") || $("#home-return-card") || $("#home-reserve-card");
   if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(el, anchor.nextSibling);
   else { const home = $("#screen-home"); if (home) home.appendChild(el); }
   return el;
 }
 /* ENCADRÉ « Focus de la semaine » (forme validée, APERCU-1) :
-   sous la carte bilan — ou à son emplacement une fois le bilan
-   regardé — il liste les deux focus (santé + social) du bilan LE
-   PLUS RÉCENT, jusqu'au bilan suivant. Aucun bilan (ou bilan
-   sans champ focus) → aucun encadré. */
+   sur l'accueil, il liste les deux focus (santé + social) du
+   bilan LE PLUS RÉCENT, jusqu'au bilan suivant — c'est le
+   RÉSULTAT du dernier bilan, pas un signal (le signal, c'est
+   le stand sur la place). Aucun bilan (ou bilan sans champ
+   focus) → aucun encadré. */
 function renderBilanFocus() {
   if (!P || !MJ) return;
   const box = ensureBilanFocusContainer();
@@ -8025,7 +8345,7 @@ function playBilan(id) {
   const entry = (P.readyBilans || []).find(b => b && b.id === id);
   if (!entry) return;
   if (readyEntryArchived(entry)) { toast("🗄 Ce bilan a été archivé — seul son souvenir reste."); return; }
-  currentPlay = { kind: "bilan", id };
+  currentPlay = { kind: "bilan", id, firstView: !entry.watched };
   setAparteEventMode(false);
   // La courbe transite par la variable de scène sceneChart
   // (consultée par le lecteur sur les lignes « courbe ») ; sans
@@ -8046,6 +8366,162 @@ function playBilan(id) {
     if (bgEl && currentPlay && currentPlay.kind === "bilan" && currentPlay.id === id) bgEl.classList.remove("hidden");
   };
   bgProbe.src = "assets/bilan/bureau-institut.webp";
+}
+
+/* ── QUESTIONNAIRE DE FIN DE BILAN (validé par le joueur le
+   2026-12-05, spec § « Questionnaire de fin de bilan ») ─────────
+   Après la dernière ligne du script d'un bilan lu pour la
+   PREMIÈRE fois (playBilan, firstView), le lecteur enchaîne sur
+   six questions FIXES présentées par Romain, sur un ton
+   conversationnel — jamais formulées comme un questionnaire de
+   santé mentale, aucun vocabulaire clinique. Réponses UNIQUEMENT
+   par touches (aucun champ de saisie), une question à la fois,
+   avancement automatique au toucher. Le questionnaire est
+   skippable d'un coup (« Passer », visible dès l'introduction,
+   sans pénalité ni remarque, ni avant ni après). À la complétion,
+   l'appli écrit dans l'entrée readyBilans : answers = { humeur,
+   energie, sommeil, stress, entourage, japonais } (les LIBELLÉS
+   choisis) ; si skip : answers = "skip". L'écriture passe par
+   save(), le chemin de sauvegarde habituel (même mécanisme que
+   toutes les écritures de P) ; le guetteur ne réécrit jamais ce
+   champ (règles MJ : answers posé à null au dépôt, jamais modifié
+   ensuite par le MJ).
+   CLÔTURE — les trois chemins marquent le bilan watched, posent
+   P.watched { bilan: true }, affichent le toast du Carnet de
+   santé et ferment le lecteur proprement :
+   (a) réponses complètes → answers = l'objet des 6 libellés ;
+   (b) skip → answers = "skip" ;
+   (c) fermeture du lecteur EN COURS de questionnaire (bouton
+       Fermer) → answers RESTE null : le joueur n'a ni répondu ni
+       explicitement passé — null est l'état « pas de réponses »
+       déjà prévu par les règles MJ (aucun écho dans les bilans
+       suivants, aucune remarque), exactement comme "skip" de ce
+       point de vue, sans inventer un skip qu'il n'a pas choisi.
+       Le bilan n'est jamais bloqué non-watched et le
+       questionnaire ne réapparaît pas au rejeu (firstView faux
+       dès que watched est posé).
+   Au REJEU depuis le Carnet de santé : AUCUN questionnaire. */
+const BILAN_QUESTIONS = [
+  { key: "humeur", label: "Humeur", text: "Cette semaine, dans l'ensemble, tu te sentais comment?", choices: ["Bien", "Plutôt bien", "Moyen", "Plutôt bas"] },
+  { key: "energie", label: "Énergie", text: "Ton niveau d'énergie?", choices: ["En forme", "Correct", "En baisse", "À plat"] },
+  { key: "sommeil", label: "Sommeil", text: "Et ton sommeil, cette semaine?", choices: ["Réparateur", "Correct", "Agité", "Mauvais"] },
+  { key: "stress", label: "Stress", text: "Le stress, de ton côté?", choices: ["Léger", "Présent", "Fort", "Écrasant"] },
+  { key: "entourage", label: "Entourage", text: "Côté proches, tu t'es senti…", choices: ["Bien entouré", "Normal", "Un peu seul", "Isolé"] },
+  { key: "japonais", label: "Japonais", text: "Et le japonais, cette semaine, l'envie était là?", choices: ["À fond", "Plutôt oui", "En dents de scie", "Pas du tout"] }
+];
+const BILAN_QUEST_INTRO = "Avant qu'on te laisse tranquille… j'ai six petites questions pour garder le fil de tes semaines. Ça prend moins d'une minute — tu réponds juste en touchant, tranquille.";
+let bilanQuest = null;        // { id, step (-1 = introduction), answers: {} } | null
+let pendingBilanQuestId = null; // bilan dont le questionnaire démarre à la fin du onEnd du lecteur
+/* Marquage « bilan vu » partagé (fin de lecture sans questionnaire,
+   fin de questionnaire, skip, fermeture en cours de questionnaire) :
+   watched sur l'entrée + souvenir Archives { bilan: true } +
+   sauvegarde + toast du Carnet de santé. Idempotent. */
+function markBilanWatched(entry) {
+  if (!entry || entry.watched) return;
+  entry.watched = true;
+  if (!P.watched.some(w => w.scriptId === entry.id)) {
+    P.watched.push({ scriptId: entry.id, title: entry.title || (entry.script && entry.script.title) || "Bilan de la semaine", date: new Date().toISOString(), bilan: true });
+  }
+  save(); renderHome(); // le stand de l'Institut disparaît de la place
+  toast("📋 Bilan ajouté à ton Carnet de santé.");
+}
+function startBilanQuest(id) {
+  const entry = (P.readyBilans || []).find(b => b && b.id === id);
+  if (!entry || entry.watched) return; // garde : jamais de questionnaire sur un bilan déjà vu
+  bilanQuest = { id, step: -1, answers: {} };
+  currentPlay = { kind: "bilan", id, firstView: true, quest: true };
+  // Le lecteur vient de se fermer (fin du script) : on le rouvre
+  // pour la phase questionnaire, panneaux de scène refermés.
+  const chartEl = document.getElementById("ap-chart"); if (chartEl) chartEl.classList.add("hidden");
+  const dataEl = document.getElementById("ap-data"); if (dataEl) dataEl.classList.add("hidden");
+  const photoEl = document.getElementById("ap-photo"); if (photoEl) photoEl.classList.add("hidden");
+  document.getElementById("aparte-overlay").classList.remove("hidden");
+  renderBilanQuest();
+}
+function renderBilanQuest() {
+  if (!bilanQuest) return;
+  const box = document.getElementById("ap-box");
+  const wrap = document.getElementById("ap-quest");
+  const choicesEl = document.getElementById("ap-quest-choices");
+  const progressEl = document.getElementById("ap-quest-progress");
+  if (!box || !wrap || !choicesEl) return;
+  box.classList.add("quest-mode");
+  wrap.classList.remove("hidden");
+  // Romain présente et pose les questions : son sprite, sa plaque.
+  const artR = document.getElementById("ap-art-right"), artL = document.getElementById("ap-art-left");
+  if (artL) artL.classList.add("hidden");
+  if (artR) {
+    const src = bilanArt("romain", { expr: bilanQuest.step === -1 ? "sourire" : "neutre" });
+    if (artR.getAttribute("src") !== src) artR.src = src;
+    artR.classList.remove("hidden"); artR.classList.remove("dim");
+  }
+  document.getElementById("ap-name").textContent = "Romain";
+  const textEl = document.getElementById("ap-text");
+  choicesEl.innerHTML = "";
+  if (bilanQuest.step === -1) {
+    textEl.textContent = BILAN_QUEST_INTRO;
+    if (progressEl) progressEl.textContent = "";
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "bilan-quest-choice bilan-quest-go"; b.textContent = "D'accord";
+    b.addEventListener("click", e => { e.stopPropagation(); if (bilanQuest && bilanQuest.step === -1) { bilanQuest.step = 0; renderBilanQuest(); } });
+    choicesEl.appendChild(b);
+    return;
+  }
+  const q = BILAN_QUESTIONS[bilanQuest.step];
+  if (!q) { finishBilanQuest("answers"); return; }
+  textEl.textContent = q.text;
+  if (progressEl) progressEl.textContent = "Question " + (bilanQuest.step + 1) + " sur " + BILAN_QUESTIONS.length;
+  for (const label of q.choices) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "bilan-quest-choice"; b.textContent = label;
+    b.dataset.questChoice = label;
+    b.addEventListener("click", e => { e.stopPropagation(); answerBilanQuest(label); });
+    choicesEl.appendChild(b);
+  }
+}
+function answerBilanQuest(label) {
+  if (!bilanQuest || bilanQuest.step < 0) return;
+  const q = BILAN_QUESTIONS[bilanQuest.step];
+  if (!q || !q.choices.includes(label)) return;
+  bilanQuest.answers[q.key] = label;
+  bilanQuest.step++;
+  if (bilanQuest.step >= BILAN_QUESTIONS.length) finishBilanQuest("answers");
+  else renderBilanQuest();
+}
+/* Clôture du questionnaire — mode "answers" (6 réponses),
+   "skip" (bouton Passer) ou "close" (fermeture du lecteur en
+   cours de questionnaire : answers reste null, voir l'en-tête).
+   Dans les trois cas : bilan marqué watched via markBilanWatched
+   (qui sauvegarde — answers part donc par le chemin habituel),
+   lecteur fermé proprement, aucun état incohérent. */
+function finishBilanQuest(mode) {
+  const quest = bilanQuest;
+  if (!quest) return;
+  bilanQuest = null;
+  const entry = (P.readyBilans || []).find(b => b && b.id === quest.id);
+  if (entry) {
+    if (mode === "answers") entry.answers = { humeur: quest.answers.humeur, energie: quest.answers.energie, sommeil: quest.answers.sommeil, stress: quest.answers.stress, entourage: quest.answers.entourage, japonais: quest.answers.japonais };
+    else if (mode === "skip") entry.answers = "skip";
+    // mode "close" : answers laissé à null volontairement (voir en-tête).
+  }
+  const wrap = document.getElementById("ap-quest"); if (wrap) wrap.classList.add("hidden");
+  const box = document.getElementById("ap-box"); if (box) box.classList.remove("quest-mode");
+  document.getElementById("aparte-overlay").classList.add("hidden");
+  setAparteEventMode(false);
+  currentPlay = null; sceneChart = null; sceneGuestArt = null;
+  const apBg = document.getElementById("ap-bg"); if (apBg) apBg.classList.add("hidden"); // fond Institut refermé avec le plateau
+  if (entry) markBilanWatched(entry);
+  setTimeout(() => checkEventScenes(), 60); // une scène différée par ce lecteur peut partir
+}
+/* Affichage des réponses au Carnet de santé (Archives) : si
+   answers est un OBJET, une ligne par question (libellé court +
+   réponse choisie) ; si answers vaut "skip" ou null, RIEN de
+   spécial — aucune mention, jamais moralisatrice. */
+function bilanAnswersHTML(entry) {
+  if (!entry || !entry.answers || typeof entry.answers !== "object") return "";
+  const rows = BILAN_QUESTIONS.filter(q => entry.answers[q.key])
+    .map(q => `<p class="bilan-answer-row"><span class="bilan-answer-q">${q.label}</span> : ${entry.answers[q.key]}</p>`).join("");
+  return rows ? `<div class="bilan-answers">${rows}</div>` : "";
 }
 
 /* ── BOÎTE AUX LETTRES (2026-12-03) ─────────────────────────────
@@ -8108,88 +8584,6 @@ function openLetter(id) {
   if (!l.read) { l.read = true; save(); renderMailbox(); renderMailboxCard(); }
 }
 function closeLetter() { $("#letter-overlay").classList.add("hidden"); }
-
-/* ── Encart « Colis en réserve » de l'accueil ── */
-function renderReserveCard() {
-  const card = $("#home-reserve-card");
-  if (!card || !P) return;
-  const reserve = (P.quiz && Array.isArray(P.quiz.reserve)) ? P.quiz.reserve : [];
-  if (!reserve.length) { card.classList.add("hidden"); card.innerHTML = ""; return; }
-  /* Mise en page en COLONNE (correctif du 2026-12-02 au soir, bug
-     signalé par le joueur avec capture) : l'ancien markup en ligne
-     unique (hérité de la carte aparté, pensée pour UN bouton)
-     écrasait le texte dans une colonne étroite dès que la paire
-     Envoyer/Supprimer par colis occupait le reste de la carte.
-     Désormais : titre sur sa propre ligne, puis UN BLOC PAR COLIS —
-     ligne 1 : icône + nom lisible pleine largeur ; ligne 2 :
-     Envoyer (principal) et Supprimer (secondaire) côte à côte. */
-  card.innerHTML = `
-    <div class="reserve-head"><span class="aa-emoji">📦</span><strong class="reserve-card-title">Colis en réserve (${reserve.length}/${COLIS_RESERVE_MAX})</strong></div>
-    ${reserve.map((c, i) => { const d = COLIS[c.id]; return `
-    <div class="reserve-row">
-      <div class="reserve-name">${d ? `${d.emoji} ${d.label}` : c.id}</div>
-      <div class="reserve-actions"><button class="action-btn aa-btn reserve-send-btn" data-reserve-send="${i}">Envoyer</button><button class="action-btn aa-btn reserve-del-btn" data-reserve-del="${i}">Supprimer</button></div>
-    </div>`; }).join("")}`;
-  card.classList.remove("hidden");
-  card.querySelectorAll("[data-reserve-send]").forEach(b => b.addEventListener("click", () => openReserveSend(+b.dataset.reserveSend)));
-  card.querySelectorAll("[data-reserve-del]").forEach(b => b.addEventListener("click", () => askDeleteReserveColis(+b.dataset.reserveDel)));
-}
-
-/* ═══════════════ SUPPRESSION D'UN COLIS EN RÉSERVE (demande du
-   joueur, 2026-12-02) ═══════════════════════════════════════════
-   Chaque colis en réserve a son bouton « Supprimer » (accueil et
-   tableau des missions, à côté d'« Envoyer ») : modale de
-   confirmation (même patron que la suppression de photo de la
-   Galerie), puis retrait de l'entrée de P.quiz.reserve ET pose
-   d'un TOMBSTONE dans P.quiz.reserveDeleted, dans la même
-   écriture. Le filet d'adoption de syncPlayerFromMJ fusionne les
-   tombstones par union et filtre les entrées de l'état adopté qui
-   ne sont pas déjà présentes localement : un colis supprimé ne
-   ressuscite JAMAIS après une adoption ou une resynchro.
-   Suppression définitive et SANS contrepartie, journalisée
-   (input colis_supprime). Un gain ultérieur du même colis retire
-   son id des tombstones (reviveReserveId). */
-let colisDelTarget = null; // { idx, id } capturés à la demande (retrait revérifié par identité)
-function reviveReserveId(id) {
-  if (P && P.quiz && Array.isArray(P.quiz.reserveDeleted)) {
-    P.quiz.reserveDeleted = P.quiz.reserveDeleted.filter(x => x !== id);
-  }
-}
-function askDeleteReserveColis(idx) {
-  const c = P && P.quiz && Array.isArray(P.quiz.reserve) ? P.quiz.reserve[idx] : null;
-  if (!c || !COLIS[c.id]) return;
-  colisDelTarget = { idx, id: c.id };
-  const def = COLIS[c.id];
-  $("#colis-del-text").textContent = `« ${def.emoji} ${def.label} » — ce colis disparaîtra définitivement de ta réserve, sans contrepartie.`;
-  $("#colis-del-overlay").classList.remove("hidden");
-}
-function cancelDeleteReserveColis() {
-  colisDelTarget = null;
-  $("#colis-del-overlay").classList.add("hidden");
-}
-function confirmDeleteReserveColis() {
-  const t = colisDelTarget;
-  cancelDeleteReserveColis();
-  if (!t || !P || !P.quiz || !Array.isArray(P.quiz.reserve)) return;
-  // Retrait par IDENTITÉ (comme l'envoi depuis la réserve) :
-  // l'index capturé est revérifié, sinon on retrouve l'entrée par
-  // son id — l'ordre a pu changer entre-temps (adoption MJ…).
-  let idx = (P.quiz.reserve[t.idx] && P.quiz.reserve[t.idx].id === t.id) ? t.idx
-    : P.quiz.reserve.findIndex(c => c && c.id === t.id);
-  if (idx < 0) return;
-  P.quiz.reserve.splice(idx, 1);
-  if (!Array.isArray(P.quiz.reserveDeleted)) P.quiz.reserveDeleted = [];
-  if (!P.quiz.reserveDeleted.includes(t.id)) P.quiz.reserveDeleted.push(t.id);
-  logInput("colis_supprime", { colis: t.id });
-  save(); // pousse l'état (réserve réduite + tombstone) par le canal normal
-  renderHome();
-  if (!$("#missions-overlay").classList.contains("hidden")) renderMissions();
-  toast("🗑 Colis supprimé de ta réserve.");
-}
-$("#btn-colis-del-confirm").addEventListener("click", confirmDeleteReserveColis);
-$("#btn-colis-del-cancel").addEventListener("click", cancelDeleteReserveColis);
-$("#btn-close-colis-del").addEventListener("click", cancelDeleteReserveColis);
-$("#colis-del-overlay").addEventListener("click", e => { if (e.target.id === "colis-del-overlay") cancelDeleteReserveColis(); });
 
 /* ═══════════════ GALERIE DES MISSIONS (colis photo, demande du joueur, 2026-12-01) ═══════════════
    Les photos sont générées par le MJ pendant les missions (input
@@ -8257,15 +8651,115 @@ function renderGalerie() {
   box.querySelectorAll("[data-gallery]").forEach(b => b.addEventListener("click", () => openGalleryPhoto(b.dataset.gallery)));
   box.querySelectorAll("[data-gallery-del]").forEach(b => b.addEventListener("click", () => askDeleteGalleryPhoto(b.dataset.galleryDel)));
 }
-function openGalleryPhoto(id) {
-  const ph = (P.gallery || []).find(x => x.id === id && !hiddenEventPhotoIds().has(x.id) && !galleryDeletedSet().has(x.id));
-  if (!ph) return;
+/* ═══════════════ SWIPE HORIZONTAL PARTAGÉ (chantier « Swipe dans
+   la Galerie », 2026-12-05) ═══════════════════════════════════════
+   Détection de geste STRICTEMENT alignée sur le swipe entre lieux
+   (écouteurs de #screen-lieu, voir lieuSwipeGo) : décision
+   d'intention à 12 px (|dx| > 1,4 × |dy|), déclenchement à
+   |dx| ≥ 60 px et |dx| > |dy|, preventDefault seulement une fois
+   l'intention horizontale établie (le défilement vertical n'est
+   JAMAIS gêné, et un geste qui devient vertical abandonne le
+   suivi), jamais de swipe depuis un champ input/textarea/select.
+   `canStart` (optionnel) peut opposer un veto dès le touchstart.
+   onSwipe reçoit "next" (glissement vers la gauche) ou "prev"
+   (glissement vers la droite). */
+function attachHorizontalSwipe(el, onSwipe, canStart) {
+  if (!el) return;
+  let sx = 0, sy = 0, track = false, horiz = false;
+  el.addEventListener("touchstart", e => {
+    track = false; horiz = false;
+    if (e.touches.length !== 1) return;
+    const t = e.target;
+    if (t && t.closest && t.closest("input, textarea, select")) return; // un champ : jamais de swipe
+    if (canStart && !canStart()) return;
+    const p = e.touches[0]; sx = p.clientX; sy = p.clientY; track = true;
+  }, { passive: true });
+  el.addEventListener("touchmove", e => {
+    if (!track) return;
+    const p = e.touches[0];
+    const dx = p.clientX - sx, dy = p.clientY - sy;
+    if (!horiz) {
+      if (Math.abs(dx) >= 12 && Math.abs(dx) > Math.abs(dy) * 1.4) horiz = true;
+      else if (Math.abs(dy) >= 12) { track = false; return; } // geste vertical : suivi abandonné, le scroll reste libre
+    }
+    if (horiz) e.preventDefault(); // intention horizontale établie : on fige le scroll le temps du geste
+  }, { passive: false });
+  el.addEventListener("touchend", e => {
+    if (!track) return;
+    track = false;
+    const p = e.changedTouches[0];
+    const dx = p.clientX - sx, dy = p.clientY - sy;
+    if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy)) onSwipe(dx < 0 ? "next" : "prev");
+  });
+  el.addEventListener("touchcancel", () => { track = false; horiz = false; });
+}
+/* ═══════════════ VISIONNEUSE DE LA GALERIE + SWIPE (2026-12-05) ═══
+   La visionneuse plein écran navigue dans la série des photos
+   AFFICHABLES, dans le MÊME ordre que la grille (visibleGalleryPhotos :
+   récent → ancien). Moyens de navigation : swipe horizontal (gauche =
+   suivante, droite = précédente), flèches latérales ‹ › et points de
+   progression sous la légende (compteur « i / n » au-delà de 12
+   photos). PAS de boucle : aux extrémités le swipe ne navigue pas et
+   déclenche un léger rebond visuel. Fermeture inchangée (✕, toucher
+   hors de la boîte). La suppression reste dans la grille ; si la
+   photo affichée disparaît de la série (suppression confirmée —
+   confirmDeleteGalleryPhoto ferme déjà la visionneuse — ou adoption
+   d'état), renderGalleryViewer referme proprement la visionneuse. */
+let galleryViewId = null; // id de la photo affichée dans la visionneuse
+function galleryCaptionHTML(ph) {
+  return `<strong>${ph.title || "Mission"}</strong>${ph.lieu ? ` — ${ph.lieu}` : ""}<br>${(ph.team || []).join(", ")}${ph.date ? ` · ${new Date(ph.date).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}` : ""}`;
+}
+function renderGalleryViewer() {
+  const photos = visibleGalleryPhotos();
+  const i = photos.findIndex(ph => ph.id === galleryViewId);
+  if (i < 0) { closeGallery(); return; } // photo disparue de la série : fermeture saine
+  const ph = photos[i];
+  const n = photos.length;
+  let nav = "";
+  if (n > 1) {
+    const mid = n <= 12
+      ? `<span class="gallery-dots" aria-hidden="true">${photos.map((_, k) => `<span class="gallery-dot${k === i ? " current" : ""}"></span>`).join("")}</span>`
+      : `<span class="gallery-pos">${i + 1} / ${n}</span>`;
+    nav = `<div class="gallery-nav">
+      <button type="button" class="gallery-arrow" data-gal-nav="prev" aria-label="Photo précédente"${i === 0 ? " disabled" : ""}>‹</button>
+      ${mid}
+      <button type="button" class="gallery-arrow" data-gal-nav="next" aria-label="Photo suivante"${i === n - 1 ? " disabled" : ""}>›</button>
+    </div>`;
+  }
   $("#gallery-content").innerHTML = `
     <img class="gallery-full" src="${ph.img}" alt="${ph.title || "Photo de mission"}">
-    <p class="gallery-caption"><strong>${ph.title || "Mission"}</strong>${ph.lieu ? ` — ${ph.lieu}` : ""}<br>${(ph.team || []).join(", ")}${ph.date ? ` · ${new Date(ph.date).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}` : ""}</p>`;
+    <p class="gallery-caption">${galleryCaptionHTML(ph)}</p>${nav}`;
+  $("#gallery-content").querySelectorAll("[data-gal-nav]").forEach(b =>
+    b.addEventListener("click", () => galleryNavGo(b.dataset.galNav)));
+}
+function openGalleryPhoto(id) {
+  if (!visibleGalleryPhotos().some(ph => ph.id === id)) return;
+  galleryViewId = id;
+  renderGalleryViewer();
   $("#gallery-overlay").classList.remove("hidden");
 }
-function closeGallery() { $("#gallery-overlay").classList.add("hidden"); }
+/* Navigation dans la visionneuse : renvoie false aux extrémités
+   (pas de boucle) pour laisser le geste déclencher le rebond. */
+function galleryNavGo(dir) {
+  const photos = visibleGalleryPhotos();
+  const i = photos.findIndex(ph => ph.id === galleryViewId);
+  if (i < 0) return false;
+  const j = dir === "next" ? i + 1 : i - 1;
+  if (j < 0 || j >= photos.length) return false;
+  galleryViewId = photos[j].id;
+  renderGalleryViewer();
+  return true;
+}
+/* Léger rebond visuel quand un swipe bute sur une extrémité. */
+function galleryBump(dir) {
+  const c = $("#gallery-content"); if (!c) return;
+  c.classList.remove("gallery-bump-next", "gallery-bump-prev");
+  void c.offsetWidth; // relance l'animation si la classe était déjà posée
+  c.classList.add(dir === "next" ? "gallery-bump-next" : "gallery-bump-prev");
+  setTimeout(() => c.classList.remove("gallery-bump-next", "gallery-bump-prev"), 260);
+}
+function closeGallery() { galleryViewId = null; $("#gallery-overlay").classList.add("hidden"); }
+attachHorizontalSwipe($("#gallery-overlay"), dir => { if (!galleryNavGo(dir)) galleryBump(dir); });
 $("#btn-close-gallery").addEventListener("click", closeGallery);
 $("#gallery-overlay").addEventListener("click", e => { if (e.target.id === "gallery-overlay") closeGallery(); });
 
@@ -10313,6 +10807,7 @@ function renderSouvenirs() {
       <span class="event-ribbon bilan-ribbon">📋 Bilan hebdomadaire</span>
       <h4>« ${w.title} »</h4>
       <p class="res-meta">Vu le ${new Date(w.date).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}</p>
+      ${bilanAnswersHTML((P.readyBilans || []).find(b => b && b.id === w.scriptId))}
       ${souvenirArchived(w) ? `<span class="souv-archived">🗄 Bilan archivé — seul le souvenir reste</span>` : `<button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button>`}
     </div>`).join("")}` : ""}
     ${watchedFlow.length ? watchedFlow.map(w => { const duo = souvenirDuo(w); return `<div class="aparte-card">${w.fete ? `<span class="event-ribbon fete-ribbon">🎉 Fête du village</span>` : ""}${w.visite ? `<span class="event-ribbon visite-ribbon">🚪 Visite surprise</span>` : ""}${w.arrivee ? `<span class="event-ribbon arrivee-ribbon">🌱 Arrivée au village</span>` : ""}<h4>« ${w.title} »</h4><p class="res-meta">${duo ? `<span class="souv-duo">${duo.map(id => { const r = residentById(id); return r ? `<img class="souv-duo-img" src="${villageSprite(r.dex)}" alt="${r.name}">` : ""; }).join("")}<span class="souv-duo-names">${duoNames(duo[0], duo[1])}</span></span> · ` : ""}Vu le ${new Date(w.date).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}</p>${souvenirArchived(w) ? `<span class="souv-archived">🗄 Scène archivée — seul le souvenir reste</span>` : `<button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button>`}</div>`; }).join("") : ""}
@@ -10709,7 +11204,24 @@ function makePlayer(prefix, onEnd, opts) {
       $("#" + (prefix === "vn" ? "vn" : "aparte") + "-overlay").classList.remove("hidden");
       show();
     },
-    next() { idx++; show(); }
+    next() { idx++; show(); },
+    /* SWIPE DU DIAPORAMA (2026-12-05) : navigation entre photos
+       CONSÉCUTIVES seulement. atPhoto dit si le panneau courant est
+       un panneau photo ; photoStep ne bouge que si la ligne
+       immédiatement voisine (idx ± 1) est AUSSI un panneau photo —
+       un swipe ne saute donc JAMAIS une ligne de dialogue, et
+       l'avancement normal au toucher reprend exactement où le
+       swipe a posé le lecteur. Hors panneau photo, ou voisin non
+       photo : aucun effet (renvoie false). */
+    atPhoto() { const l = lines[idx]; return !!(l && l.photoImg); },
+    photoStep(dir) {
+      const cur = lines[idx];
+      if (!cur || !cur.photoImg) return false;
+      const j = idx + (dir === "next" ? 1 : -1);
+      const tgt = lines[j];
+      if (!tgt || !tgt.photoImg) return false;
+      idx = j; show(); return true;
+    }
   };
 }
 const vnPlayer = makePlayer("vn", () => { if (!P.openingSeen) { P.openingSeen = true; save(); } renderHome(); }, { okubaPoses: true, solo: true });
@@ -10808,13 +11320,16 @@ const apPlayer = makePlayer("ap", () => {
   }
   if (currentPlay && currentPlay.kind === "bilan") {
     const entry = (P.readyBilans || []).find(b => b && b.id === currentPlay.id);
-    if (entry && !entry.watched) {
-      entry.watched = true;
-      if (!P.watched.some(w => w.scriptId === entry.id)) {
-        P.watched.push({ scriptId: entry.id, title: entry.title || (entry.script && entry.script.title) || "Bilan de la semaine", date: new Date().toISOString(), bilan: true });
-      }
-      save(); renderHome(); // la carte d'accueil « Ton bilan de la semaine est prêt » disparaît
-      toast("📋 Bilan ajouté à ton Carnet de santé.");
+    if (entry && !entry.watched && currentPlay.firstView && entry.answers == null) {
+      /* PREMIER visionnage, questionnaire pas encore rempli : la
+         fin du script n'est PAS la fin du bilan — le questionnaire
+         de Romain démarre à la toute fin de ce onEnd (voir
+         pendingBilanQuestId plus bas) et c'est SA clôture
+         (réponses, skip ou fermeture) qui marquera watched. */
+      pendingBilanQuestId = entry.id;
+    } else if (entry && !entry.watched) {
+      // Rejeu partiel ou bilan déjà pourvu de réponses : marquage direct.
+      markBilanWatched(entry);
     }
   }
   if (currentPlay && currentPlay.kind === "event-scene") {
@@ -10863,6 +11378,12 @@ const apPlayer = makePlayer("ap", () => {
   /* Une scène d'événement différée par CE lecteur (ou par la
      lecture qui vient de finir) part aussitôt qu'il se referme. */
   setTimeout(() => checkEventScenes(), 60);
+  /* Questionnaire de fin de bilan : démarré ICI, en tout dernier —
+     le lecteur s'est refermé, currentPlay est soldé, et la
+     réouverture synchrone de l'overlay (startBilanQuest) précède
+     le checkEventScenes différé ci-dessus, qui verra donc le
+     plateau occupé et différera toute scène d'événement. */
+  if (pendingBilanQuestId) { const qid = pendingBilanQuestId; pendingBilanQuestId = null; startBilanQuest(qid); }
 }, { okubaPoses: true }); // apartés + événements : poses animées, comme l'ouverture (purge du rendu 3D, 2026-12-01)
 function playScriptObject(sc, fallbackTitle, finalLine, header, keepGuest, keepChart) {
   if (!keepGuest) sceneGuestArt = null;
@@ -10936,8 +11457,38 @@ function playReadyAparte(id) {
   const finals = [scenePhotoLine(aparteGalleryPhoto(entry), entry.title), aparteRelationLine(entry)].filter(Boolean);
   playScriptObject(entry.script, entry.title, finals);
 }
-$("#ap-box").addEventListener("click", () => apPlayer.next());
+$("#ap-box").addEventListener("click", () => {
+  /* Questionnaire de fin de bilan en cours : la boîte ne fait plus
+     avancer le lecteur (il est terminé) — seul l'écran
+     d'introduction avance au toucher, comme une ligne de dialogue ;
+     les questions n'avancent QUE par leurs boutons de réponse. */
+  if (bilanQuest) {
+    if (bilanQuest.step === -1) { bilanQuest.step = 0; renderBilanQuest(); }
+    return;
+  }
+  apPlayer.next();
+});
+/* Bouton « Passer » du questionnaire : visible dès l'introduction,
+   passe TOUT le questionnaire d'un coup, sans pénalité ni remarque. */
+$("#ap-quest-skip").addEventListener("click", e => {
+  e.stopPropagation();
+  if (bilanQuest) finishBilanQuest("skip");
+});
+/* Swipe du diaporama des fêtes (2026-12-05) : mêmes garde-fous que
+   partout (attachHorizontalSwipe), actif UNIQUEMENT quand le
+   panneau courant est un panneau photo (canStart = atPhoto) — un
+   geste horizontal sur un dialogue ne change donc RIEN, pas même le
+   preventDefault, et l'avancement au toucher reste exactement
+   l'existant. Le swipe lui-même ne franchit que des photos
+   consécutives (voir photoStep dans makePlayer). */
+attachHorizontalSwipe($("#ap-box"), dir => apPlayer.photoStep(dir), () => apPlayer.atPhoto());
+attachHorizontalSwipe($("#ap-photo"), dir => apPlayer.photoStep(dir), () => apPlayer.atPhoto());
 $("#ap-close").addEventListener("click", () => {
+  /* Questionnaire de fin de bilan EN COURS : la fermeture est un
+     des trois chemins de clôture du bilan — finishBilanQuest
+     marque watched, pose le souvenir, affiche le toast et ferme
+     le lecteur (answers reste null, voir son en-tête). */
+  if (bilanQuest) { finishBilanQuest("close"); return; }
   /* Scène d'événement PRIORITAIRE en cours : pas de fermeture —
      elle se lit jusqu'au bout (le bouton est d'ailleurs masqué par
      la classe event-priority ; ceci est le filet de sécurité). */

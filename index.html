@@ -118,7 +118,13 @@
          retour à lire, colis en réserve, événement, pause,
          absence, résultats…) se range EN DESSOUS des deux cadres.
          Tout futur élément dynamique de l'accueil se place donc
-         après ce bloc, jamais entre les deux bannières. ═══ -->
+         après ce bloc, jamais entre les deux bannières.
+         EXCEPTION (décision du joueur, 2026-12-05) : tant qu'un
+         événement est ACTIF, sa carte (#home-event-banner) est
+         remontée par le rendu (placeEventBanner dans app.js) JUSTE
+         SOUS les deux cadres, au-dessus de tout le reste du contenu
+         dynamique ; sans événement actif, elle reprend sa place
+         historique ci-dessous et l'ordre habituel est inchangé. ═══ -->
     <div class="home-choices">
       <button class="banner-choice" id="btn-go-saisies" aria-label="À la pointeuse ! — ouvrir l'écran des saisies">
         <img class="bc-banner-img" src="assets/banniere-pointeuse.png" alt="La Pointeuse en gros plan, illustration aquarelle : la machine en laiton, son cadran à chiffres romains, ses engrenages et sa manivelle">
@@ -946,6 +952,16 @@
       <div class="vn-box" id="ap-box">
         <div class="vn-name" id="ap-name"></div>
         <p class="vn-text" id="ap-text"></p>
+        <!-- Questionnaire de fin de bilan (2026-12-05) : rempli par
+             app.js (renderBilanQuest) UNIQUEMENT au premier visionnage
+             d'un bilan — 6 questions fixes de Romain, réponses par
+             touches, bouton « Passer » toujours visible. Masqué pour
+             toute autre lecture. -->
+        <div id="ap-quest" class="bilan-quest hidden">
+          <div id="ap-quest-progress" class="bilan-quest-progress"></div>
+          <div id="ap-quest-choices" class="bilan-quest-choices"></div>
+          <button type="button" id="ap-quest-skip" class="bilan-quest-skip">Passer</button>
+        </div>
         <div class="vn-next">▼</div>
       </div>
       <button class="vn-skip" id="ap-close">Fermer ✕</button>
@@ -1027,6 +1043,14 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
+
+  <!-- FLÈCHE D'ATTENTION (décision du joueur, 2026-12-05) : petite
+       pastille fixe en bas de l'écran, affichée seulement sur
+       l'accueil (et l'écran Village pour un nouveau lieu) quand un
+       élément nouveau non vu se trouve plus bas ; clic = défilement
+       doux jusqu'à l'élément. Pilotée par updateAttentionArrow
+       dans app.js ; masquée partout ailleurs. -->
+  <button id="attention-arrow" class="attention-arrow hidden" type="button" aria-label="Aller à l'élément nouveau"></button>
 </main>
 
 <footer class="app-footer">
