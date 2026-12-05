@@ -5966,7 +5966,139 @@ function openLieu(id) {
   }
   showScreen("lieu");
   mountRoomStrip(id, roomLocked); // PIÈCE DES RÉSIDENTS : dernier élément de l'écran, juste au-dessus du « Retour au village » (no-op hors lieu d'axe débloqué)
+  renderLieuSwipeNav();   // NAVIGATION PAR SWIPE : bande voisins + points (masquée hors file, Pointeuse comprise)
+  preloadLieuNeighbors(id); // intérieurs des lieux voisins préchargés : glissement instantané
+  applyLieuSlide();       // transition de glissement si l'arrivée vient d'un swipe ou de la bande
 }
+/* ═══ NAVIGATION PAR SWIPE ENTRE LIEUX (décision du joueur,
+   2026-12-05) ═══
+   Sur l'écran de lieu, un glissement franchement horizontal (ou un
+   toucher sur les noms de la bande) passe au lieu précédent /
+   suivant SANS repasser par le village. La file est STABLE et
+   PILOTÉE PAR LES DONNÉES : les lieux sans axe (Maison Commune,
+   Le Bazar) ouvrent la file, puis les lieux à axe dans l'ordre
+   canonique des axes — un lieu à axe n'entre dans la file QUE si
+   son axe est débloqué (axisUnlocked : jauge présente) —, puis le
+   hub de la maison, puis les pièces débloquées dans l'ordre
+   canonique de leurs axes. Aucun code à changer aux futurs
+   déblocages. PAS DE BOUCLE : aux extrémités, le côté manquant est
+   simplement absent de la bande.
+   La POINTEUSE est EXCLUE de la file (correction du joueur,
+   2026-12-05) : ni bande, ni réaction au swipe sur son écran.
+   Toute navigation passe par openLieu(...) : l'intégration
+   History API (bouton retour Android) reste exactement celle des
+   autres changements de lieu. */
+const LIEU_SWIPE_SANS_AXE = ["maisonCommune", "boutique"];
+const LIEU_SWIPE_AXES = [["dojo", "combat"], ["jardins", "plante"], ["source", "eau"], ["bibliotheque", "psy"], ["moulin", "electrik"]];
+const LIEU_SWIPE_PIECES = [["chambre", "spectre"], ["atelier", "sol"], ["salon", "normal"], ["cuisine", "feu"]];
+function lieuSwipeQueue() {
+  const q = [...LIEU_SWIPE_SANS_AXE];
+  for (const [id, ax] of LIEU_SWIPE_AXES) if (axisUnlocked(ax)) q.push(id);
+  q.push("maisonJoueur");
+  for (const [id, ax] of LIEU_SWIPE_PIECES) if (axisUnlocked(ax)) q.push(id);
+  return q;
+}
+let lieuSlideDir = null; // "next" | "prev" : posé par le swipe ou la bande, consommé par openLieu (applyLieuSlide)
+/* Garde-fou Bibliothèque : pendant un examen (examRun non terminé)
+   ou un quiz (session quizUI ouverte), le swipe est BLOQUÉ — aucun
+   changement de lieu, aucune réponse perdue. Même détection que
+   eventFragileOpen pour l'examen ; le quiz vit tant que quizUI
+   n'est pas refermé (closeQuiz le remet à null). */
+function lieuSwipeBlocked() {
+  if (currentLieu !== "bibliotheque") return false;
+  if (typeof examRun !== "undefined" && examRun && !examRun.done) return true;
+  if (typeof quizUI !== "undefined" && quizUI) return true;
+  return false;
+}
+function lieuSwipeGo(dir) {
+  const q = lieuSwipeQueue();
+  const i = q.indexOf(currentLieu);
+  if (i < 0) return false;                  // lieu hors file (Pointeuse) : rien
+  if (lieuSwipeBlocked()) return false;     // session d'examen / de quiz en cours
+  const j = dir === "next" ? i + 1 : i - 1;
+  if (j < 0 || j >= q.length) return false; // extrémité : pas de boucle
+  lieuSlideDir = dir;
+  openLieu(q[j]);
+  return true;
+}
+/* Bande en haut de l'écran de lieu (sous le « Retour au village »,
+   au-dessus du contenu) : nom du lieu précédent à gauche, nom du
+   suivant à droite — tous deux touchables, même navigation que le
+   swipe — et rangée de points de progression (un par lieu de la
+   file, le lieu courant en Poké Ball). Hors file (Pointeuse) ou
+   file trop courte : bande masquée. */
+function renderLieuSwipeNav() {
+  const nav = $("#lieu-swipe-nav"); if (!nav) return;
+  const q = lieuSwipeQueue();
+  const i = q.indexOf(currentLieu);
+  if (i < 0 || q.length < 2) { nav.classList.add("hidden"); nav.innerHTML = ""; return; }
+  const prev = i > 0 ? q[i - 1] : null;
+  const next = i < q.length - 1 ? q[i + 1] : null;
+  nav.innerHTML = `
+    ${prev ? `<button type="button" class="lieu-swipe-side lieu-swipe-prev" data-swipe-dir="prev">← ${lieuNom(prev)}</button>` : `<span class="lieu-swipe-side lieu-swipe-void" aria-hidden="true"></span>`}
+    <span class="lieu-swipe-dots" aria-hidden="true">${q.map((id, k) => `<span class="lieu-swipe-dot${k === i ? " current" : ""}"></span>`).join("")}</span>
+    ${next ? `<button type="button" class="lieu-swipe-side lieu-swipe-next" data-swipe-dir="next">${lieuNom(next)} →</button>` : `<span class="lieu-swipe-side lieu-swipe-void" aria-hidden="true"></span>`}`;
+  nav.classList.remove("hidden");
+  nav.querySelectorAll("[data-swipe-dir]").forEach(b => b.addEventListener("click", () => lieuSwipeGo(b.dataset.swipeDir)));
+}
+/* Préchargement des intérieurs des lieux voisins de la file : le
+   glissement vers eux n'attend aucun chargement d'image. */
+function preloadLieuNeighbors(id) {
+  const q = lieuSwipeQueue();
+  const i = q.indexOf(id);
+  if (i < 0) return;
+  [q[i - 1], q[i + 1]].forEach(nid => {
+    if (nid && LIEU_INTERIEURS.has(nid)) { const im = new Image(); im.src = `assets/interieurs/${nid}.webp`; }
+  });
+}
+/* Transition de glissement courte sur #lieu-body, seulement quand
+   l'arrivée vient du swipe ou de la bande (lieuSlideDir posé).
+   prefers-reduced-motion : aucune animation (voir styles.css). */
+function applyLieuSlide() {
+  if (!lieuSlideDir) return;
+  const dir = lieuSlideDir; lieuSlideDir = null;
+  const b = $("#lieu-body"); if (!b) return;
+  b.classList.remove("lieu-slide-next", "lieu-slide-prev");
+  void b.offsetWidth; // relance l'animation si la classe était déjà posée
+  b.classList.add(dir === "next" ? "lieu-slide-next" : "lieu-slide-prev");
+}
+/* Le geste : écouteurs sur l'écran de lieu UNIQUEMENT. Seuil de
+   décision 12 px (l'intention doit être nettement horizontale :
+   |dx| > 1,4 × |dy|), déclenchement à 60 px. Le défilement vertical
+   n'est JAMAIS intercepté : preventDefault seulement une fois
+   l'intention horizontale établie, et un geste qui devient vertical
+   abandonne le suivi. Les champs de saisie ne déclenchent jamais
+   un swipe. Les touchers simples (boutons, marcheurs des pièces)
+   restent intacts : sans déplacement ≥ 60 px, rien ne se passe. */
+(() => {
+  const scr = $("#screen-lieu"); if (!scr) return;
+  let sx = 0, sy = 0, track = false, horiz = false;
+  scr.addEventListener("touchstart", e => {
+    track = false; horiz = false;
+    if (e.touches.length !== 1) return;
+    const t = e.target;
+    if (t && t.closest && t.closest("input, textarea, select")) return; // un champ : jamais de swipe
+    const p = e.touches[0]; sx = p.clientX; sy = p.clientY; track = true;
+  }, { passive: true });
+  scr.addEventListener("touchmove", e => {
+    if (!track) return;
+    const p = e.touches[0];
+    const dx = p.clientX - sx, dy = p.clientY - sy;
+    if (!horiz) {
+      if (Math.abs(dx) >= 12 && Math.abs(dx) > Math.abs(dy) * 1.4) horiz = true;
+      else if (Math.abs(dy) >= 12) { track = false; return; } // geste vertical : suivi abandonné, le scroll reste libre
+    }
+    if (horiz) e.preventDefault(); // intention horizontale établie : on fige le scroll le temps du geste
+  }, { passive: false });
+  scr.addEventListener("touchend", e => {
+    if (!track) return;
+    track = false;
+    const p = e.changedTouches[0];
+    const dx = p.clientX - sx, dy = p.clientY - sy;
+    if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy)) lieuSwipeGo(dx < 0 ? "next" : "prev");
+  });
+  scr.addEventListener("touchcancel", () => { track = false; horiz = false; });
+})();
 /* ── Puce Okuba de l'écran des saisies (POINTEUSE DIRECTE,
    2026-12-02) ───────────────────────────────────────────────────
    L'écran de lieu de la Pointeuse n'étant plus atteignable, l'accès
