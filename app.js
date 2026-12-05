@@ -128,6 +128,7 @@ function defaultPlayer() {
     reserveChoiceSent: null, // DÉPART / PLAFOND 5 PAR TYPE (2026-12-03, refonte) — filet anti-réémission du choix de départ : { axis, residentId, at } posé par l'appli quand elle émet l'input reserve_choice ; tant qu'il est présent pour l'axe du choix en attente, l'appli ne réémet pas. Filet d'adoption dans syncPlayerFromMJ : une réponse MJ qui SOLDE le choix (pendingReserveChoice disparu) l'efface ; une réponse qui le CONTREDIT (choix toujours en attente sur le même axe) le conserve.
     departAnnounced: null, // DÉPART ANNONCÉ (2026-12-03, amendement joueur) — suivi LOCAL de l'annonce : { axis, residentId, at } posé par l'appli à l'émission du choix de départ (emitDepartChoice, en même temps que le filet reserveChoiceSent) ; il survit au solde du choix en attente côté MJ (réserveChoiceSent, lui, s'efface alors) et ne s'efface que lorsque l'entrée readyDepartures CORRESPONDANTE arrive (departedId apparié — voir le filet d'adoption et renderDepartureCard) : tant qu'il est présent sans scène livrée, l'accueil affiche la carte « Départ annoncé » (état en préparation, aucun bouton de scène). Cas newcomerLeft : l'entrée livrée peut n'avoir AUCUN script (confirmText seul) — l'annonce s'efface pareil et le petit mot s'affiche directement, sans état « annoncé » prolongé.
     readyDepartures: [],   // SCÈNES D'ÉCHANGE / DÉPARTS (2026-12-03) — scènes livrées par le guetteur quand un départ est appliqué : {id, departedId, departedName, arrivedId, arrivedName, newcomerLeft, confirmText, script:{lines:[...]}, readyAt, watched} — l'appli ne pose que le drapeau watched ; filet d'adoption par union par id, watched local prioritaire (même patron que readyVisites).
+    readyArrivals: [],     // SCÈNES D'INTRODUCTION DES ARRIVÉES (2026-12-05, demande du joueur) — chaque arrivée (jauge ou ambassadeur de Grand Chantier) s'accompagne d'une scène d'accueil livrée par le guetteur : {id, residentId, residentName, axis, title, script:{title, lines, pair}, readyAt, watched} — l'appli ne pose que le drapeau watched ; carte d'accueil « Un nouvel habitant est arrivé ! » tant qu'une entrée n'est pas watched, rejeu ensuite ; filet d'adoption par union par id, watched local prioritaire (même patron que readyDepartures).
     mailboxLetters: [],    // BOÎTE AUX LETTRES (2026-12-03) — lettres des partis livrées par le guetteur : {id, departId, fromId, fromName, numero (1|2|3), title, text, deliveredAt, read} — l'appli ne pose que le drapeau read ; filet d'adoption par union par id, read local prioritaire.
     readyVisites: [],      // VISITES SURPRISE (2026-12-03) — visites de PNJ livrées par le MJ : {id, npcId, npcName, milestoneKg, npcSprite, script:{title, lines}, gift:{kind:"standard"}|{kind:"voucher", voucherId}, readyAt, watched} — l'appli ne pose que le drapeau watched ; carte d'accueil sans nom de PNJ tant qu'une visite n'est pas watched ; après visionnage, rejouable depuis l'album de souvenirs
     feteVouchers: [],      // BONS DE FÊTE GRATUITE (2026-12-03) — bons offerts lors des visites surprise à palier multiple de 4 kg : {id, npcId, npcName, milestoneKg, receivedAt} — échangés à la Boutique contre une Fête gratuite (feteRequest price 0, invité = le PNJ du bon)
@@ -149,7 +150,7 @@ function defaultPlayer() {
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!("feteRequest" in P)) P.feteRequest = null; if (!("chantierChoice" in P)) P.chantierChoice = null; if (!("reserveChoiceSent" in P)) P.reserveChoiceSent = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!Array.isArray(P.readyFetes)) P.readyFetes = []; if (!Array.isArray(P.readyVisites)) P.readyVisites = []; if (!Array.isArray(P.readyDepartures)) P.readyDepartures = []; if (!Array.isArray(P.mailboxLetters)) P.mailboxLetters = []; if (!Array.isArray(P.feteVouchers)) P.feteVouchers = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [], reserveDeleted: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!Array.isArray(P.quiz.reserveDeleted)) P.quiz.reserveDeleted = []; if (!("shopSelection" in P)) P.shopSelection = null; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; P.aparteDay = normAparteDay(P.aparteDay); return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!("feteRequest" in P)) P.feteRequest = null; if (!("chantierChoice" in P)) P.chantierChoice = null; if (!("reserveChoiceSent" in P)) P.reserveChoiceSent = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!Array.isArray(P.readyFetes)) P.readyFetes = []; if (!Array.isArray(P.readyVisites)) P.readyVisites = []; if (!Array.isArray(P.readyDepartures)) P.readyDepartures = []; if (!Array.isArray(P.readyArrivals)) P.readyArrivals = []; if (!Array.isArray(P.mailboxLetters)) P.mailboxLetters = []; if (!Array.isArray(P.feteVouchers)) P.feteVouchers = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null, reserve: [], reserveDeleted: [] }; if (!Array.isArray(P.quiz.reserve)) P.quiz.reserve = []; if (!Array.isArray(P.quiz.reserveDeleted)) P.quiz.reserveDeleted = []; if (!("shopSelection" in P)) P.shopSelection = null; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; P.aparteDay = normAparteDay(P.aparteDay); return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -369,6 +370,7 @@ async function syncPlayerFromMJ() {
     const prevReadyFetes = Array.isArray(P && P.readyFetes) ? P.readyFetes : [];
     const prevReadyVisites = Array.isArray(P && P.readyVisites) ? P.readyVisites : [];
     const prevReadyDepartures = Array.isArray(P && P.readyDepartures) ? P.readyDepartures : [];
+    const prevReadyArrivals = Array.isArray(P && P.readyArrivals) ? P.readyArrivals : [];
     const prevDepartAnnounced = (P && P.departAnnounced && typeof P.departAnnounced === "object") ? P.departAnnounced : null;
     const prevMailboxLetters = Array.isArray(P && P.mailboxLetters) ? P.mailboxLetters : [];
     const prevFeteVouchers = Array.isArray(P && P.feteVouchers) ? P.feteVouchers : [];
@@ -411,6 +413,7 @@ async function syncPlayerFromMJ() {
     if (!Array.isArray(P.readyFetes)) P.readyFetes = [];
     if (!Array.isArray(P.readyVisites)) P.readyVisites = [];
     if (!Array.isArray(P.readyDepartures)) P.readyDepartures = [];
+    if (!Array.isArray(P.readyArrivals)) P.readyArrivals = [];
     if (!Array.isArray(P.mailboxLetters)) P.mailboxLetters = [];
     if (!Array.isArray(P.feteVouchers)) P.feteVouchers = [];
     if (!("event" in P)) P.event = null;
@@ -738,6 +741,16 @@ async function syncPlayerFromMJ() {
       const rd = P.readyDepartures.find(d => d && d.id === ld.id);
       if (!rd) P.readyDepartures.push(ld);
       else if (ld.watched && !rd.watched) rd.watched = true;
+    }
+    /* Filet « Scènes d'introduction » (2026-12-05) : union par id
+       des scènes d'arrivée livrées — le watched local gagne, les
+       entrées locales absentes de l'état adopté sont conservées
+       (même patron que les scènes d'échange). */
+    for (const la of prevReadyArrivals) {
+      if (!la || !la.id) continue;
+      const ra = P.readyArrivals.find(a => a && a.id === la.id);
+      if (!ra) P.readyArrivals.push(la);
+      else if (la.watched && !ra.watched) ra.watched = true;
     }
     /* Filet « Départ annoncé » (2026-12-03) : l'annonce locale
        survit à l'adoption (état adopté basé sur un instantané
@@ -1430,6 +1443,7 @@ function renderHome() {
   renderReserveCard();
   renderDepartChoiceCard();
   renderDepartureCard();
+  renderArrivalCard();
   renderMailboxCard();
   renderEventBanner();
   renderDayResults();
@@ -7851,6 +7865,64 @@ function playDeparture(id) {
   playScriptObject(sc, "Un échange au village", [departureConfirmLine(entry)].filter(Boolean), "Échange au village");
 }
 
+/* ── SCÈNES D'INTRODUCTION DES ARRIVÉES (2026-12-05) ──────────
+   Demande du joueur : chaque arrivée — jauge franchie ou
+   ambassadeur de Grand Chantier — est introduite par une scène
+   d'accueil DANS L'APPLI (avant, seule l'annonce du fil faisait
+   office de présentation, et Bulbizarre n'en a pas eu). Le
+   guetteur dépose la scène dans P.readyArrivals à la livraison
+   de l'arrivée ; la carte d'accueil ci-dessous la propose tant
+   qu'elle n'est pas regardée, puis la laisse en rejeu — même
+   patron que les scènes d'échange (readyDepartures). */
+function arrivalPrete() {
+  return (P.readyArrivals || []).find(a => a && !a.watched && !readyEntryArchived(a)) || null;
+}
+function ensureArrivalContainer() {
+  let el = $("#home-arrival-card");
+  if (el) return el;
+  el = document.createElement("div");
+  el.id = "home-arrival-card";
+  el.className = "home-aparte-card home-arrival-card hidden";
+  el.setAttribute("aria-label", "Arrivée au village");
+  const anchor = $("#home-departure-card") || $("#home-visite-card") || $("#home-return-card") || $("#home-reserve-card");
+  if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(el, anchor.nextSibling);
+  else { const home = $("#screen-home"); if (home) home.appendChild(el); }
+  return el;
+}
+function renderArrivalCard() {
+  if (!P || !MJ) return;
+  const card = ensureArrivalContainer();
+  const a = arrivalPrete();
+  if (a) {
+    card.innerHTML = `
+    <span class="aa-emoji">🌱</span>
+    <span class="aa-text"><strong>Un nouvel habitant est arrivé !</strong><small><strong>${a.residentName || "Un Pokémon"}</strong> a rejoint le village — Okuba te le présente.</small></span>
+    <button class="action-btn aa-btn" id="btn-start-arrival">Faire sa connaissance</button>`;
+    card.classList.remove("hidden");
+    card.querySelector("#btn-start-arrival").addEventListener("click", () => playArrival(a.id));
+    return;
+  }
+  const watched = (P.readyArrivals || []).filter(x => x && x.watched && !readyEntryArchived(x));
+  if (!watched.length) { card.classList.add("hidden"); card.innerHTML = ""; return; }
+  const last = watched[watched.length - 1];
+  card.innerHTML = `
+    <span class="aa-emoji">🌱</span>
+    <span class="aa-text"><strong>Arrivée au village</strong><small>${last.residentName || "Un habitant"} est des nôtres — sa scène d'accueil reste relisible.</small></span>
+    <button class="action-btn aa-btn" id="btn-replay-arrival">Revoir la rencontre</button>`;
+  card.classList.remove("hidden");
+  card.querySelector("#btn-replay-arrival").addEventListener("click", () => playArrival(last.id));
+}
+function playArrival(id) {
+  const entry = (P.readyArrivals || []).find(a => a && a.id === id);
+  if (!entry) return;
+  if (readyEntryArchived(entry)) { toast("🗄 Cette scène a été archivée — seul son souvenir reste."); return; }
+  currentPlay = { kind: "arrival", id };
+  setAparteEventMode(false);
+  const lines = Array.isArray(entry.script) ? entry.script : (entry.script && entry.script.lines) || [];
+  const sc = { title: (entry.script && entry.script.title) || entry.title || "Arrivée au village", lines, pair: entry.script && entry.script.pair };
+  playScriptObject(sc, "Arrivée au village", null, "Arrivée au village");
+}
+
 /* ── BOÎTE AUX LETTRES (2026-12-03) ─────────────────────────────
    Les partis écrivent au village : le guetteur dépose leurs
    lettres dans P.mailboxLetters (3 par départ, numérotées).
@@ -10096,7 +10168,7 @@ function renderSouvenirs() {
       <p class="res-meta">Scène de conclusion d'événement${s.at ? ` · écrite le ${new Date(s.at).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}` : ""}${s.watched ? " · déjà lue" : " · pas encore lue"}</p>
       <button class="buy-btn event-read-btn" data-event-scene="${s.id}">${icon("curtains")} ${s.watched ? "Relire la scène" : "Lire la scène"}</button>
     </div>`).join("")}` : ""}
-    ${P.watched.length ? P.watched.map(w => { const duo = souvenirDuo(w); return `<div class="aparte-card">${w.fete ? `<span class="event-ribbon fete-ribbon">🎉 Fête du village</span>` : ""}${w.visite ? `<span class="event-ribbon visite-ribbon">🚪 Visite surprise</span>` : ""}<h4>« ${w.title} »</h4><p class="res-meta">${duo ? `<span class="souv-duo">${duo.map(id => { const r = residentById(id); return r ? `<img class="souv-duo-img" src="${villageSprite(r.dex)}" alt="${r.name}">` : ""; }).join("")}<span class="souv-duo-names">${duoNames(duo[0], duo[1])}</span></span> · ` : ""}Vu le ${new Date(w.date).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}</p>${souvenirArchived(w) ? `<span class="souv-archived">🗄 Scène archivée — seul le souvenir reste</span>` : `<button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button>`}</div>`; }).join("") : (evScenes.length ? "" : `<p class="empty-note">Rien dans tes Archives pour l'instant. Le Bazar est ouvert, juste à côté.</p>`)}`;
+    ${P.watched.length ? P.watched.map(w => { const duo = souvenirDuo(w); return `<div class="aparte-card">${w.fete ? `<span class="event-ribbon fete-ribbon">🎉 Fête du village</span>` : ""}${w.visite ? `<span class="event-ribbon visite-ribbon">🚪 Visite surprise</span>` : ""}${w.arrivee ? `<span class="event-ribbon arrivee-ribbon">🌱 Arrivée au village</span>` : ""}<h4>« ${w.title} »</h4><p class="res-meta">${duo ? `<span class="souv-duo">${duo.map(id => { const r = residentById(id); return r ? `<img class="souv-duo-img" src="${villageSprite(r.dex)}" alt="${r.name}">` : ""; }).join("")}<span class="souv-duo-names">${duoNames(duo[0], duo[1])}</span></span> · ` : ""}Vu le ${new Date(w.date).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}</p>${souvenirArchived(w) ? `<span class="souv-archived">🗄 Scène archivée — seul le souvenir reste</span>` : `<button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button>`}</div>`; }).join("") : (evScenes.length ? "" : `<p class="empty-note">Rien dans tes Archives pour l'instant. Le Bazar est ouvert, juste à côté.</p>`)}`;
   const bgs = $("#btn-go-galerie-souv"); if (bgs) bgs.addEventListener("click", () => showScreen("galerie"));
   $$("#vpanel-souvenirs [data-replay]").forEach(b => b.addEventListener("click", () => replayAparte(b.dataset.replay)));
   $$("#vpanel-souvenirs [data-event-scene]").forEach(b => b.addEventListener("click", () => playEventScene(b.dataset.eventScene)));
@@ -10121,6 +10193,7 @@ function replayAparte(id) {
   if (MJ.scripts[id]) playAparte(id);
   else if ((P.readyFetes || []).some(f => f && f.id === id)) playFete(id);
   else if ((P.readyVisites || []).some(v => v && v.id === id)) playVisite(id);
+  else if ((P.readyArrivals || []).some(a => a && a.id === id)) playArrival(id);
   else playReadyAparte(id);
 }
 
@@ -10432,6 +10505,17 @@ const apPlayer = makePlayer("ap", () => {
       toast("🔄 Échange noté par Okuba — le mot de confirmation reste lisible sur la carte de l'accueil.");
     }
   }
+  if (currentPlay && currentPlay.kind === "arrival") {
+    const entry = (P.readyArrivals || []).find(a => a && a.id === currentPlay.id);
+    if (entry && !entry.watched) {
+      entry.watched = true;
+      if (!P.watched.some(w => w.scriptId === entry.id)) {
+        P.watched.push({ scriptId: entry.id, title: entry.title || (entry.script && entry.script.title) || "Arrivée au village", date: new Date().toISOString(), arrivee: true });
+      }
+      save(); renderHome();
+      toast("🌱 Rencontre ajoutée à tes Archives.");
+    }
+  }
   if (currentPlay && currentPlay.kind === "event-scene") {
     const scene = eventScenesAll().find(s => s.id === currentPlay.sceneId);
     if (scene && !scene.watched) {
@@ -10525,6 +10609,8 @@ function souvenirArchived(w) {
   if (rf) return readyEntryArchived(rf); // souvenir de Fête : même garde d'archivage que les apartés livrés
   const rv = (P.readyVisites || []).find(x => x && x.id === sid);
   if (rv) return readyEntryArchived(rv); // souvenir de visite : même garde d'archivage
+  const ra = (P.readyArrivals || []).find(x => x && x.id === sid);
+  if (ra) return readyEntryArchived(ra); // souvenir d'arrivée : même garde d'archivage
   const r = (P.readyApartes || []).find(x => x.id === sid || x.id === "stock-" + base);
   return readyEntryArchived(r);
 }

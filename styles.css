@@ -2427,6 +2427,7 @@ svg.gauge-silhouette{filter:none}
 .voucher-confirm-note{margin-top:8px}
 .voucher-confirm-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
 .visite-ribbon{background:var(--sauge-fonce)}
+.arrivee-ribbon{background:#5B8C5A}
 
 /* ── DÉPART / PLAFOND 5 PAR TYPE (2026-12-03, refonte « Départ +
    lettres ») ───────────────────────────────────────────────────
