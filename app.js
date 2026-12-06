@@ -113,7 +113,7 @@ function defaultPlayer() {
     dayResultsSeen: null,  // gameDate du dayResults déjà marqué « Vu » par le joueur (2026-12-02) — champ propre au joueur, le MJ ne le touche pas ; la carte « Résultats d'hier » de l'accueil a été SUPPRIMÉE le 2026-12-06 (épuration de l'accueil) : le champ et son filet d'adoption subsistent pour compatibilité, sans effet d'affichage
     event: null,           // événement à palier en cours, écrit par le MJ : {id, title, intro:[{speaker|name, text}], startsAt, endsAt, missionId, status:'actif'|'termine'|'expire'}
     eventScenes: [],       // scènes de conclusion d'événements écrites par le MJ : {id, eventId, title, script, at, watched?}
-    eventSeen: { intro: {}, finale: {} }, // SCÈNES D'ÉVÉNEMENT INMANQUABLES (2026-12-02) — drapeaux « vu » des scènes prioritaires : { intro: {eventId: true}, finale: {eventId: true} }, posés par l'appli à la lecture complète (voir checkEventScenes) — champ propre au joueur, pré-semé par le MJ pour l'intro d'ev1 déjà lue ; filet d'adoption par UNION (un « vu » ne se perd jamais, voir syncPlayerFromMJ)
+    eventSeen: { intro: {}, finale: {}, card: {} }, // SCÈNES D'ÉVÉNEMENT INMANQUABLES (2026-12-02) — drapeaux « vu » des scènes prioritaires : { intro: {eventId: true}, finale: {eventId: true} }, posés par l'appli à la lecture complète (voir checkEventScenes) — champ propre au joueur, pré-semé par le MJ pour l'intro d'ev1 déjà lue ; filet d'adoption par UNION (un « vu » ne se perd jamais, voir syncPlayerFromMJ). Bucket « card » ajouté le 2026-12-06 (épuration de l'accueil étendue) : { card: {eventId: true} } posé au clic « Découvrir » de la carte d'accueil — avec « intro », il marque l'événement CONSULTÉ (voir eventConsulte)
     eventFinale: {},       // résolutions d'événement écrites par le MJ PENDANT l'événement : { [eventId]: { outcome:'success'|'expired', scene:{title, lines:[{speaker, text}]}, photo:<id d'entrée gallery>|null, preparedAt } } — LECTURE SEULE côté appli ; révélées seulement quand l'événement n'est plus actif, et la photo référencée reste masquée dans la Galerie jusqu'à la lecture de la finale (voir hiddenEventPhotoIds)
     missions: {},          // id -> {status:'encours'|'terminee', team:[ids] (ancien format : assignee seul), startedAt, endsAt, doneAt}
     celebratedMissions: [], // ids des missions terminées déjà célébrées par la carte « Mission terminée » de l'accueil (affichée UNE seule fois par mission) — champ propre au joueur, le MJ ne le touche pas
@@ -1638,7 +1638,11 @@ function renderHome() {
    retour de mission récent s'il y en a un (équipe + titre réels),
    sinon une scène de vie quotidienne d'un résident, stable pour la
    journée (hash de la date de jeu). Aucune donnée de jeu secrète :
-   que des faits publics du village. ── */
+   que des faits publics du village. ÉPURATION (2026-12-06) :
+   l'avis de retour ne s'affiche que tant que l'histoire de la
+   mission n'a pas été consultée (voir storyConsulted plus bas) —
+   l'histoire reste relisible à la Galerie des missions / aux
+   Archives, comme les autres contenus épurés. ── */
 function renderLifeTrace() {
   const box = $("#home-life-trace");
   if (!box || !P || !MJ) return;
@@ -1650,7 +1654,14 @@ function renderLifeTrace() {
   const claimed = (P.claimedMissions || []).slice(-1)[0];
   const st = claimed && P.missions ? P.missions[claimed] : null;
   const m = claimed ? (MJ.missions || []).find(x => x.id === claimed) : null;
-  if (st && m && Array.isArray(st.team) && st.team.length && st.endsAt && (Date.now() - new Date(st.endsAt).getTime()) < 3 * 864e5) {
+  /* ÉPURATION (2026-12-06) : si la mission a une histoire et que le
+     joueur l'a déjà consultée (pop-up d'histoire montrée,
+     P.missionStorySeen), l'avis de retour a fait son office — la
+     trace retombe sur la scène de vie du jour. Sans histoire, il
+     n'y a rien à consulter : l'avis reste, comme avant. */
+  const storyConsulted = !!(claimed && missionStory(claimed)
+    && Array.isArray(P.missionStorySeen) && P.missionStorySeen.includes(claimed));
+  if (st && m && !storyConsulted && Array.isArray(st.team) && st.team.length && st.endsAt && (Date.now() - new Date(st.endsAt).getTime()) < 3 * 864e5) {
     const names = st.team.map(id => residentById(id)?.name).filter(Boolean);
     if (names.length) {
       rid = st.team[0];
@@ -2562,16 +2573,19 @@ function scenePair(sc) { return (sc && !Array.isArray(sc) && Array.isArray(sc.pa
 
 /* ── Drapeaux « vu » et résolutions des scènes inmanquables
    (2026-12-02, voir checkEventScenes plus bas) ──────────────────
-   P.eventSeen = { intro: {eventId: true}, finale: {eventId: true} }
+   P.eventSeen = { intro: {eventId: true}, finale: {eventId: true},
+   card: {eventId: true} } — le bucket « card » (2026-12-06) marque
+   l'ouverture de la carte d'accueil par « Découvrir » et sert,
+   avec « intro », à l'épuration de cette carte (eventConsulte)
    (champ propre au joueur, pré-semé par le MJ pour l'intro d'ev1) ;
    P.eventFinale = { [eventId]: { outcome, scene, photo, preparedAt } }
    (champ MJ, lecture seule). Normalisation défensive : toute forme
    absente ou invalide retombe sur des drapeaux vides — jamais
    d'exception, jamais de « vu » inventé. */
 function normEventSeen(v) {
-  const out = { intro: {}, finale: {} };
+  const out = { intro: {}, finale: {}, card: {} };
   if (v && typeof v === "object" && !Array.isArray(v)) {
-    for (const k of ["intro", "finale"]) {
+    for (const k of ["intro", "finale", "card"]) {
       const m = v[k];
       if (m && typeof m === "object" && !Array.isArray(m)) {
         for (const [id, val] of Object.entries(m)) if (val) out[k][id] = true;
@@ -2581,9 +2595,21 @@ function normEventSeen(v) {
   return out;
 }
 function eventSeenAll() {
-  if (!P) return { intro: {}, finale: {} };
+  if (!P) return { intro: {}, finale: {}, card: {} };
   P.eventSeen = normEventSeen(P.eventSeen);
   return P.eventSeen;
+}
+/* L'événement a-t-il été CONSULTÉ par le joueur (épuration de
+   l'accueil étendue, décision du joueur du 2026-12-06) : soit son
+   introduction a été regardée (eventSeen.intro), soit sa carte
+   d'accueil a été ouverte par « Découvrir » (eventSeen.card, posé
+   au clic). Consulté → la carte « Événement en cours » quitte
+   l'accueil définitivement pour cet événement et les déclencheurs
+   de flèche « event » / « eventMission » s'éteignent. */
+function eventConsulte(ev) {
+  if (!ev) return false;
+  const seen = eventSeenAll();
+  return !!(seen.intro[ev.id] || (seen.card && seen.card[ev.id]));
 }
 function eventFinaleAll() {
   if (!P || !P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) return {};
@@ -2594,7 +2620,7 @@ function eventFinaleAll() {
 function mergeEventSeen(a, b) {
   const out = normEventSeen(a);
   const bb = normEventSeen(b);
-  for (const k of ["intro", "finale"]) for (const id of Object.keys(bb[k])) out[k][id] = true;
+  for (const k of ["intro", "finale", "card"]) for (const id of Object.keys(bb[k])) out[k][id] = true;
   return out;
 }
 /* L'événement `eid` est-il encore dans sa phase active ? (Sa finale
@@ -2713,7 +2739,7 @@ function aparteRelationLine(entry) {
 function placeEventBanner() {
   const card = $("#home-event-banner");
   if (!card || !card.parentNode) return;
-  const actif = !!(P && currentEvent() && eventPhase() === "actif");
+  const actif = !!(P && currentEvent() && eventPhase() === "actif" && !eventConsulte(currentEvent()));
   if (actif) {
     const first = $("#home-celebration-cards");
     if (first && first.parentNode && card !== first) first.parentNode.insertBefore(card, first);
@@ -2724,20 +2750,29 @@ function placeEventBanner() {
 }
 
 /* Bandeau doré de l'accueil : visible UNIQUEMENT pendant la fenêtre
-   active de l'événement, avec son compte à rebours (rafraîchi chaque
-   seconde par l'intervalle des .event-countdown). */
+   active de l'événement ET tant qu'il n'a pas été CONSULTÉ
+   (épuration de l'accueil étendue, décision du joueur du
+   2026-12-06 : intro regardée ou clic « Découvrir » → la carte
+   quitte l'accueil définitivement pour cet événement, comme les
+   autres contenus lus ; l'événement reste actif et sa mission
+   spéciale reste accessible au tableau des missions). Compte à
+   rebours rafraîchi chaque seconde par l'intervalle des
+   .event-countdown. */
 function renderEventBanner() {
   const card = $("#home-event-banner");
   if (!card || !P) return;
   placeEventBanner();
   const ev = currentEvent();
-  if (!ev || eventPhase() !== "actif") { card.classList.add("hidden"); card.innerHTML = ""; return; }
+  if (!ev || eventPhase() !== "actif" || eventConsulte(ev)) { card.classList.add("hidden"); card.innerHTML = ""; return; }
   card.innerHTML = `
     <span class="aa-emoji">${iconXL("sun-stone")}</span>
     <span class="aa-text"><strong>Événement en cours</strong><small>« ${ev.title} » — plus que <span class="event-countdown" data-ends-at="${Date.parse(ev.endsAt)}">${fmtEventLeft(Date.parse(ev.endsAt) - Date.now())}</span> pour en profiter</small></span>
     <button class="action-btn aa-btn" id="btn-go-event">Découvrir</button>`;
   card.classList.remove("hidden");
-  card.querySelector("#btn-go-event").addEventListener("click", () => showScreen("event"));
+  card.querySelector("#btn-go-event").addEventListener("click", () => {
+    eventSeenAll().card[ev.id] = true; save(); // consulté : la carte quittera l'accueil au retour
+    showScreen("event");
+  });
 }
 
 /* ═══════════════ FLÈCHE D'ATTENTION (décision du joueur, 2026-12-05) ═══════════════
@@ -2752,7 +2787,10 @@ function renderEventBanner() {
    prioritaire) :
    (1) arrivée d'un nouveau Pokémon (readyArrivals non regardée) ;
    (2) arrivée d'un nouveau lieu (axe débloqué non encore visité) ;
-   (3) événement ouvert (actif, intro non vue — voir note plus bas) ;
+   (3) événement ouvert (actif, NON consulté — voir note plus bas ;
+       depuis l'épuration étendue du 2026-12-06, la consultation —
+       intro regardée ou clic « Découvrir » — éteint aussi le (4),
+       dont la cible est la même carte, disparue de l'accueil) ;
    (4) mission spéciale d'événement (active, pas encore aperçue) ;
    (5) scène prête (aparté / fête / visite / départ non regardé).
    RÈGLE DE VISIBILITÉ retenue : la flèche n'apparaît que si la
@@ -2847,12 +2885,15 @@ function attentionCandidateHome() {
   // (2) Nouveau lieu non visité.
   const nl = nouveauLieuNonVu();
   if (nl) return { kind: "lieu", label: "Un nouveau lieu t'attend!", lieu: nl };
-  // (3) Événement ouvert, intro non vue.
+  // (3) Événement ouvert, NON consulté (épuration 2026-12-06 :
+  // dès la consultation, ce déclencheur et le suivant s'éteignent
+  // — leur cible, la carte d'accueil, a disparu).
   const ev = currentEvent();
-  if (ev && eventPhase() === "actif" && !eventSeenAll().intro[ev.id])
+  if (ev && eventPhase() === "actif" && !eventConsulte(ev))
     return { kind: "event", label: "Un événement t'attend", targetEl: $("#home-event-banner") };
-  // (4) Mission spéciale d'événement non aperçue.
-  if (missionSpecialeNonVue())
+  // (4) Mission spéciale d'événement non aperçue (et événement
+  // pas encore consulté : sinon la cible n'existe plus).
+  if (missionSpecialeNonVue() && !(ev && eventConsulte(ev)))
     return { kind: "eventMission", label: "Une mission spéciale", targetEl: $("#home-event-banner") };
   // (5) Scène prête non regardée : aparté, fête, visite, départ, scène libre.
   if ((P.readyApartes || []).some(r => r && !r.watched)) return { kind: "scene", label: "Un aparté t'attend", targetEl: $("#home-aparte-card") };
@@ -7564,7 +7605,22 @@ function renderMissions() {
   // (Le bandeau « Colis en réserve » a disparu avec la réserve
   // elle-même — règle du joueur, 2026-12-05 : plus aucun stockage.)
   const chantierStrip = chantierChoiceStripHTML();
+  /* ACCÈS ÉVÉNEMENT DISCRET (décision du joueur, 2026-12-06) :
+     l'épuration de l'accueil fait disparaître la carte « Événement
+     en cours » dès sa consultation — or son bouton « Découvrir »
+     était le SEUL chemin vers l'écran Événement. Ce petit lien,
+     en tête du tableau, assure la relève : visible UNIQUEMENT
+     tant qu'un événement est présent (P.event, toutes phases —
+     l'écran Événement gère aussi l'accompli et sa finale), que la
+     carte d'accueil ait été consultée ou non ; aucun accès sinon.
+     Le clic ferme l'overlay du tableau (quand le tableau y est
+     affiché) avant d'ouvrir l'écran Événement. */
+  const evBoard = currentEvent();
+  const eventAccess = evBoard
+    ? `<button type="button" class="event-board-link" id="btn-board-event">🎪 Événement en cours : « ${evBoard.title} » — voir ›</button>`
+    : "";
   $("#missions-list").innerHTML = `
+    ${eventAccess}
     ${chantierStrip}
     ${chantiers.length ? `<h4 class="mission-cat chantier-cat">🔨 Grands Chantiers <span class="count">(${chantiers.length})</span></h4>
     ${chantiers.map(missionCardHTML).join("")}` : ""}
@@ -7581,6 +7637,8 @@ function renderMissions() {
   bindMissionCards($("#missions-list"));
   const btnChantier = $("#missions-list #btn-chantier-choice");
   if (btnChantier) btnChantier.addEventListener("click", openChantierChoice);
+  const btnBoardEvent = $("#missions-list #btn-board-event");
+  if (btnBoardEvent) btnBoardEvent.addEventListener("click", () => { $("#missions-overlay").classList.add("hidden"); showScreen("event"); });
   fitMissionFigures($("#missions-list")); // no-op si le tableau est masqué : openMissions le rappelle après affichage
   // Section « Terminées » DÉPLIABLE (demande du joueur, 2026-12-01) :
   // la bannière sert de bouton, la liste est cachée par défaut.
