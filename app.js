@@ -141,7 +141,7 @@ function defaultPlayer() {
     galleryDeleted: [],    // LOT GALERIE (2026-12-02) — TOMBSTONES des photos supprimées par le joueur (ids) : champ propre au joueur, le MJ ne l'écrit jamais ; filet d'adoption par UNION dans syncPlayerFromMJ — toute adoption retire de gallery les ids tombstonés, donc une photo supprimée ne ressuscite JAMAIS (voir deleteGalleryPhoto)
     pokedexSeen: [],       // POKÉDEX (2026-12-01) : dexIds rencontrés HORS catalogue (visiteurs d'événements…), écrits par le MJ dans l'état partagé — lecture seule côté appli, absent = ignoré
     shopOffset: 0,
-    shopSelection: null,   // BASSIN D'APARTÉS (2026-12-02) — sélection d'offres TIRÉE dans le bassin de titres MJ (MJ.aparteTitles) : [{id, title, imposed, tier, price, ultra}] (tier = palier 15/25/35/45, price = prix de BASE du palier — grille 2026-12-03 : 25/40/65/95) ; champ propre au joueur, le MJ ne l'écrit jamais (filet d'adoption dans syncPlayerFromMJ) ; null = pas encore tirée (tirage au premier affichage de la boutique) ; ignoré si le bassin est absent (repli : MJ.shop.offers + shopOffset)
+    shopSelection: null,   // BASSIN D'APARTÉS (2026-12-02) — sélection d'offres TIRÉE dans le bassin de titres MJ (MJ.aparteTitles) : [{id, title, imposed, tier, price, ultra}] (tier = palier 25/35/45, price = prix de BASE du palier — grille 2026-12-03 : 25/40/65/95, puis 40/65/95 depuis la suppression du palier 15 le 2026-12-06) ; champ propre au joueur, le MJ ne l'écrit jamais (filet d'adoption dans syncPlayerFromMJ) ; null = pas encore tirée (tirage au premier affichage de la boutique) ; ignoré si le bassin est absent (repli : MJ.shop.offers + shopOffset)
     aparteDay: { date: null, count: 0 }, // CHAMP DORMANT (2026-12-03 au soir) — ancien compteur des « prix progressifs » des apartés, ABOLI par la décision « prix fixes » du joueur : il n'est plus ni lu ni écrit pour tarifer (les prix sont fixes 25/40/65/95) ; il reste dans l'état pour compatibilité des anciens instantanés, et son filet d'adoption historique est conservé tel quel
     watched: [],           // {scriptId, title, date}
     pendingApartes: [],    // demandes d'aparté en attente du MJ : {id, offerId, firstId, secondId, tier, title, requestedAt}
@@ -9440,9 +9440,18 @@ function shopAllTitles(pool) {
       états). La relance (reroll, 5 Potins) reste fixe elle aussi.
       L'absorption du surplus de Potins se fait désormais par la
       deuxième dépense : la FÊTE DU VILLAGE (50 Potins × résidents
-      présents, voir plus bas, section « Fête du village »). */
-const APARTE_TIERS = [15, 25, 35, 45];
-const APARTE_TIER_PRICES = { 15: 25, 25: 40, 35: 65, 45: 95 };
+      présents, voir plus bas, section « Fête du village »).
+   C. SUPPRESSION DU PALIER 15 (décision du joueur, 2026-12-06) :
+      le palier à 25 Potins disparaît PARTOUT — APARTE_TIERS ne
+      contient plus que 25/35/45, la grille restante est 40/65/95
+      Potins, le tirage de boutique ne produit plus le palier 15,
+      une sélection persistée contenant une offre de palier 15 est
+      invalidée (nouveau tirage), et le repli hors bassin filtre
+      les offres héritées de palier 15. Le crédit « aparté offert
+      palier 25 » (freeAparte25) n'est PAS concerné : il vise le
+      palier 25, qui subsiste. */
+const APARTE_TIERS = [25, 35, 45];
+const APARTE_TIER_PRICES = { 25: 40, 35: 65, 45: 95 };
 /* PRIX FINAL D'UN APARTÉ LIVRÉ (décision du joueur, 2026-12-03 —
    l'arbitrage ouvert depuis le 2026-12-01 est tranché) : LE PRIX
    SUIT LA SCÈNE LIVRÉE. Le prix d'un aparté est celui du palier de
@@ -9500,11 +9509,13 @@ function aparteEffectivePrice(o) {
    pour ne rien casser, mais le compteur P.aparteDay n'avance plus
    et ne sert plus à rien. */
 function registerPaidAparte() { /* dormant : prix fixes, aucun compteur */ }
-/* Palier d'une offre tirée : proportions de l'ancien bassin fixe
-   (15 : 30 %, 25 : 30 %, 35 : 20 %, 45 : 20 %). */
+/* Palier d'une offre tirée : proportions héritées de l'ancien
+   bassin fixe, palier 15 RETIRÉ (2026-12-06) en conservant les
+   poids relatifs des trois autres (25 ≈ 3/7, 35 ≈ 2/7,
+   45 ≈ 2/7 — seuils 0.43 / 0.71). */
 function drawShopTier() {
   const r = Math.random();
-  return r < 0.30 ? 15 : r < 0.60 ? 25 : r < 0.80 ? 35 : 45;
+  return r < 0.43 ? 25 : r < 0.71 ? 35 : 45;
 }
 function titlesForTier(pool, tier) {
   if (tier === 35) return [...pool.universal, ...pool.t35];
@@ -9519,7 +9530,7 @@ function titlesForTier(pool, tier) {
 function offerFullyVu(title, imposed) {
   const partners = (MJ.residents || []).filter(r => r.id !== imposed && r.status === "resident");
   if (!partners.length) return false;
-  const probe = { id: "__probe__", title, imposed, price: 15 };
+  const probe = { id: "__probe__", title, imposed, tier: 25, price: 40 };
   return partners.every(p => aparteStateFor(probe, p.id).etat === "vu");
 }
 let shopDrawSeq = 0;
@@ -9577,7 +9588,7 @@ function ensureShopSelection(force) {
   if (!pool) return;
   const all = shopAllTitles(pool);
   const cur = Array.isArray(P.shopSelection) ? P.shopSelection : null;
-  const valid = !force && cur && cur.length > 0 && cur.every(o => o && all.has(o.title) && residentById(o.imposed));
+  const valid = !force && cur && cur.length > 0 && cur.every(o => o && all.has(o.title) && residentById(o.imposed) && APARTE_TIERS.includes(o.tier));
   if (valid) return;
   const drawn = drawShopSelection();
   if (drawn) { P.shopSelection = drawn; save(); }
@@ -9590,7 +9601,10 @@ function visibleOffers() {
     }
     // Tirage impossible (aucun résident ?) : repli sur les offres publiées.
   }
-  const pool = MJ.shop.offers, n = MJ.shop.visibleCount, out = [];
+  /* Repli hors bassin : les offres héritées de palier 15 (25 Potins,
+     palier SUPPRIMÉ le 2026-12-06) sont filtrées — aucun aparté à
+     25 Potins ne peut réapparaître par ce chemin. */
+  const pool = (MJ.shop.offers || []).filter(o => o && o.tier !== 15 && o.price !== 15), n = MJ.shop.visibleCount, out = [];
   for (let i = 0; i < Math.min(n, pool.length); i++) out.push(pool[(P.shopOffset + i) % pool.length]);
   return out;
 }
