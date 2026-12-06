@@ -11713,10 +11713,21 @@ const OKUBA_SOUPIR_DEBUTS = [
   "…Premier jour terminé" // « Essayez de le garder. Ou pas. Je tamponnerai quand même »
 ];
 const OPENING_SOUPIR_DEBUTS = OKUBA_SOUPIR_DEBUTS; // ancien nom, conservé par compatibilité
+/* Scène d'ouverture (décision du joueur, 2026-12-06) : l'ouverture
+   d'origine (MJ.opening, jouée par le lecteur VN) est SUPPRIMÉE et
+   remplacée partout par la scène libre « Premier tampon »
+   (readyScenes, id « intro-premier-tampon », lecteur de scènes).
+   MJ.opening n'est plus lu par aucun chemin — le champ a été retiré
+   de game_state. Les deux boutons historiques gardent leur câblage
+   sur playOpening : #btn-opening (carte CTA d'accueil) et
+   #btn-replay-opening (pied d'accueil). Dès que la scène existe,
+   openingSeen est posé : la CTA et le toast de bienvenue, tous deux
+   conditionnés à ce drapeau, se taisent définitivement. */
 function playOpening() {
-  [OKUBA_POSE_BRAS, OKUBA_POSE_SOUPIR].forEach(src => { const i = new Image(); i.src = src; }); // préchargement : bascules instantanées
-  const lines = (MJ.opening || []).map(l => (l.speaker === "okuba" && OKUBA_SOUPIR_DEBUTS.some(d => (l.text || "").startsWith(d))) ? { ...l, pose: "soupir" } : l);
-  vnPlayer.play(lines, { okuba: "right" });
+  const entry = (P.readyScenes || []).find(s => s && s.id === "intro-premier-tampon");
+  if (!entry) { toast(`${icon("curtains")} La scène d'ouverture n'est pas encore disponible.`); return; }
+  if (!P.openingSeen) { P.openingSeen = true; save(); }
+  playScene("intro-premier-tampon");
 }
 $("#btn-opening").addEventListener("click", playOpening);
 $("#btn-replay-opening").addEventListener("click", playOpening);
