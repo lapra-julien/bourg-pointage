@@ -3316,6 +3316,19 @@ const Q_DIR_SHORT = { sens: "sens", lecture: "lecture", mot: "mot depuis le sens
    réponse n'apparaît jamais dans q pour compose/voisins, la forme
    correcte n'apparaît pas dans q pour ecriture). */
 const Q_FREE_DIRS = ["compose", "ecriture", "lecturemot", "voisins"];
+/* ANTI-FUITE LECTURE == NOTION (signalement du joueur, 2026-12-06 :
+   « Encore une fois la réponse est dans la question ») — pour les
+   cartes de grammaire, la « lecture » d'un motif EST le motif
+   (reading == title, ex. 〜にしたがって), et quelques cartes de
+   vocabulaire sont dans le même cas (36 cartes du set 1). Pour ces
+   cartes, toute lecture AFFICHÉE dans une question affiche en fait
+   la réponse : dir « kanji » doit donc flouter aussi la lecture,
+   et dir « lecture » leur est inapplicable. */
+function bcReadingRevealsNotion(card) {
+  if (!card) return false;
+  const t = String(card.title || "").trim(), r = String(card.reading || "").trim();
+  return !!t && !!r && (r === t || r.includes(t));
+}
 function cardQuestionHTML(q) {
   if (!q || !q.cardId || !q.dir) return "";
   if (Q_FREE_DIRS.includes(q.dir)) {
@@ -3326,9 +3339,26 @@ function cardQuestionHTML(q) {
   if (!card) return "";
   let faces = "";
   if (q.dir === "sens") faces = `<div class="q-face">${cardRectoHTML(card)}</div>`;
-  else if (q.dir === "lecture") faces = `<div class="q-face">${cardRectoHTML(card, { blurReading: true })}</div>`;
+  else if (q.dir === "lecture") {
+    /* Carte « lecture == notion » (grammaire) : la direction est
+       inapplicable — la notion affichée donnerait la lecture, qui
+       EST la réponse. "" → les appelants (renderExam, renderQuiz)
+       retombent sur l'énoncé textuel historique `q`, générique
+       (« Quelle est la lecture de cette notion ? »), qui ne contient
+       pas la réponse. Filet côté appli ; la génération est interdite
+       en amont (règles du générateur, point du 2026-12-06). */
+    if (bcReadingRevealsNotion(card)) return "";
+    faces = `<div class="q-face">${cardRectoHTML(card, { blurReading: true })}</div>`;
+  }
   else if (q.dir === "mot") faces = `<div class="q-face">${cardVersoHTML(card, { blurNotion: true, blurReading: true, blurExemple: true })}</div>`;
-  else if (q.dir === "kanji") faces = `<div class="q-face">${cardRectoHTML(card, { blurNotion: true })}</div><div class="q-face">${cardVersoHTML(card, { blurNotion: true, blurExemple: true })}</div>`;
+  else if (q.dir === "kanji") {
+    /* La lecture fait partie de l'énoncé prévu (visible des deux
+       faces) — SAUF si elle révèle la notion (lecture == notion,
+       grammaire) : elle est alors floutée AUSSI, recto et verso,
+       et la question reste jouable par le sens visible. */
+    const blurR = bcReadingRevealsNotion(card);
+    faces = `<div class="q-face">${cardRectoHTML(card, { blurNotion: true, blurReading: blurR })}</div><div class="q-face">${cardVersoHTML(card, { blurNotion: true, blurReading: blurR, blurExemple: true })}</div>`;
+  }
   else if (q.dir === "phrase") {
     if (!q.sentence) return "";
     const sentence = String(q.sentence).replace(/＿+|□+|▢+/g, `<span class="q-blank">？？？</span>`);
@@ -3520,7 +3550,10 @@ function revTitleHasKanji(card) {
 }
 function revApplicableModes(card) {
   const modes = ["classique", "sens"];
-  if (card && card.reading && String(card.reading).trim() && card.reading !== card.title) modes.splice(1, 0, "lecture");
+  /* Mode « lecture » exclu quand la lecture révèle la notion
+     (bcReadingRevealsNotion, 2026-12-06 : lecture == notion pour la
+     grammaire — la notion affichée donnerait la réponse). */
+  if (card && card.reading && String(card.reading).trim() && !bcReadingRevealsNotion(card)) modes.splice(1, 0, "lecture");
   if (card && revTitleHasKanji(card) && card.reading !== card.title) modes.push("kanji");
   return modes;
 }
@@ -3546,7 +3579,7 @@ function revisionFlipHTML(card, mode) {
   let front, back;
   if (mode === "lecture") { front = cardRectoHTML(card, { hideReading: true }); back = cardVersoHTML(card); }
   else if (mode === "sens") { front = cardVersoHTML(card, { hideNotion: true, hideReading: true, hideExemple: true }); back = cardVersoHTML(card); }
-  else if (mode === "kanji") { front = cardVersoHTML(card, { hideNotion: true, hideExemple: true }); back = cardRectoHTML(card); }
+  else if (mode === "kanji") { front = cardVersoHTML(card, { hideNotion: true, hideExemple: true, hideReading: bcReadingRevealsNotion(card) }); back = cardRectoHTML(card); }
   else return cardFlipHTML(card);
   return `<div class="bc-flip"><div class="bc-flip-inner">
     <div class="bc-face bc-front">${front}</div>
@@ -3789,7 +3822,7 @@ function renderRevision() {
   box.innerHTML = `
     <p class="rev-progress">Vues : <strong>${run.seen}</strong> · Sues : <strong>${run.known}</strong> · À revoir : <strong>${run.failedIds.length}</strong><br>
     <span class="rev-restantes">Encore ${restantes} carte(s) dans la file · Mode : <strong>${modeLabel}</strong></span></p>
-    <div class="revision-card">${isQcm ? `<div class="bc-qcm-front">${cardVersoHTML(card, { hideNotion: true, hideExemple: true })}</div>` : revisionFlipHTML(card, run.curMode)}</div>
+    <div class="revision-card">${isQcm ? `<div class="bc-qcm-front">${cardVersoHTML(card, { hideNotion: true, hideExemple: true, hideReading: bcReadingRevealsNotion(card) })}</div>` : revisionFlipHTML(card, run.curMode)}</div>
     ${isQcm ? revQcmHTML(run, card) : (run.flipped ? `
       <div class="rev-actions">
         <button class="rev-btn rev-known" id="rev-btn-known">Je savais ✓</button>
