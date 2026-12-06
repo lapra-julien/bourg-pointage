@@ -646,6 +646,19 @@ img{image-rendering:auto}
 .saisie-card.locked .btn-row,
 .saisie-card.locked .chip-row{opacity:.45}
 .saisie-card.locked button:disabled{cursor:not-allowed}
+/* ── Repli automatique des encarts de pointage terminés (2026-12-06) ──
+   Carte complète → classe « card-folded » : seul l'en-tête de
+   résumé (bouton .card-fold-head, inséré en tête de carte par
+   renderCardFolds) reste visible ; tout le corps (boutons, notes,
+   zones) est masqué. Un toucher sur l'en-tête déroule/replie. */
+.card-fold-head{
+  display:flex;align-items:center;gap:8px;width:100%;background:none;border:none;
+  padding:2px 0;margin:0;cursor:pointer;text-align:left;font:inherit;color:inherit;
+}
+.card-fold-head[hidden]{display:none}
+.card-fold-text{font-family:var(--font-jeu);font-size:1rem;letter-spacing:.3px;line-height:1.35}
+.card-fold-chev{flex:none;margin-left:auto;width:1em;text-align:center;font-weight:900;font-size:1.05rem;color:var(--sauge-fonce)}
+.saisie-card.card-folded>*:not(.card-fold-head){display:none!important}
 
 /* ── Village ──────────────────────────────────── */
 .village-frame{

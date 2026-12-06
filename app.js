@@ -1415,7 +1415,8 @@ function showScreen(name) {
   window.scrollTo({ top: 0 });
   if (name === "village") { renderVillagePanels(); startVillageAnim(); }
   else stopVillageAnim();
-  if (name === "saisies") { ticketsFoldOpen = false; provisionalFoldOpen = false; mealJournalFoldOpen = false; renderDayLog(); renderSaisieLocks(); renderMealJournal(); renderProvisional(); renderSaisiesDay(); }
+  if (name === "saisies") { ticketsFoldOpen = false; provisionalFoldOpen = false; mealJournalFoldOpen = false; cardFoldOpen = {}; renderDayLog(); renderSaisieLocks(); renderMealJournal(); renderProvisional(); renderSaisiesDay(); }
+  if (name === "lieu") { cardFoldOpen = {}; renderCardFolds(); } // REPLI DES ENCARTS : le dépliage manuel se referme quand on quitte l'écran (Pointeuse comme lieux)
   if (name === "event") { renderEvent(); const evA = currentEvent(); if (evA && evA.missionId) marquerMissionSpecialeVue(evA.missionId); } // FLÈCHE D'ATTENTION : ouvrir l'écran Événement = avoir aperçu sa mission spéciale
   if (name === "progression") renderProgression();
   if (name === "galerie") renderGalerie();
@@ -3903,6 +3904,7 @@ function renderSaisieLocks() {
     plaque.classList.toggle("hidden", !s);
     if (s) plaque.textContent = `POINTÉ — ${s.label} · la carte rouvre demain`;
     card.querySelectorAll("button").forEach(b => {
+      if (b.classList.contains("card-fold-head")) return; // REPLI DES ENCARTS : la ligne de résumé reste toujours touchable, même carte verrouillée
       if (!s && b.id === "btn-effort") { b.disabled = !selEffort; return; }
       b.disabled = !!s;
     });
@@ -3913,6 +3915,133 @@ function renderSaisieLocks() {
   $("#btn-study-none").classList.toggle("pointed", !!(j && j.label.indexOf("Aucun") === 0));
   renderGymPrice(); // le bouton de la salle affiche toujours le prix du jour (compte à rebours)
   renderFutureCards(); // PRÉ-CÂBLAGE AXES FUTURS : visibilité et états des cartes des axes futurs (no-op tant qu'ils sont verrouillés)
+  renderCardFolds(); // REPLI DES ENCARTS TERMINÉS : recalculé aux mêmes points que les verrous (saisies, lieux, adoption, pointages)
+}
+
+/* ── REPLI AUTOMATIQUE DES ENCARTS DE POINTAGE TERMINÉS
+   (demande du joueur, 2026-12-06) ─────────────────────────────
+   Dès que TOUS les pointages d'un encart sont faits, l'encart se
+   replie tout seul en UNE ligne de résumé (« ✓ Effort — Aucun
+   effort · Séance à la salle terminée (+40 Potins) ▸ ») : les
+   boutons de pointage disparaissent de la page. Un toucher sur la
+   ligne (chevron) déroule l'encart pour reconsulter le détail ;
+   le dépliage manuel est un état de SESSION (cardFoldOpen),
+   remis à zéro à chaque entrée d'écran (voir showScreen) — donc
+   l'encart se referme quand on quitte l'écran, à la Pointeuse
+   comme dans les lieux. Le lendemain, les pointages repartent à
+   zéro (stamps et créneaux datés par todayStr, frontière 04:00) :
+   aucun état de complétion ne survit, l'encart se rouvre en
+   pleine taille tout seul.
+   INTERCONNEXION : les cartes sont des composants UNIQUES
+   déplacés par movePanelInto entre l'écran des saisies et les
+   lieux — le repli est implémenté SUR la carte (classe
+   « card-folded » + ligne de résumé insérée en tête), donc un
+   encart terminé se replie aux deux endroits en même temps.
+   COMPLÉTION — lue dans les verrous EXISTANTS, rien d'inventé :
+   · Boisson / Effort / Électrik / Spectre : le stamp du jour de
+     l'axe (axisStamp) — exactement le critère de SAISIE_LOCKS.
+     Pour l'Effort, le code ne connaît qu'UN verrou Combat : la
+     séance à la salle et l'effort partagent le même stamp (les
+     handlers se refusent mutuellement dès qu'il existe) — la
+     séance n'a donc pas d'état séparé qui pourrait bloquer le
+     repli ; ses Potins du jour rejoignent simplement la ligne
+     de résumé quand elle figure au dayLog (cas des procurations
+     MJ, où les deux résultats peuvent coexister).
+   · Japonais : psyPointageToday() — le même verrou étendu que
+     renderSaisieLocks (pointage appli, examen du jour, points MJ).
+   · Repas : les trois créneaux matin/midi/soir remplis
+     (mealSlotTaken, le verrou S6) ; les actions bonus (snack,
+     boisson protéinée, photo, ticket) ne bloquent pas le repli.
+   · Sol et Normal : PAS de repli — aucun stamp quotidien ni état
+     de complétion unique (Sol = efforts multiples jugés le soir,
+     Normal = contacts modifiables + suivi d'énergie sans verrou) :
+     il n'y a rien de mécanique à lire, on ne force pas.
+   Les lignes de résumé ne reprennent que des résultats DÉJÀ
+   présents dans les données du jour (stamps, dayLog, provisoire)
+   — aucun texte inventé. */
+let cardFoldOpen = {}; // { id de carte: true } — dépliage manuel, session seulement
+function cardFoldTodayLog() { const t = todayStr(); return (P.dayLog || []).filter(e => e && e.date === t); }
+function eauFoldResult() {
+  const s = axisStamp("eau");
+  if (!s) return "";
+  if (s.label === "Boisson non sucrée") return "Non sucrée (+1)";
+  if (s.label.indexOf("Écart") === 0) return "Écart sucré (0)";
+  return s.label;
+}
+function combatFoldResult() {
+  const s = axisStamp("combat");
+  const gym = cardFoldTodayLog().find(e => e.label === "Séance à la salle");
+  const gymPart = gym ? `Séance à la salle terminée${gym.potins ? ` (+${gym.potins} Potins)` : ""}` : null;
+  if (!s) return gymPart || "";
+  if (s.label === "Séance à la salle") return gymPart || "Séance à la salle terminée";
+  const main = s.label === "Aucun effort" ? "Aucun effort" : s.label;
+  return gymPart ? `${main} · ${gymPart}` : main;
+}
+function psyFoldResult() {
+  const s = psyPointageToday();
+  if (!s) return "";
+  if (s.label === "Aucun") return "Aucun aujourd'hui";
+  return s.label; // « Étude JLPT (…) », « Examen de la Bibliothèque (x/y) », « Points Psy appliqués par le MJ »…
+}
+function planteFoldResult() {
+  const n = MEAL_SLOTS.filter(sl => mealSlotTaken(sl)).length;
+  const pv = P.provisional;
+  if (pv && pv.gameDate === todayStr()) return `${n} repas · ${pv.kcalEst} kcal · ${pv.proteinEst} g de protéines`;
+  return `${n} repas pointés`;
+}
+function futurFoldResult(axis) {
+  const s = axisStamp(axis);
+  const prefix = axis === "electrik" ? "Marche du jour" : "Nuit dernière";
+  const e = cardFoldTodayLog().find(x => typeof x.label === "string" && x.label.indexOf(prefix + " — ") === 0);
+  const detail = e ? e.label.slice(prefix.length + 3) : (s ? s.label : "");
+  return (s && typeof s.pts === "number") ? `${detail} (+${s.pts} pt${s.pts > 1 ? "s" : ""})` : detail;
+}
+const CARD_FOLDS = [
+  { id: "card-plante",   name: "Repas",        done: () => MEAL_SLOTS.every(sl => mealSlotTaken(sl)), result: planteFoldResult },
+  { id: "card-eau",      name: "Boisson",      done: () => !!axisStamp("eau"),                        result: eauFoldResult },
+  { id: "card-combat",   name: "Effort",       done: () => !!axisStamp("combat"),                     result: combatFoldResult },
+  { id: "card-psy",      name: "Japonais",     done: () => !!psyPointageToday(),                      result: psyFoldResult },
+  { id: "card-electrik", name: "Marche du jour", done: () => !!axisStamp("electrik"),                 result: () => futurFoldResult("electrik") },
+  { id: "card-spectre",  name: "Nuit dernière",  done: () => !!axisStamp("spectre"),                  result: () => futurFoldResult("spectre") }
+];
+function ensureCardFoldHead(card, cfg) {
+  let head = card.querySelector(":scope > .card-fold-head");
+  if (head) return head;
+  head = document.createElement("button");
+  head.type = "button";
+  head.className = "card-fold-head";
+  head.dataset.cardFold = cfg.id;
+  head.hidden = true;
+  head.setAttribute("aria-expanded", "false");
+  head.innerHTML = `<span class="card-fold-text"></span><span class="card-fold-chev" aria-hidden="true">▸</span>`;
+  head.addEventListener("click", () => {
+    if (cardFoldOpen[cfg.id]) delete cardFoldOpen[cfg.id];
+    else cardFoldOpen[cfg.id] = true;
+    renderCardFolds();
+  });
+  card.insertBefore(head, card.firstChild);
+  return head;
+}
+function renderCardFolds() {
+  if (!P) return;
+  for (const cfg of CARD_FOLDS) {
+    const card = document.getElementById(cfg.id);
+    if (!card) continue;
+    const head = ensureCardFoldHead(card, cfg);
+    const done = cfg.done();
+    if (!done) { // journée pas (ou plus) complète : pleine taille, aucun état manuel résiduel
+      if (cardFoldOpen[cfg.id]) delete cardFoldOpen[cfg.id];
+      head.hidden = true;
+      card.classList.remove("card-folded");
+      continue;
+    }
+    const open = !!cardFoldOpen[cfg.id];
+    head.hidden = false;
+    head.querySelector(".card-fold-text").textContent = `✓ ${cfg.name} — ${cfg.result()}`;
+    head.querySelector(".card-fold-chev").textContent = open ? "▾" : "▸";
+    head.setAttribute("aria-expanded", open ? "true" : "false");
+    card.classList.toggle("card-folded", !open);
+  }
 }
 
 /* ── Repas : journal du jour + jugement de fin de journée ──
