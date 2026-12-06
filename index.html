@@ -202,13 +202,14 @@
          retirée le 2026-12-02 au soir à la demande du joueur
          (jamais lue) : voir renderHome dans app.js. -->
 
-    <!-- Bilan, pas une action : tout en bas de l'accueil — elle ne
-         coupe jamais l'accès aux boutons principaux (ordre demandé
-         par le joueur le 2026-12-01). -->
-    <div id="home-results-card" class="home-results-card hidden" aria-label="Résultats d'hier"></div>
+    <!-- La carte « Résultats d'hier » de l'accueil (le résumé de la
+         veille) a été SUPPRIMÉE le 2026-12-06 à la demande du
+         joueur (épuration de l'accueil) : plus aucun affichage du
+         jugement de la veille sur l'accueil. Les données
+         P.dayResults subsistent pour « Ma progression ». -->
 
     <!-- Encart « Ma progression » (demande du joueur, 2026-12-01) :
-         tout en bas de l'accueil, sous les résultats d'hier. Sobre et
+         tout en bas de l'accueil. Sobre et
          distinct des cartes de jeu (papier crème, pas de bannière) :
          il mène à l'écran personnel des traqueurs RÉELS — japonais,
          sport, alimentation, pesée — alimenté par
@@ -368,10 +369,12 @@
         <button class="futur-btn" data-duree="7-8" data-points="2">Bonne nuit<small>7 à 8 h · 2 pts</small></button>
         <button class="futur-btn" data-duree="plus8" data-points="3">Nuit de champion<small>plus de 8 h · 3 pts</small></button>
       </div>
-      <div class="btn-row">
-        <label class="action-btn photo" for="sleep-photo"><img class="pix-icon" src="assets/icons/camera.png" alt="" aria-hidden="true"> Capture de l'appli de sommeil</label>
-        <input type="file" id="sleep-photo" accept="image/*" class="hidden-file">
-      </div>
+      <!-- Bouton « Capture de l'appli de sommeil » SUPPRIMÉ le
+           2026-12-06 à la demande du joueur : il n'a pas d'appli de
+           sommeil, ce bouton ne lui servait jamais. Le chemin
+           d'émission de l'input « sommeil_capture » a été retiré de
+           l'UI en même temps (app.js) ; les 4 boutons de déclaration
+           et la plaque POINTÉ restent inchangés. -->
       <p class="card-note">Le matin, un toucher pour la nuit qui vient de se terminer. Même une nuit courte se pointe : déclarer compte toujours, sans commentaire.</p>
     </div>
 

@@ -44,6 +44,25 @@ const OKUBA_POSE_SOUPIR = "assets/okuba-pose-soupir.png";
    lignes d'Okuba gardent les poses ci-dessus. */
 const OKUBA_VN_EXPRS = ["neutre", "sourire", "rire", "serieux", "surpris", "gene"];
 const okubaVnArt = expr => "assets/okuba-vn/okuba-vn-" + (OKUBA_VN_EXPRS.includes(expr) ? expr : "neutre") + ".webp";
+/* SETS DE TENUES D'OKUBA (2026-12-06, scènes d'intro/tutoriel) :
+   en plus du set historique ci-dessus (training, résolu par
+   okubaVnArt), deux sets complets détourés — « classique »
+   (costume bleu nuit, 7 expressions dont la pose spéciale
+   « tampon », qui n'existe QUE dans ce set) et « sport » (tenue
+   d'entraînement du Dojo, neutre/sourire). Résolution : le script
+   d'une scène peut porter `okubaSet` ("classique" | "sport"),
+   et chaque ligne peut le surcharger par son propre `okubaSet` ;
+   l'expression de la ligne (`expr`, défaut « neutre ») se résout
+   DANS le set — expression absente du set → « neutre » du set.
+   Sans aucun `okubaSet` (toutes les scènes déposées avant ce
+   jour), le comportement historique s'applique tel quel : poses
+   corps entier, ou set training quand la ligne porte `expr`.
+   Voir okubaSetArt et la branche « okuba » de speakerArt. */
+const OKUBA_SETS = {
+  classique: { dir: "assets/okuba-vn-classique/", prefix: "okuba-vn-classique-", exprs: ["neutre", "sourire", "rire", "serieux", "surpris", "gene", "tampon"] },
+  sport: { dir: "assets/okuba-vn-sport/", prefix: "okuba-vn-sport-", exprs: ["neutre", "sourire"] }
+};
+const okubaSetArt = (set, expr) => { const s = OKUBA_SETS[set]; if (!s) return null; const e = s.exprs.includes(expr) ? expr : "neutre"; return s.dir + s.prefix + e + ".webp"; };
 
 const AXES = ["combat", "plante", "eau", "psy"];
 /* Ordre canonique d'AFFICHAGE des axes (en-tête) : les 9 axes du
@@ -90,7 +109,7 @@ function defaultPlayer() {
     meals: [],             // journal des repas du jour : {id, date, label, mode:'habituel'|'autre'|'rien'|'proteine'|'photo' (+ anciennes 'curseur'), slot, template/kcal/prot ou tiles/quantite, potins, at} — jugés en fin de journée par le MJ (aucun point de jauge immédiat)
     provisional: null,     // score provisoire écrit par le MJ : {gameDate, kcalEst, proteinEst, mealsCount, updatedAt}
     dayResults: null,      // résultats définitifs de la veille écrits par le MJ : {gameDate, plante, combatProteines, note}
-    dayResultsSeen: null,  // gameDate du dayResults déjà marqué « Vu » par le joueur (2026-12-02) — champ propre au joueur, le MJ ne le touche pas : la carte « Résultats d'hier » de l'accueil ne se rend plus pour cette date, définitivement (voir renderDayResults et le filet d'adoption)
+    dayResultsSeen: null,  // gameDate du dayResults déjà marqué « Vu » par le joueur (2026-12-02) — champ propre au joueur, le MJ ne le touche pas ; la carte « Résultats d'hier » de l'accueil a été SUPPRIMÉE le 2026-12-06 (épuration de l'accueil) : le champ et son filet d'adoption subsistent pour compatibilité, sans effet d'affichage
     event: null,           // événement à palier en cours, écrit par le MJ : {id, title, intro:[{speaker|name, text}], startsAt, endsAt, missionId, status:'actif'|'termine'|'expire'}
     eventScenes: [],       // scènes de conclusion d'événements écrites par le MJ : {id, eventId, title, script, at, watched?}
     eventSeen: { intro: {}, finale: {} }, // SCÈNES D'ÉVÉNEMENT INMANQUABLES (2026-12-02) — drapeaux « vu » des scènes prioritaires : { intro: {eventId: true}, finale: {eventId: true} }, posés par l'appli à la lecture complète (voir checkEventScenes) — champ propre au joueur, pré-semé par le MJ pour l'intro d'ev1 déjà lue ; filet d'adoption par UNION (un « vu » ne se perd jamais, voir syncPlayerFromMJ)
@@ -133,6 +152,7 @@ function defaultPlayer() {
     readyDepartures: [],   // SCÈNES D'ÉCHANGE / DÉPARTS (2026-12-03) — scènes livrées par le guetteur quand un départ est appliqué : {id, departedId, departedName, arrivedId, arrivedName, newcomerLeft, confirmText, script:{lines:[...]}, readyAt, watched} — l'appli ne pose que le drapeau watched ; filet d'adoption par union par id, watched local prioritaire (même patron que readyVisites).
     readyArrivals: [],     // SCÈNES D'INTRODUCTION DES ARRIVÉES (2026-12-05, demande du joueur) — chaque arrivée (jauge ou ambassadeur de Grand Chantier) s'accompagne d'une scène d'accueil livrée par le guetteur : {id, residentId, residentName, axis, title, script:{title, lines, pair}, readyAt, watched} — l'appli ne pose que le drapeau watched ; carte d'accueil « Un nouvel habitant est arrivé ! » tant qu'une entrée n'est pas watched, rejeu ensuite ; filet d'adoption par union par id, watched local prioritaire (même patron que readyDepartures).
     readyBilans: [],       // BILANS HEBDOMADAIRES (2026-12-05, validés par le joueur) — rapport « façon Pokémon Sleep » déposé chaque lundi par le guetteur : {id, weekLabel, title, script:{title, lines}, chart:{points:[{d, kg}], startKg}|null, focus:{sante, social}, readyAt, watched} — scène VN d'Élise et Romain (Institut Sommeil & Vie), courbe de poids affichée DANS la scène (speaker « courbe »), panneaux de données persistants (speaker « donnees », items) ; l'appli ne pose que le drapeau watched ; signal = le stand de l'Institut sur la place du village tant qu'un bilan n'est pas regardé (carte d'accueil supprimée le 2026-12-05 au soir), encadré « Focus de la semaine » (focus du plus récent) sur l'accueil, puis Archives « Carnet de santé » ; filet d'adoption par union par id, watched local prioritaire (même patron que readyArrivals). Aucune récompense, jamais.
+    readyScenes: [],       // SCÈNES LIBRES (2026-12-06) — scènes déposées par le MJ hors des mécaniques dédiées (scène d'introduction, scène tutoriel, scènes spéciales) : {id, title, kindLabel, script:{title, lines, okubaSet?}, readyAt, watched} — l'appli ne pose que le drapeau watched ; carte d'accueil tant qu'une entrée n'est pas regardée, DISPARUE dès la lecture (épuration de l'accueil, décision du joueur du 2026-12-06), rejeu depuis les Archives (ruban « 🎬 Scène ») ; filet d'adoption par union par id, watched local prioritaire (même patron que readyBilans).
     mailboxLetters: [],    // BOÎTE AUX LETTRES (2026-12-03) — lettres des partis livrées par le guetteur : {id, departId, fromId, fromName, numero (1|2|3), title, text, deliveredAt, read} — l'appli ne pose que le drapeau read ; filet d'adoption par union par id, read local prioritaire.
     readyVisites: [],      // VISITES SURPRISE (2026-12-03) — visites de PNJ livrées par le MJ : {id, npcId, npcName, milestoneKg, npcSprite, script:{title, lines}, gift:{kind:"standard"}|{kind:"voucher", voucherId}, readyAt, watched} — l'appli ne pose que le drapeau watched ; carte d'accueil sans nom de PNJ tant qu'une visite n'est pas watched ; après visionnage, rejouable depuis l'album de souvenirs
     feteVouchers: [],      // BONS DE FÊTE GRATUITE (2026-12-03) — bons offerts lors des visites surprise à palier multiple de 4 kg : {id, npcId, npcName, milestoneKg, receivedAt} — échangés à la Boutique contre une Fête gratuite (feteRequest price 0, invité = le PNJ du bon)
@@ -154,7 +174,7 @@ function defaultPlayer() {
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!("feteRequest" in P)) P.feteRequest = null; if (!("chantierChoice" in P)) P.chantierChoice = null; if (!("reserveChoiceSent" in P)) P.reserveChoiceSent = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!Array.isArray(P.readyFetes)) P.readyFetes = []; if (!Array.isArray(P.readyVisites)) P.readyVisites = []; if (!Array.isArray(P.readyDepartures)) P.readyDepartures = []; if (!Array.isArray(P.readyArrivals)) P.readyArrivals = []; if (!Array.isArray(P.readyBilans)) P.readyBilans = []; if (!Array.isArray(P.mailboxLetters)) P.mailboxLetters = []; if (!Array.isArray(P.feteVouchers)) P.feteVouchers = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null }; P.quiz = { nextAt: P.quiz.nextAt || null }; /* RÉSERVE SUPPRIMÉE (2026-12-05) : reserve/reserveDeleted d'un ancien état sont écartés — la prochaine sauvegarde les efface de la base */ if (!("shopSelection" in P)) P.shopSelection = null; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); P.poidsCibleKg = normPoidsCible(P.poidsCibleKg); if (typeof P.poidsCibleKgAt !== "string" || !P.poidsCibleKgAt) P.poidsCibleKgAt = null; P.dojoProteinesMode = normDojoProteinesMode(P.dojoProteinesMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; P.aparteDay = normAparteDay(P.aparteDay); return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!("feteRequest" in P)) P.feteRequest = null; if (!("chantierChoice" in P)) P.chantierChoice = null; if (!("reserveChoiceSent" in P)) P.reserveChoiceSent = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!Array.isArray(P.readyFetes)) P.readyFetes = []; if (!Array.isArray(P.readyVisites)) P.readyVisites = []; if (!Array.isArray(P.readyDepartures)) P.readyDepartures = []; if (!Array.isArray(P.readyArrivals)) P.readyArrivals = []; if (!Array.isArray(P.readyBilans)) P.readyBilans = []; if (!Array.isArray(P.readyScenes)) P.readyScenes = []; if (!Array.isArray(P.mailboxLetters)) P.mailboxLetters = []; if (!Array.isArray(P.feteVouchers)) P.feteVouchers = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null }; P.quiz = { nextAt: P.quiz.nextAt || null }; /* RÉSERVE SUPPRIMÉE (2026-12-05) : reserve/reserveDeleted d'un ancien état sont écartés — la prochaine sauvegarde les efface de la base */ if (!("shopSelection" in P)) P.shopSelection = null; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); P.poidsCibleKg = normPoidsCible(P.poidsCibleKg); if (typeof P.poidsCibleKgAt !== "string" || !P.poidsCibleKgAt) P.poidsCibleKgAt = null; P.dojoProteinesMode = normDojoProteinesMode(P.dojoProteinesMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; P.aparteDay = normAparteDay(P.aparteDay); return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -376,6 +396,7 @@ async function syncPlayerFromMJ() {
     const prevReadyDepartures = Array.isArray(P && P.readyDepartures) ? P.readyDepartures : [];
     const prevReadyArrivals = Array.isArray(P && P.readyArrivals) ? P.readyArrivals : [];
     const prevReadyBilans = Array.isArray(P && P.readyBilans) ? P.readyBilans : [];
+    const prevReadyScenes = Array.isArray(P && P.readyScenes) ? P.readyScenes : [];
     const prevDepartAnnounced = (P && P.departAnnounced && typeof P.departAnnounced === "object") ? P.departAnnounced : null;
     const prevMailboxLetters = Array.isArray(P && P.mailboxLetters) ? P.mailboxLetters : [];
     const prevFeteVouchers = Array.isArray(P && P.feteVouchers) ? P.feteVouchers : [];
@@ -423,7 +444,7 @@ async function syncPlayerFromMJ() {
     if (!Array.isArray(P.readyVisites)) P.readyVisites = [];
     if (!Array.isArray(P.readyDepartures)) P.readyDepartures = [];
     if (!Array.isArray(P.readyArrivals)) P.readyArrivals = [];
-    if (!Array.isArray(P.readyBilans)) P.readyBilans = [];
+    if (!Array.isArray(P.readyBilans)) P.readyBilans = []; if (!Array.isArray(P.readyScenes)) P.readyScenes = [];
     if (!Array.isArray(P.mailboxLetters)) P.mailboxLetters = [];
     if (!Array.isArray(P.feteVouchers)) P.feteVouchers = [];
     if (!("event" in P)) P.event = null;
@@ -796,6 +817,16 @@ async function syncPlayerFromMJ() {
            ancien (answers encore null côté base). */
         if (lb.answers != null && rb.answers == null) rb.answers = lb.answers;
       }
+    }
+    /* Filet « Scènes libres » (2026-12-06) : union par id des
+       scènes libres livrées — le watched local gagne, les entrées
+       locales absentes de l'état adopté sont conservées (même
+       patron que les Bilans hebdomadaires). */
+    for (const ls of prevReadyScenes) {
+      if (!ls || !ls.id) continue;
+      const rs = P.readyScenes.find(s => s && s.id === ls.id);
+      if (!rs) P.readyScenes.push(ls);
+      else if (ls.watched && !rs.watched) rs.watched = true;
     }
     /* Filet « Départ annoncé » (2026-12-03) : l'annonce locale
        survit à l'adoption (état adopté basé sur un instantané
@@ -1542,10 +1573,11 @@ function renderHome() {
   renderDepartChoiceCard();
   renderDepartureCard();
   renderArrivalCard();
+  renderSceneCard(); // SCÈNES LIBRES (2026-12-06) : carte des scènes déposées non regardées (intro, tutoriel…)
+  renderScenePinnedCard(); // EXCEPTION (2026-12-06) : relecture permanente de l'intro (keepOnHome) — voir renderScenePinnedCard
   renderBilanFocus(); // pas de carte bilan sur l'accueil : le signal est le stand sur la place (2026-12-05)
   renderMailboxCard();
   renderEventBanner();
-  renderDayResults();
   renderAbsenceCard();
   renderCelebrationCards();
   renderHomeMissionsCard();
@@ -1620,35 +1652,16 @@ function renderAparteAlert() {
   card.querySelector("[data-ready-play]").addEventListener("click", () => playReadyAparte(r0.id));
 }
 
-/* Carte « Résultats d'hier » de l'accueil : points DÉFINITIFS de la
-   journée close, écrits par le MJ dans P.dayResults à la clôture
-   (jugement de fin de journée sur l'ensemble des repas). Visible
-   uniquement pendant la journée de jeu qui suit celle du jugement
-   (gameDate = journée précédente) ; remplacée au jugement suivant.
-   DISPARITION APRÈS CONSULTATION (demande du joueur, 2026-12-02,
-   pour épurer l'accueil) : le bouton « ✓ Vu » pose
-   P.dayResultsSeen = gameDate du résultat (champ propre au joueur,
-   persisté et protégé à l'adoption — voir syncPlayerFromMJ) ; la
-   carte n'est alors PLUS rendue pour cette date, définitivement.
-   Les données dayResults ne sont jamais supprimées (l'historique
-   « Ma progression » s'en sert) : seul l'affichage est conditionné.
-   Un nouveau dayResults d'une autre date réaffiche la carte. */
-function renderDayResults() {
-  const card = $("#home-results-card");
-  if (!card || !P) return;
-  const r = P.dayResults;
-  if (!r || r.gameDate !== prevGameDateStr() || P.dayResultsSeen === r.gameDate) { card.classList.add("hidden"); card.innerHTML = ""; return; }
-  card.innerHTML = `
-    <span class="aa-emoji">${iconXL("sun-stone")}</span>
-    <span class="aa-text"><strong>Résultats d'hier</strong><small>${icon("miracle-seed")} Plante +${r.plante} · ${icon("protein")} Protéines (Combat) +${r.combatProteines}${typeof r.sol === "number" ? ` · 🔨 Sol +${r.sol}` : ""}${typeof r.feu === "number" ? ` · 🍳 Feu +${r.feu}` : ""}${r.note ? ` — « ${r.note} »` : ""}</small></span>
-    <img class="okuba-deco-flex" src="assets/okuba/okuba-12.png" alt="" aria-hidden="true">
-    <button class="action-btn aa-btn" id="btn-dayresults-seen">✓ Vu</button>`;
-  card.classList.remove("hidden");
-  card.querySelector("#btn-dayresults-seen").addEventListener("click", () => {
-    P.dayResultsSeen = r.gameDate;
-    save(); renderDayResults();
-  });
-}
+/* Carte « Résultats d'hier » de l'accueil : SUPPRIMÉE le
+   2026-12-06 (décision du joueur — épuration de l'accueil : le
+   résumé de la veille n'a plus AUCUN affichage sur l'accueil, pas
+   seulement après lecture). L'élément #home-results-card et sa
+   fonction de rendu ont été retirés (index.html + ici). Les
+   DONNÉES P.dayResults subsistent telles quelles : le MJ continue
+   de les écrire à la clôture et « Ma progression » s'en sert
+   (progressionData) — seul l'affichage d'accueil disparaît. Le
+   champ dayResultsSeen et son filet d'adoption sont conservés
+   pour compatibilité des états existants, sans effet d'affichage. */
 
 /* Carte « Pendant ton absence » (correctif validé par le joueur,
    2026-12-01) : à l'ouverture, les missions terminées pendant
@@ -2790,11 +2803,12 @@ function attentionCandidateHome() {
   // (4) Mission spéciale d'événement non aperçue.
   if (missionSpecialeNonVue())
     return { kind: "eventMission", label: "Une mission spéciale", targetEl: $("#home-event-banner") };
-  // (5) Scène prête non regardée : aparté, fête, visite, départ.
+  // (5) Scène prête non regardée : aparté, fête, visite, départ, scène libre.
   if ((P.readyApartes || []).some(r => r && !r.watched)) return { kind: "scene", label: "Un aparté t'attend", targetEl: $("#home-aparte-card") };
   if (typeof fetePrete === "function" && fetePrete()) return { kind: "scene", label: "Une fête t'attend", targetEl: $("#home-fete-card") };
   if (typeof visitePrete === "function" && visitePrete()) return { kind: "scene", label: "Une visite surprise t'attend", targetEl: $("#home-visite-card") };
   if (typeof departurePrete === "function" && departurePrete()) return { kind: "scene", label: "Un départ t'attend", targetEl: $("#home-departure-card") };
+  if (typeof sceneLibrePrete === "function" && sceneLibrePrete()) return { kind: "scene", label: "Une scène t'attend", targetEl: $("#home-scene-card") };
   return null;
 }
 let attentionCurrent = null; // candidat affiché : { screen, kind, label, targetEl?, lieu? }
@@ -4459,11 +4473,12 @@ $$("#sleep-grid .futur-btn").forEach(b => b.addEventListener("click", () => {
     ? `🌙 ${SOMMEIL_TRANCHES[b.dataset.duree]} — +${pts} point${pts > 1 ? "s" : ""} Spectre. La chambre te remercie.`
     : "🌙 Nuit courte pointée — 0 point Spectre, et c'est très bien de le dire. La chambre veillera plus fort ce soir.");
 }));
-/* Captures (compteur de pas / appli de sommeil) : elles valent
-   réponse complète — l'appli ne fait que transmettre la photo, le
-   MJ lit la valeur et pointe PAR PROCURATION (stamp + points dans
-   l'état partagé, exactement comme les autres procurations). Aucun
-   point ni stamp côté appli à l'envoi. */
+/* Captures (compteur de pas) : elles valent réponse complète —
+   l'appli ne fait que transmettre la photo, le MJ lit la valeur
+   et pointe PAR PROCURATION (stamp + points dans l'état partagé,
+   exactement comme les autres procurations). Aucun point ni
+   stamp côté appli à l'envoi. (La capture « appli de sommeil » a
+   été retirée de l'UI le 2026-12-06 — voir plus bas.) */
 async function sendAxisCapture(file, kind, axis, okMsg) {
   if (!file || !axisUnlocked(axis)) return;
   let dataUrl;
@@ -4477,10 +4492,13 @@ $("#steps-photo").addEventListener("change", e => {
   if (e.target.files && e.target.files.length) sendAxisCapture(e.target.files[0], "marche_capture", "electrik", "⚡ Capture envoyée ! Okuba lit ton compteur de pas et pointe ta marche du jour.");
   e.target.value = "";
 });
-$("#sleep-photo").addEventListener("change", e => {
-  if (e.target.files && e.target.files.length) sendAxisCapture(e.target.files[0], "sommeil_capture", "spectre", "🌙 Capture envoyée ! Okuba lit ta nuit et la pointe pour toi.");
-  e.target.value = "";
-});
+/* L'écouteur « capture de l'appli de sommeil » (#sleep-photo →
+   input « sommeil_capture ») a été RETIRÉ le 2026-12-06 à la
+   demande du joueur (pas d'appli de sommeil : le bouton de la
+   carte « Nuit dernière » a disparu en même temps, voir
+   index.html). sendAxisCapture subsiste pour la capture du
+   compteur de pas (Électrik) ; le guetteur continue de traiter
+   d'éventuels anciens inputs « sommeil_capture ». */
 /* SOL — efforts EXCEPTIONNELS seulement : 1 toucher par effort,
    chacun 1×/jour, AUCUN point de jauge à l'entrée (jugement MJ à la
    clôture : somme des valeurs validées). Le minimum vital de la
@@ -6491,10 +6509,25 @@ function openLieu(id) {
   }
   const gs = $("#lieu-go-saisies"); if (gs) gs.addEventListener("click", () => showScreen("saisies"));
   const gm = $("#lieu-go-missions"); if (gm) gm.addEventListener("click", () => openLieu("maisonCommune"));
-  /* Gros bouton Pokédex en bas de l'écran du lieu (amendement du
-     joueur, 2026-12-01) : visuel d'appareil Pokédex rouge, pleine
-     largeur, sous la zone d'action et avant le « Retour au village »
-     du bas d'écran. Il ouvre DIRECTEMENT la grille de l'axe du lieu
+  /* ORDRE DANS LES LIEUX (règle du joueur, 2026-12-06 — REMPLACE
+     le « pointages tout en bas » du 2026-12-02) : d'abord les
+     cartes de POINTAGE du lieu, ensuite le bouton Pokédex de
+     l'axe, puis le reste (pièce des résidents, retour maison…).
+     Le joueur pointe d'abord et ne fait défiler qu'après. Le
+     conteneur des cartes déplacées (#lieu-axis-slot) est donc
+     ramené en fin de zone d'action AVANT l'ajout du bouton
+     Pokédex ci-dessous — appendChild déplace le nœud, les cartes
+     qu'il contient (déjà déplacées par movePanelInto) le suivent.
+     La Pointeuse (hub) n'a pas de slot : elle ne change pas. Ce
+     gabarit est commun à tous les lieux à axe (actuels et
+     futurs) : l'ordre s'y applique partout d'un seul endroit. */
+  const axisSlot = $("#lieu-axis-slot");
+  if (axisSlot) $("#lieu-body").appendChild(axisSlot);
+  /* Gros bouton Pokédex de l'axe (amendement du joueur, 2026-12-01 ;
+     passé SOUS les cartes de pointage par la règle du 2026-12-06
+     ci-dessus) : visuel d'appareil Pokédex rouge, pleine largeur,
+     avant la pièce des résidents et le « Retour au village » du
+     bas d'écran. Il ouvre DIRECTEMENT la grille de l'axe du lieu
      (le retour depuis la grille ramène au sélecteur, comportement
      standard). Présent même si l'axe est verrouillé (grille
      consultable), avec la mention « à débloquer ». */
@@ -6513,14 +6546,6 @@ function openLieu(id) {
       wrap.querySelector("#lieu-pokedex-btn").addEventListener("click", () => { showScreen("pokedex"); openPokedexAxis(dexAxis); });
     }
   }
-  /* Pointages des lieux TOUT EN BAS (demande du joueur, 2026-12-02) :
-     le conteneur des cartes de pointage déplacées (#lieu-axis-slot)
-     passe APRÈS le gros bouton Pokédex, en dernier élément de
-     l'écran de lieu — appendChild déplace le nœud, les cartes qu'il
-     contient (déjà déplacées par movePanelInto) le suivent. La
-     Pointeuse (hub) n'a pas de slot : elle ne change pas. */
-  const axisSlot = $("#lieu-axis-slot");
-  if (axisSlot) $("#lieu-body").appendChild(axisSlot);
   /* Hub de la maison : tous les boutons de pièces ouvrent leur
      écran — l'écran de la pièce si elle est débloquée, son écran
      d'état verrouillé sinon (branche roomLocked d'openLieu). */
@@ -8254,9 +8279,11 @@ function renderDepartChoiceCard() {
    que les visites/apartés : speakers résidents + okuba). Le
    confirmText (petit mot nommant arrivée et départ) s'affiche en
    panneau de fin de scène (comme les panneaux cadeau des visites)
-   ET en texte de la carte après visionnage. Rejeu : depuis la
-   carte tant que la scène n'est pas archivée par le guetteur
-   (même garde readyEntryArchived que visites/fêtes). */
+   ET en texte de la carte dans le cas sans scène (newcomerLeft,
+   avant son « J'ai lu »). Rejeu : depuis les ARCHIVES depuis
+   l'épuration de l'accueil (2026-12-06), tant que la scène n'est
+   pas archivée par le guetteur (même garde readyEntryArchived
+   que visites/fêtes). */
 function departurePrete() {
   return (P.readyDepartures || []).find(d => d && !d.watched) || null;
 }
@@ -8292,8 +8319,9 @@ function ensureDepartureContainer() {
        passe en état prêt : bouton « Assister au départ » (scène
        avec script) — ou, cas newcomerLeft sans script, le petit
        mot affiché DIRECTEMENT sur la carte, sans bouton de scène.
-   Après visionnage, la carte garde le confirmText + le rejeu
-   (scènes avec script seulement). */
+   Après visionnage (ou après le « J'ai lu » du cas sans scène),
+   la carte DISPARAÎT (épuration de l'accueil, 2026-12-06) ; un
+   souvenir « depart » est posé dans P.watched pour les Archives. */
 function renderDepartureCard() {
   if (!P || !MJ) return;
   const card = ensureDepartureContainer();
@@ -8313,7 +8341,13 @@ function renderDepartureCard() {
     <button class="action-btn aa-btn" id="btn-note-departure">J'ai lu</button>`;
       card.classList.remove("hidden");
       card.querySelector("#btn-note-departure").addEventListener("click", () => {
-        d.watched = true; save(); renderHome();
+        d.watched = true;
+        // Souvenir d'Archives (2026-12-06) : même sans scène, la
+        // trace de l'échange reste consultable dans les Archives.
+        if (!P.watched.some(w => w.scriptId === d.id)) {
+          P.watched.push({ scriptId: d.id, title: "Un échange au village", date: new Date().toISOString(), depart: true });
+        }
+        save(); renderHome();
       });
       return;
     }
@@ -8333,16 +8367,13 @@ function renderDepartureCard() {
     card.classList.remove("hidden");
     return;
   }
-  const watched = (P.readyDepartures || []).filter(x => x && x.watched);
-  if (!watched.length) { card.classList.add("hidden"); card.innerHTML = ""; return; }
-  const last = watched[watched.length - 1];
-  card.innerHTML = `
-    <span class="aa-emoji">🔄</span>
-    <span class="aa-text"><strong>Un échange au village</strong><small>${last.confirmText || ""}</small></span>
-    ${departureHasScript(last) ? `<button class="action-btn aa-btn" id="btn-replay-departure">Revoir la scène</button>` : ""}`;
-  card.classList.remove("hidden");
-  const rb = card.querySelector("#btn-replay-departure");
-  if (rb) rb.addEventListener("click", () => playDeparture(last.id));
+  /* ÉPURATION DE L'ACCUEIL (décision du joueur, 2026-12-06) :
+     un échange LU ne laisse plus aucune carte sur l'accueil —
+     l'ancien état « confirmText + Revoir la scène » a disparu ;
+     le confirmText reste le panneau de fin de la scène, et la
+     relecture se fait depuis les Archives (souvenir « depart »
+     posé à la lecture, rejeu replayAparte → playDeparture). */
+  card.classList.add("hidden"); card.innerHTML = "";
 }
 function departureConfirmLine(entry) {
   if (!entry || !entry.confirmText) return null;
@@ -8366,8 +8397,8 @@ function playDeparture(id) {
    office de présentation, et Bulbizarre n'en a pas eu). Le
    guetteur dépose la scène dans P.readyArrivals à la livraison
    de l'arrivée ; la carte d'accueil ci-dessous la propose tant
-   qu'elle n'est pas regardée, puis la laisse en rejeu — même
-   patron que les scènes d'échange (readyDepartures). */
+   qu'elle n'est pas regardée, puis DISPARAÎT (épuration de
+   l'accueil, 2026-12-06 — rejeu depuis les Archives seulement). */
 function arrivalPrete() {
   return (P.readyArrivals || []).find(a => a && !a.watched && !readyEntryArchived(a)) || null;
 }
@@ -8396,15 +8427,13 @@ function renderArrivalCard() {
     card.querySelector("#btn-start-arrival").addEventListener("click", () => playArrival(a.id));
     return;
   }
-  const watched = (P.readyArrivals || []).filter(x => x && x.watched && !readyEntryArchived(x));
-  if (!watched.length) { card.classList.add("hidden"); card.innerHTML = ""; return; }
-  const last = watched[watched.length - 1];
-  card.innerHTML = `
-    <span class="aa-emoji">🌱</span>
-    <span class="aa-text"><strong>Arrivée au village</strong><small>${last.residentName || "Un habitant"} est des nôtres — sa scène d'accueil reste relisible.</small></span>
-    <button class="action-btn aa-btn" id="btn-replay-arrival">Revoir la rencontre</button>`;
-  card.classList.remove("hidden");
-  card.querySelector("#btn-replay-arrival").addEventListener("click", () => playArrival(last.id));
+  /* ÉPURATION DE L'ACCUEIL (décision du joueur, 2026-12-06 :
+     « Efface après lecture, si on veut relire on peut aller dans
+     les archives ») : une scène d'arrivée REGARDÉE ne laisse plus
+     AUCUNE carte sur l'accueil — l'ancien bouton « Revoir la
+     rencontre » (et son délai de 24 h) a disparu ; la relecture
+     reste possible depuis les Archives (replayAparte → playArrival). */
+  card.classList.add("hidden"); card.innerHTML = "";
 }
 function playArrival(id) {
   const entry = (P.readyArrivals || []).find(a => a && a.id === id);
@@ -8415,6 +8444,98 @@ function playArrival(id) {
   const lines = Array.isArray(entry.script) ? entry.script : (entry.script && entry.script.lines) || [];
   const sc = { title: (entry.script && entry.script.title) || entry.title || "Arrivée au village", lines, pair: entry.script && entry.script.pair };
   playScriptObject(sc, "Arrivée au village", null, "Arrivée au village");
+}
+
+/* ── SCÈNES LIBRES (2026-12-06) ───────────────────────────────
+   Mécanisme générique calqué sur readyArrivals/readyBilans pour
+   les scènes qui ne relèvent d'aucune mécanique dédiée : scène
+   d'INTRODUCTION du village et scène TUTORIEL (déposées une fois
+   dans P.readyScenes par le MJ — ids « intro-premier-tampon » et
+   « tutoriel-tour-des-ecrans »), et toute scène spéciale future.
+   Entrée : {id, title, kindLabel, script:{title, lines, okubaSet?,
+   frozenCast?}, readyAt, watched, keepOnHome?}. Carte d'accueil
+   tant qu'une entrée n'est pas regardée ; à la fin de la lecture,
+   watched=true + souvenir P.watched {scene: true} — et la carte
+   DISPARAÎT (épuration de l'accueil, décision du joueur du
+   2026-12-06). Rejeu depuis les Archives (ruban « 🎬 Scène »).
+   EXCEPTION : `keepOnHome: true` (scène d'introduction) garde une
+   carte de rejeu PERMANENTE sur l'accueil — voir
+   renderScenePinnedCard. Le script peut porter `okubaSet`
+   ("classique" | "sport") — voir OKUBA_SETS —, `frozenCast`
+   (sprites figés des présentateurs — voir sceneFrozenCast) et
+   ses lignes des champs `bg` (fond de scène) : voir le lecteur. */
+function sceneLibrePrete() {
+  return (P.readyScenes || []).find(s => s && !s.watched && !readyEntryArchived(s)) || null;
+}
+function ensureSceneContainer() {
+  let el = $("#home-scene-card");
+  if (el) return el;
+  el = document.createElement("div");
+  el.id = "home-scene-card";
+  el.className = "home-aparte-card home-scene-card hidden";
+  el.setAttribute("aria-label", "Scène à regarder");
+  const anchor = $("#home-arrival-card") || $("#home-departure-card") || $("#home-visite-card") || $("#home-return-card") || $("#home-reserve-card");
+  if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(el, anchor.nextSibling);
+  else { const home = $("#screen-home"); if (home) home.appendChild(el); }
+  return el;
+}
+function renderSceneCard() {
+  if (!P || !MJ) return;
+  const card = ensureSceneContainer();
+  const s = sceneLibrePrete();
+  if (!s) { card.classList.add("hidden"); card.innerHTML = ""; return; }
+  card.innerHTML = `
+    <span class="aa-emoji">🎬</span>
+    <span class="aa-text"><strong>${s.title || "Une scène t'attend"}</strong><small>${s.kindLabel || "Scène"} — Okuba t'attend pour te la montrer.</small></span>
+    <button class="action-btn aa-btn" id="btn-start-scene">Regarder</button>`;
+  card.classList.remove("hidden");
+  card.querySelector("#btn-start-scene").addEventListener("click", () => playScene(s.id));
+}
+/* EXCEPTION À L'ÉPURATION (précision du joueur, 2026-12-06) : une
+   scène libre portant `keepOnHome: true` sur son entrée — la scène
+   d'INTRODUCTION — garde EN PERMANENCE son option de relecture
+   sur l'accueil, même après visionnage : elle ne disparaît
+   jamais. Carte dédiée (#home-scene-pinned-card, juste sous la
+   carte des scènes à regarder) : affichée dès que l'entrée est
+   regardée et non archivée, avec un bouton de rejeu. Le champ est
+   explicite sur l'entrée (aucun cas spécial sur l'id) ; la scène
+   tutoriel, sans ce champ, suit la règle générale. */
+function scenePinnedEntry() {
+  return (P.readyScenes || []).find(s => s && s.keepOnHome === true && s.watched && !readyEntryArchived(s)) || null;
+}
+function ensureScenePinnedContainer() {
+  let el = $("#home-scene-pinned-card");
+  if (el) return el;
+  el = document.createElement("div");
+  el.id = "home-scene-pinned-card";
+  el.className = "home-aparte-card home-scene-card hidden";
+  el.setAttribute("aria-label", "Scène à revoir");
+  const anchor = $("#home-scene-card") || $("#home-arrival-card") || $("#home-departure-card");
+  if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(el, anchor.nextSibling);
+  else { const home = $("#screen-home"); if (home) home.appendChild(el); }
+  return el;
+}
+function renderScenePinnedCard() {
+  if (!P || !MJ) return;
+  const card = ensureScenePinnedContainer();
+  const s = scenePinnedEntry();
+  if (!s) { card.classList.add("hidden"); card.innerHTML = ""; return; }
+  card.innerHTML = `
+    <span class="aa-emoji">🎬</span>
+    <span class="aa-text"><strong>${s.title || "Scène d'introduction"}</strong><small>${s.kindLabel || "Scène"} — elle reste ici : à revoir quand tu veux.</small></span>
+    <button class="action-btn aa-btn" id="btn-replay-scene-pinned">Revoir la scène</button>`;
+  card.classList.remove("hidden");
+  card.querySelector("#btn-replay-scene-pinned").addEventListener("click", () => playScene(s.id));
+}
+function playScene(id) {
+  const entry = (P.readyScenes || []).find(s => s && s.id === id);
+  if (!entry) return;
+  if (readyEntryArchived(entry)) { toast("🗄 Cette scène a été archivée — seul son souvenir reste."); return; }
+  currentPlay = { kind: "scene", id };
+  setAparteEventMode(false);
+  const lines = Array.isArray(entry.script) ? entry.script : (entry.script && entry.script.lines) || [];
+  const sc = { title: (entry.script && entry.script.title) || entry.title || "Scène", lines, pair: entry.script && entry.script.pair, okubaSet: entry.script && entry.script.okubaSet, frozenCast: entry.script && entry.script.frozenCast };
+  playScriptObject(sc, entry.title || "Scène", null, entry.kindLabel || "Scène");
 }
 
 /* ── BILAN HEBDOMADAIRE (2026-12-05) ─────────────────────────
@@ -10959,7 +11080,7 @@ function renderSouvenirs() {
       ${bilanAnswersHTML((P.readyBilans || []).find(b => b && b.id === w.scriptId))}
       ${souvenirArchived(w) ? `<span class="souv-archived">🗄 Bilan archivé — seul le souvenir reste</span>` : `<button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button>`}
     </div>`).join("")}` : ""}
-    ${watchedFlow.length ? watchedFlow.map(w => { const duo = souvenirDuo(w); return `<div class="aparte-card">${w.fete ? `<span class="event-ribbon fete-ribbon">🎉 Fête du village</span>` : ""}${w.visite ? `<span class="event-ribbon visite-ribbon">🚪 Visite surprise</span>` : ""}${w.arrivee ? `<span class="event-ribbon arrivee-ribbon">🌱 Arrivée au village</span>` : ""}<h4>« ${w.title} »</h4><p class="res-meta">${duo ? `<span class="souv-duo">${duo.map(id => { const r = residentById(id); return r ? `<img class="souv-duo-img" src="${villageSprite(r.dex)}" alt="${r.name}">` : ""; }).join("")}<span class="souv-duo-names">${duoNames(duo[0], duo[1])}</span></span> · ` : ""}Vu le ${new Date(w.date).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}</p>${souvenirArchived(w) ? `<span class="souv-archived">🗄 Scène archivée — seul le souvenir reste</span>` : `<button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button>`}</div>`; }).join("") : ""}
+    ${watchedFlow.length ? watchedFlow.map(w => { const duo = souvenirDuo(w); return `<div class="aparte-card">${w.fete ? `<span class="event-ribbon fete-ribbon">🎉 Fête du village</span>` : ""}${w.visite ? `<span class="event-ribbon visite-ribbon">🚪 Visite surprise</span>` : ""}${w.arrivee ? `<span class="event-ribbon arrivee-ribbon">🌱 Arrivée au village</span>` : ""}${w.scene ? `<span class="event-ribbon scene-ribbon">🎬 Scène</span>` : ""}${w.depart ? `<span class="event-ribbon depart-ribbon">🔄 Échange au village</span>` : ""}<h4>« ${w.title} »</h4><p class="res-meta">${duo ? `<span class="souv-duo">${duo.map(id => { const r = residentById(id); return r ? `<img class="souv-duo-img" src="${villageSprite(r.dex)}" alt="${r.name}">` : ""; }).join("")}<span class="souv-duo-names">${duoNames(duo[0], duo[1])}</span></span> · ` : ""}Vu le ${new Date(w.date).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}</p>${souvenirArchived(w) ? `<span class="souv-archived">🗄 Scène archivée — seul le souvenir reste</span>` : `<button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button>`}</div>`; }).join("") : ""}
     ${!watchedFlow.length && !evScenes.length && !bilansNew.length && !bilansWatched.length ? `<p class="empty-note">Rien dans tes Archives pour l'instant. Le Bazar est ouvert, juste à côté.</p>` : ""}`;
   const bgs = $("#btn-go-galerie-souv"); if (bgs) bgs.addEventListener("click", () => showScreen("galerie"));
   $$("#vpanel-souvenirs [data-replay]").forEach(b => b.addEventListener("click", () => replayAparte(b.dataset.replay)));
@@ -10988,6 +11109,8 @@ function replayAparte(id) {
   else if ((P.readyVisites || []).some(v => v && v.id === id)) playVisite(id);
   else if ((P.readyArrivals || []).some(a => a && a.id === id)) playArrival(id);
   else if ((P.readyBilans || []).some(b => b && b.id === id)) playBilan(id);
+  else if ((P.readyScenes || []).some(s => s && s.id === id)) playScene(id);
+  else if ((P.readyDepartures || []).some(d => d && d.id === id)) playDeparture(id);
   else playReadyAparte(id);
 }
 
@@ -11002,6 +11125,23 @@ let sceneGuestArt = null; // { src, name } | null
    de speaker « courbe », nettoyées quand une autre scène démarre
    sans bilan (voir playScriptObject). */
 let sceneChart = null; // { points: [{d, kg}], startKg } | null
+/* Set de tenues d'Okuba de la scène en cours de lecture (2026-12-06) :
+   posé par playScriptObject depuis le champ `okubaSet` du script
+   ("classique" | "sport"), consommé par makePlayer.play (copié
+   dans sa fermeture, puis remis à null — les lectures lancées
+   hors playScriptObject ne sont jamais affectées). Null = aucun
+   set : résolution historique des arts d'Okuba. */
+let sceneOkubaSet = null; // "classique" | "sport" | null
+/* Distribution FIGÉE d'une scène (2026-12-06, scène d'introduction) :
+   le script peut porter `frozenCast` — { <speakerId>: {dex, name} } —
+   posé par playScriptObject, consommé par makePlayer.play. Pour un
+   speaker Pokémon présent dans cette table, le lecteur affiche le
+   sprite de l'espèce FIGÉE au dépôt de la scène (forme d'origine),
+   sans JAMAIS résoudre la fiche resident actuelle : le présentateur
+   reste lui-même même si le résident a depuis ÉVOLUÉ ou QUITTÉ le
+   village. Sans frozenCast (toutes les autres scènes : arrivées,
+   apartés, départs…), résolution dynamique habituelle. */
+let sceneFrozenCast = null; // { <speakerId>: {dex, name} } | null
 /* Arts des deux rapporteurs de l'Institut Sommeil & Vie (Bilan
    hebdomadaire) : fichiers fixes assets/bilan/<speaker>-<expr>.webp ;
    une expression absente ou inconnue retombe sur « neutre ». */
@@ -11109,12 +11249,25 @@ function makePlayer(prefix, onEnd, opts) {
   // depuis la purge de l'ancien rendu 3D (2026-12-01).
   const okubaPoses = !!(opts && opts.okubaPoses);
   const solo = !!(opts && opts.solo); // voir show() : locuteur seul à l'écran
+  /* Set de tenues d'Okuba de la lecture en cours (2026-12-06) :
+     copié depuis sceneOkubaSet par play() — voir OKUBA_SETS. */
+  let curOkubaSet = null;
+  /* Distribution figée de la lecture en cours (2026-12-06) :
+     copiée depuis sceneFrozenCast par play() — voir plus haut. */
+  let curFrozenCast = null;
   function speakerArt(sp, line) {
     if (sp === "narrateur") return null;
     if (sp === "invite") return sceneGuestArt ? { src: sceneGuestArt.src, name: sceneGuestArt.name } : null;
     if (sp === "elise") return { src: bilanArt("elise", line), name: "Élise" };
     if (sp === "romain") return { src: bilanArt("romain", line), name: "Romain" };
     if (sp === "okuba") {
+      // SETS DE TENUES (2026-12-06) : si la scène (okubaSet du
+      // script, copié dans curOkubaSet par play) ou la ligne
+      // (okubaSet propre) désigne un set valide, l'expression de
+      // la ligne (défaut « neutre ») se résout DANS ce set — et
+      // jamais vers les poses historiques tant qu'un set est actif.
+      const setName = (line && line.okubaSet) || curOkubaSet;
+      if (setName && OKUBA_SETS[setName]) return { src: okubaSetArt(setName, (line && line.expr) || "neutre"), name: "Okuba" };
       // Sprite VN par expression : une ligne portant `expr` (scènes
       // à trois écrites par le MJ) affiche le buste correspondant ;
       // valeur absente ou inconnue → repli « neutre » via
@@ -11126,6 +11279,12 @@ function makePlayer(prefix, onEnd, opts) {
       }
       return { src: OKUBA_POSE_BRAS, name: "Okuba" };
     }
+    // Distribution FIGÉE (2026-12-06, scène d'intro) : si le
+    // speaker Pokémon est dans la table figée du script, son
+    // sprite et son nom sont ceux du DÉPÔT de la scène — jamais
+    // la fiche resident actuelle (évolution ou départ sans effet).
+    const fz = curFrozenCast && curFrozenCast[sp];
+    if (fz && typeof fz.dex === "number") return { src: officialArt(fz.dex), name: fz.name || sp };
     const r = residentById(sp);
     return r ? { src: officialArt(r.dex), name: r.name } : null;
   }
@@ -11136,7 +11295,10 @@ function makePlayer(prefix, onEnd, opts) {
   function artFor(sp, line) {
     const a = speakerArt(sp, line);
     if (sp !== "okuba") return a;
-    if (line && line.expr) { lastOkubaVn = a ? a.src : null; return a; }
+    // Une ligne à expression OU à set de tenues (2026-12-06)
+    // mémorise son art VN : Okuba en retrait le conserve, comme
+    // pour les lignes `expr` historiques.
+    if (line && (line.expr || line.okubaSet || curOkubaSet)) { lastOkubaVn = a ? a.src : null; return a; }
     if (line) { lastOkubaVn = null; return a; }
     if (lastOkubaVn) return { src: lastOkubaVn, name: "Okuba" };
     return a;
@@ -11217,6 +11379,19 @@ function makePlayer(prefix, onEnd, opts) {
   function show() {
     const line = lines[idx];
     if (!line) { end(); return; }
+    /* FOND DE SCÈNE PAR LIGNE (2026-12-06, scènes d'intro) : une
+       ligne portant `bg` (chemin d'asset) change le fond du
+       plateau (calque #<prefix>-bg) ; le fond RESTE ensuite en
+       place jusqu'à la ligne suivante qui en porte un. Sans champ
+       bg, le fond courant n'est pas touché (rétro-compatibilité
+       totale : aucune scène antérieure n'en porte). Le chemin
+       bilan est inchangé : playBilan réaffiche le calque, dont le
+       fond vient du CSS. */
+    const bgEl = document.getElementById(prefix + "-bg");
+    if (bgEl && typeof line.bg === "string" && line.bg) {
+      if (bgEl.dataset.scenebg !== line.bg) { bgEl.style.backgroundImage = `url("${line.bg}")`; bgEl.dataset.scenebg = line.bg; }
+      bgEl.classList.remove("hidden");
+    }
     /* PANNEAU PHOTO (lot Galerie, 2026-12-02) : une ligne portant
        photoImg est le DERNIER panneau de la scène — la photo liée
        s'affiche dans le plateau (panneau #<prefix>-photo, présent
@@ -11326,6 +11501,16 @@ function makePlayer(prefix, onEnd, opts) {
   function end() { $("#" + (prefix === "vn" ? "vn" : "aparte") + "-overlay").classList.add("hidden"); if (onEnd) onEnd(); }
   return {
     play(newLines, pairSides) {
+      // Set de tenues d'Okuba de la scène (2026-12-06) : copié
+      // depuis la variable de scène posée par playScriptObject,
+      // puis la variable est remise à null — une lecture lancée
+      // directement (hors playScriptObject) repart sans set.
+      curOkubaSet = sceneOkubaSet; sceneOkubaSet = null;
+      curFrozenCast = sceneFrozenCast; sceneFrozenCast = null;
+      // Fond de scène par ligne (champ bg) : toute lecture repart
+      // sans image inline sur le calque de fond du plateau.
+      const bgEl0 = document.getElementById(prefix + "-bg");
+      if (bgEl0) { bgEl0.style.backgroundImage = ""; bgEl0.dataset.scenebg = ""; }
       // Lignes « courbe » sans données de courbe (bilan sans
       // pesée) : sautées en silence, comme les lignes photo des
       // fêtes quand la photo a disparu.
@@ -11344,10 +11529,15 @@ function makePlayer(prefix, onEnd, opts) {
       enteredOnce = new Set(); lastOkubaVn = null; fitSeq = 0;
       artL.classList.remove("enter-left", "enter-right"); artR.classList.remove("enter-left", "enter-right");
       // préchargement des sprites VN d'Okuba réellement utilisés
-      // par la scène (bascule d'expression instantanée, sans flash)
-      if (lines.some(l => l.speaker === "okuba" && l.expr)) {
-        [...new Set(lines.filter(l => l.speaker === "okuba").map(l => l.expr || "neutre"))]
-          .forEach(e => { const i = new Image(); i.src = okubaVnArt(e); });
+      // par la scène (bascule d'expression instantanée, sans flash) —
+      // résolution par set de tenues quand la scène ou la ligne en
+      // porte un (2026-12-06), sinon set training historique.
+      if (lines.some(l => l.speaker === "okuba" && (l.expr || l.okubaSet || curOkubaSet))) {
+        [...new Set(lines.filter(l => l.speaker === "okuba").map(l => {
+          const s = l.okubaSet || curOkubaSet;
+          return (s && OKUBA_SETS[s]) ? okubaSetArt(s, l.expr || "neutre") : okubaVnArt(l.expr || "neutre");
+        }))]
+          .forEach(src => { const i = new Image(); i.src = src; });
       }
       // préchargement des sprites d'Élise et Romain réellement
       // utilisés par la scène (Bilan hebdomadaire)
@@ -11463,8 +11653,26 @@ const apPlayer = makePlayer("ap", () => {
     const entry = (P.readyDepartures || []).find(d => d && d.id === currentPlay.id);
     if (entry && !entry.watched) {
       entry.watched = true;
+      // Souvenir d'Archives (2026-12-06) : les départs n'en
+      // posaient aucun — la carte d'accueil disparaissant après
+      // lecture (épuration), la scène devient relisible depuis
+      // les Archives (ruban « 🔄 Échange au village »).
+      if (!P.watched.some(w => w.scriptId === entry.id)) {
+        P.watched.push({ scriptId: entry.id, title: entry.title || "Un échange au village", date: new Date().toISOString(), depart: true });
+      }
       save(); renderHome();
-      toast("🔄 Échange noté par Okuba — le mot de confirmation reste lisible sur la carte de l'accueil.");
+      toast("🔄 Échange ajouté à tes Archives — la scène y reste relisible.");
+    }
+  }
+  if (currentPlay && currentPlay.kind === "scene") {
+    const entry = (P.readyScenes || []).find(s => s && s.id === currentPlay.id);
+    if (entry && !entry.watched) {
+      entry.watched = true;
+      if (!P.watched.some(w => w.scriptId === entry.id)) {
+        P.watched.push({ scriptId: entry.id, title: entry.title || (entry.script && entry.script.title) || "Scène", date: new Date().toISOString(), scene: true });
+      }
+      save(); renderHome();
+      toast("🎬 Scène ajoutée à tes Archives.");
     }
   }
   if (currentPlay && currentPlay.kind === "arrival") {
@@ -11548,10 +11756,20 @@ const apPlayer = makePlayer("ap", () => {
 function playScriptObject(sc, fallbackTitle, finalLine, header, keepGuest, keepChart) {
   if (!keepGuest) sceneGuestArt = null;
   if (!keepChart) sceneChart = null;
+  // Set de tenues d'Okuba porté par le script (2026-12-06) :
+  // consommé par apPlayer.play juste après ; un script sans
+  // okubaSet (toutes les scènes antérieures) laisse null.
+  sceneOkubaSet = (sc && typeof sc.okubaSet === "string" && OKUBA_SETS[sc.okubaSet]) ? sc.okubaSet : null;
+  // Distribution figée portée par le script (scène d'intro) :
+  // consommée par apPlayer.play juste après ; null sinon.
+  sceneFrozenCast = (sc && sc.frozenCast && typeof sc.frozenCast === "object") ? sc.frozenCast : null;
   // Le fond « bureau de l'Institut » ne survit à aucune nouvelle
   // scène : masqué ici, playBilan le réaffiche si l'asset existe.
+  // L'image de fond POSÉE PAR UNE LIGNE (champ bg, 2026-12-06) est
+  // aussi effacée ici, sinon elle survivrait en style inline sous
+  // le fond CSS du bilan.
   const apBg = document.getElementById("ap-bg");
-  if (apBg) apBg.classList.add("hidden");
+  if (apBg) { apBg.classList.add("hidden"); apBg.style.backgroundImage = ""; apBg.dataset.scenebg = ""; }
   const sides = {}; if (Array.isArray(sc.pair)) { sides[sc.pair[0]] = "left"; sides[sc.pair[1]] = "right"; }
   // carte de titre du plateau (première « ligne ») — « Aparté » par
   // défaut ; la Fête du village passe son propre en-tête.
@@ -11600,6 +11818,10 @@ function souvenirArchived(w) {
   if (ra) return readyEntryArchived(ra); // souvenir d'arrivée : même garde d'archivage
   const rb = (P.readyBilans || []).find(x => x && x.id === sid);
   if (rb) return readyEntryArchived(rb); // souvenir de bilan : même garde d'archivage
+  const rs = (P.readyScenes || []).find(x => x && x.id === sid);
+  if (rs) return readyEntryArchived(rs); // souvenir de scène libre : même garde d'archivage
+  const rd = (P.readyDepartures || []).find(x => x && x.id === sid);
+  if (rd) return readyEntryArchived(rd); // souvenir d'échange/départ : même garde d'archivage
   const r = (P.readyApartes || []).find(x => x.id === sid || x.id === "stock-" + base);
   return readyEntryArchived(r);
 }

@@ -457,17 +457,10 @@ img{image-rendering:auto}
 .prov-line{margin:6px 0;font-size:.95rem}
 .prov-sub{opacity:.75;font-size:.82rem}
 .prov-note{font-weight:700}
-/* Carte « Résultats d'hier » (accueil) : même gabarit que la carte aparté, palette du matin */
-.home-results-card{
-  display:flex;align-items:center;gap:12px;margin-top:14px;
-  background:linear-gradient(150deg,#3E6B4F,#2F5741 55%,#234434);color:#F2F7EC;
-  border:var(--ds-frame);border-radius:var(--radius);
-  box-shadow:var(--ds-lisere), 0 4px 14px rgba(30,42,68,.25);padding:13px 14px;
-}
-.home-results-card .aa-emoji{font-size:1.7rem}
-.home-results-card .aa-text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
-.home-results-card .aa-text strong{font-family:var(--font-jeu);font-weight:400;font-size:1.15rem;letter-spacing:.4px}
-.home-results-card .aa-text small{opacity:.9;font-size:.86rem;font-style:italic}
+/* Carte « Résultats d'hier » de l'accueil : SUPPRIMÉE le 2026-12-06
+   (épuration de l'accueil, décision du joueur) — styles retirés
+   avec l'élément ; les données P.dayResults subsistent pour
+   « Ma progression ». */
 /* Carte « Pendant ton absence » (accueil) : même gabarit, palette dorée
    (récap bien visible, distinct des résultats et des apartés). */
 .home-absence-card{
@@ -2539,6 +2532,13 @@ svg.gauge-silhouette{filter:none}
 .voucher-confirm-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
 .visite-ribbon{background:var(--sauge-fonce)}
 .arrivee-ribbon{background:#5B8C5A}
+/* ── SCÈNES LIBRES + ÉCHANGES (2026-12-06) ──
+   Rubans des souvenirs de scènes libres (intro, tutoriel — violet
+   profond, famille des Archives) et d'échanges/départs (terre
+   cuite de la palette, départs et au revoir). La carte d'accueil
+   des scènes libres réutilise .home-aparte-card sans surcharge. */
+.scene-ribbon{background:#6E5A9E}
+.depart-ribbon{background:#C96F4A}
 /* ── BILAN HEBDOMADAIRE (2026-12-05) ──
    Carte d'accueil du bilan (base .home-aparte-card, accent psy —
    la lavande de l'Institut Sommeil & Vie), carte du Carnet de
