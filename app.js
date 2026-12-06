@@ -11973,9 +11973,15 @@ function makePlayer(prefix, onEnd, opts) {
       curOkubaSet = sceneOkubaSet; sceneOkubaSet = null;
       curFrozenCast = sceneFrozenCast; sceneFrozenCast = null;
       // Fond de scène par ligne (champ bg) : toute lecture repart
-      // sans image inline sur le calque de fond du plateau.
+      // sans image inline sur le calque de fond du plateau, et le
+      // calque repart MASQUÉ — son fond CSS est le bureau de
+      // l'Institut, réservé au bilan : sans ce masquage, une scène
+      // sans fond propre (événement, aparté…) héritait du bureau
+      // resté visible de la lecture précédente (bug signalé par le
+      // joueur le 2026-12-06). Seuls une ligne bg (show) et
+      // playBilan réaffichent le calque.
       const bgEl0 = document.getElementById(prefix + "-bg");
-      if (bgEl0) { bgEl0.style.backgroundImage = ""; bgEl0.dataset.scenebg = ""; }
+      if (bgEl0) { bgEl0.style.backgroundImage = ""; bgEl0.dataset.scenebg = ""; bgEl0.classList.add("hidden"); }
       // Lignes « courbe » sans données de courbe (bilan sans
       // pesée) : sautées en silence, comme les lignes photo des
       // fêtes quand la photo a disparu.

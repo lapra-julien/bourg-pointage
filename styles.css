@@ -455,33 +455,15 @@ img{image-rendering:auto}
    résultat d'un ticket traité dans l'appli (.ticket-items). */
 .meal-journal .meal-detail{flex-basis:100%;min-width:0}
 .meal-journal .meal-detail .ticket-items{margin:4px 0 2px;font-size:.88rem}
-/* ── Hiérarchie visuelle des cartes Repas (SPEC VALIDÉE par le
-   joueur, 2026-12-06) : la carte d'ACTION « Repas » (#card-plante)
-   est la vedette de l'écran — bordure épaisse dorée/laiton (langage
-   de l'écran Pointeuse), ombre portée qui la soulève de la page,
-   fond plus riche, chaud et légèrement texturé, titre plus grand
-   (boutons Photo/Ticket inchangés). Les deux cartes d'INFORMATION
-   (« Journal des repas du jour » et « Score provisoire ») sont en
-   retrait : fond plus pâle, bordure fine et discrète, AUCUNE ombre,
-   titres plus petits, texte en gris plus doux. Contenu et ordre
-   inchangés ; palette de la Bible (§ gabarit « Carte Repas S6 »).
-   → Amendement de la Bible Graphique à porter par l'agent
-   principal (signalé dans le rapport de la passe). ── */
-#card-plante{
-  background:
-    repeating-linear-gradient(45deg, rgba(201,162,39,.05) 0 10px, rgba(201,162,39,0) 10px 20px),
-    linear-gradient(180deg,#FFFDF4,#FBEFD2);
-}
-/* Sur l'écran des saisies, la peau laiton S6 (#screen-saisies
-   .saisie-card : fond chaud à rivets) reste la texture de fond ;
-   la règle ci-dessous, plus spécifique, impose la bordure dorée
-   foncé et l'ombre portée qui soulève la carte. Hors saisies
-   (panneau déplacé dans un lieu), elle s'applique telle quelle. */
-#card-plante, #screen-saisies #card-plante{
-  border:3px solid var(--dore-fonce);
-  box-shadow:inset 0 0 0 2px #ecd69c, inset 0 0 0 5px rgba(122,92,30,.5), 0 0 0 2px rgba(201,162,39,.35), 0 12px 26px rgba(30,20,5,.50);
-}
-#card-plante h3{font-size:1.38rem}
+/* ── Cartes d'INFORMATION de l'écran Repas (« Journal des repas
+   du jour » et « Score provisoire ») : en retrait, sobres — fond
+   pâle, bordure fine et discrète, AUCUNE ombre, titres plus
+   petits, texte en gris plus doux (spec du joueur, 2026-12-06).
+   La carte d'ACTION « Repas », elle, suit désormais le régime
+   coloré commun à toutes les cartes de pointage (couleurs d'axe,
+   décision du joueur du 2026-12-06 : sa bordure dorée « vedette »
+   a disparu au profit du vert Plante — voir la section « CARTES
+   DE POINTAGE AUX COULEURS DE L'AXE » plus bas). ── */
 #card-meal-journal, #provisional-card{
   background:#FBF8EE;
   border:1px solid rgba(30,42,68,.20);
@@ -659,6 +641,61 @@ img{image-rendering:auto}
 .card-fold-text{font-family:var(--font-jeu);font-size:1rem;letter-spacing:.3px;line-height:1.35}
 .card-fold-chev{flex:none;margin-left:auto;width:1em;text-align:center;font-weight:900;font-size:1.05rem;color:var(--sauge-fonce)}
 .saisie-card.card-folded>*:not(.card-fold-head){display:none!important}
+
+/* ── CARTES DE POINTAGE AUX COULEURS DE L'AXE (décision du joueur,
+   2026-12-06) ───────────────────────────────────────────────────
+   Chaque carte de pointage (.saisie-card porteuse d'un data-axis)
+   prend l'identité de son axe : fond pastel TEINTÉ, bordure NETTE
+   plus épaisse en couleur pleine, titre plus gros et gras dans la
+   teinte foncée de l'axe, pastille .axe-tag déjà colorée. Les
+   teintes prolongent les couleurs d'axe déjà présentes dans
+   l'appli (pastilles .axe-tag et POKEDEX_AXES) et la palette de la
+   Bible Graphique. Le régime est le MÊME à la Pointeuse et dans
+   les lieux (composants uniques déplacés par movePanelInto) : sur
+   l'écran des saisies, la règle scopée #screen-saisies remplace la
+   peau laiton commune pour ces seules cartes. Les cartes d'INFO
+   (Journal, Score provisoire, Tickets, Focus…) ne portent pas de
+   data-axis et restent sobres. La carte Repas perd ici sa bordure
+   dorée « vedette » : elle est une carte Plante comme les autres.
+   La ligne de résumé du repli reste lisible sur le fond teinté
+   (texte encre nuit, chevron dans la teinte foncée de l'axe) ; les
+   états verrouillés gardent leurs signes propres (plaque POINTÉ,
+   contrôles estompés). ── */
+.saisie-card[data-axis="combat"]{--axis:#C4502A;--axis-dark:#96401F;--axis-bg1:#FDF3EC;--axis-bg2:#F9DFCE}
+.saisie-card[data-axis="plante"]{--axis:#4C9A4C;--axis-dark:#35703A;--axis-bg1:#F2F8EA;--axis-bg2:#DDEECB}
+.saisie-card[data-axis="eau"]{--axis:#2F7FC4;--axis-dark:#1F5E96;--axis-bg1:#EDF5FC;--axis-bg2:#D2E7F6}
+.saisie-card[data-axis="psy"]{--axis:#7A5FA3;--axis-dark:#5B4380;--axis-bg1:#F3EFFA;--axis-bg2:#E0D4F2}
+.saisie-card[data-axis="electrik"]{--axis:#C9930A;--axis-dark:#8F6A05;--axis-bg1:#FCF6DC;--axis-bg2:#F6E7AE}
+.saisie-card[data-axis="spectre"]{--axis:#3F51A0;--axis-dark:#2C3A75;--axis-bg1:#ECEEF8;--axis-bg2:#D3D9F0}
+.saisie-card[data-axis="sol"]{--axis:#A85B1E;--axis-dark:#7E4211;--axis-bg1:#FAF1E3;--axis-bg2:#EFDCBC}
+.saisie-card[data-axis="normal"]{--axis:#8A8271;--axis-dark:#5F594C;--axis-bg1:#F4F1E9;--axis-bg2:#E7E2D1}
+.saisie-card[data-axis="feu"]{--axis:#D35400;--axis-dark:#9E3F00;--axis-bg1:#FCF0E4;--axis-bg2:#F9DCC0}
+.saisie-card[data-axis]{
+  background:linear-gradient(180deg,var(--axis-bg1),var(--axis-bg2));
+  border:4px solid var(--axis);
+  box-shadow:inset 0 0 0 2px rgba(255,255,255,.55), inset 0 0 0 5px rgba(255,255,255,.30), 0 5px 14px rgba(30,42,68,.16);
+}
+#screen-saisies .saisie-card[data-axis]{
+  background:linear-gradient(180deg,var(--axis-bg1),var(--axis-bg2));
+  border:4px solid var(--axis);
+  box-shadow:inset 0 0 0 2px rgba(255,255,255,.55), inset 0 0 0 5px rgba(255,255,255,.30), 0 5px 12px rgba(30,20,5,.35);
+}
+.saisie-card[data-axis] h3{font-size:1.34rem;font-weight:700;color:var(--axis-dark)}
+.saisie-card[data-axis] .card-fold-text{color:var(--nuit-fonce)}
+.saisie-card[data-axis] .card-fold-chev{color:var(--axis-dark)}
+
+/* ── BOUTONS BOISSON SIMPLIFIÉS (décision du joueur, 2026-12-06) ──
+   Les deux boutons de verdict ne portent plus que l'icône et deux
+   mots ; la mention « écart » vit en tout petit dans le coin du
+   bouton sucré ; les exemples (eau, thé, café…) forment UNE seule
+   petite ligne grise discrète sous la grille. AFFICHAGE SEUL : les
+   data-drink / data-sweet et la logique de verdict sont inchangés. */
+.drink-btn{position:relative;font-size:1.28rem;padding:18px 8px}
+.drink-ecart{
+  position:absolute;top:5px;right:9px;font-family:"Segoe UI",system-ui,sans-serif;
+  font-size:.62rem;font-weight:700;letter-spacing:.6px;text-transform:uppercase;opacity:.7;
+}
+.drink-explain{color:var(--texte-doux);font-size:.76rem;line-height:1.4;margin-top:7px}
 
 /* ── Village ──────────────────────────────────── */
 .village-frame{

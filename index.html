@@ -248,7 +248,7 @@
          (refonte S6 du joueur, 2026-12-05 : le curseur de portion et la
          rangée satiété ont disparu ; chaque créneau ouvre une fenêtre de
          repas types / assiette en tuiles / « Rien mangé ») -->
-    <div class="card saisie-card" id="card-plante">
+    <div class="card saisie-card" id="card-plante" data-axis="plante">
       <img class="okuba-deco-card" src="assets/okuba/okuba-09.png" alt="" aria-hidden="true">
       <h3><img class="pix-icon" src="assets/icons/plate.png" alt="" aria-hidden="true"> Repas <span class="axe-tag plante"><svg class="type-icon" aria-hidden="true"><use href="#type-plante"/></svg>Plante</span></h3>
       <div class="btn-row meal-photorow">
@@ -287,19 +287,20 @@
     </div>
 
     <!-- EAU : boutons boissons -->
-    <div class="card saisie-card" id="card-eau">
+    <div class="card saisie-card" id="card-eau" data-axis="eau">
       <h3><img class="pix-icon" src="assets/icons/soda-pop.png" alt="" aria-hidden="true"> Boisson <span class="axe-tag eau"><svg class="type-icon" aria-hidden="true"><use href="#type-eau"/></svg>Eau</span></h3>
       <div class="stamp-plaque hidden" id="stamp-plaque-eau"></div>
       <div class="drink-grid" id="drink-grid">
-        <button class="drink-btn" data-drink="Boisson non sucrée" data-sweet="0"><svg class="type-icon" aria-hidden="true"><use href="#type-eau"/></svg> Boisson non sucrée<small>eau, thé, café, soda zéro…</small></button>
-        <button class="drink-btn sweet" data-drink="Écart — boisson sucrée" data-sweet="1"><img class="pix-icon" src="assets/icons/soda-pop.png" alt="" aria-hidden="true"> Écart — boisson sucrée<small>0 point, sans commentaire — déclarer compte</small></button>
+        <button class="drink-btn" data-drink="Boisson non sucrée" data-sweet="0">💧 Non sucrée</button>
+        <button class="drink-btn sweet" data-drink="Écart — boisson sucrée" data-sweet="1">🥤 Sucrée<span class="drink-ecart">écart</span></button>
       </div>
+      <p class="drink-explain">Eau, thé, café sans sucre, soda zéro… comptent comme « non sucrée ».</p>
       <p class="card-note">Une seule boisson pointée par jour, au choix. Non sucrée = +1 point Eau ; écart sucré = 0 point, mais le pointage et son Potin comptent pareil.</p>
       <p class="card-note"><img class="pix-icon" src="assets/icons/camera.png" alt="" aria-hidden="true"> Une boisson sucrée vue sur une photo de repas fait échouer le défi du jour — sauf une boisson protéinée : là, ce sont les protéines qui comptent.</p>
     </div>
 
     <!-- COMBAT : échelle d'effort + ressenti + salle -->
-    <div class="card saisie-card" id="card-combat">
+    <div class="card saisie-card" id="card-combat" data-axis="combat">
       <img class="okuba-deco-card" src="assets/okuba/okuba-11.png" alt="" aria-hidden="true">
       <h3><img class="pix-icon" src="assets/icons/protein.png" alt="" aria-hidden="true"> Effort <span class="axe-tag combat"><svg class="type-icon" aria-hidden="true"><use href="#type-combat"/></svg>Combat</span></h3>
       <div class="stamp-plaque hidden" id="stamp-plaque-combat"></div>
@@ -323,7 +324,7 @@
     </div>
 
     <!-- PSY : j'ai étudié + confiance -->
-    <div class="card saisie-card" id="card-psy">
+    <div class="card saisie-card" id="card-psy" data-axis="psy">
       <h3><img class="pix-icon" src="assets/icons/book.png" alt="" aria-hidden="true"> Japonais <span class="axe-tag psy"><svg class="type-icon" aria-hidden="true"><use href="#type-psy"/></svg>Psy · JLPT</span></h3>
       <div class="stamp-plaque hidden" id="stamp-plaque-psy"></div>
       <button class="action-btn study" id="btn-study"><img class="pix-icon" src="assets/icons/book.png" alt="" aria-hidden="true"> J'ai étudié</button>
@@ -343,7 +344,7 @@
          (axisUnlocked) : renderFutureCards la montre seulement alors.
          Même carte à la Pointeuse et au Moulin (déplacée par
          movePanelInto, composant unique). -->
-    <div class="card saisie-card hidden" id="card-electrik">
+    <div class="card saisie-card hidden" id="card-electrik" data-axis="electrik">
       <h3>🚶 Marche du jour <span class="axe-tag electrik"><svg class="type-icon" aria-hidden="true"><use href="#type-electrik"/></svg>Électrik</span></h3>
       <div class="stamp-plaque hidden" id="stamp-plaque-electrik"></div>
       <div class="futur-grid" id="pas-grid">
@@ -363,7 +364,7 @@
          joueur) — même principe : invisible tant que l'axe est
          verrouillé. Le pointage à 0 point (nuit courte) est un vrai
          pointage : le stamp est posé, la journée compte. -->
-    <div class="card saisie-card hidden" id="card-spectre">
+    <div class="card saisie-card hidden" id="card-spectre" data-axis="spectre">
       <h3>🛏️ Nuit dernière <span class="axe-tag spectre"><svg class="type-icon" aria-hidden="true"><use href="#type-spectre"/></svg>Spectre</span></h3>
       <div class="stamp-plaque hidden" id="stamp-plaque-spectre"></div>
       <div class="futur-grid" id="sleep-grid">
@@ -385,7 +386,7 @@
          vital de la maison n'apparaît NULLE PART (principe validé par
          le joueur) : seuls ces 8 efforts existent. Aucun point à
          l'entrée : jugement du soir sur l'ensemble de la journée. -->
-    <div class="card saisie-card hidden" id="card-sol">
+    <div class="card saisie-card hidden" id="card-sol" data-axis="sol">
       <h3>🔨 Efforts exceptionnels <span class="axe-tag sol"><svg class="type-icon" aria-hidden="true"><use href="#type-sol"/></svg>Sol</span></h3>
       <div class="futur-grid" id="sol-grid">
         <button class="futur-btn sol-btn" data-effort="grand-rangement" data-points="2">Grand rangement<small>2 pts</small></button>
@@ -404,7 +405,7 @@
          salon ») — pas de « Journée tenue » (supprimée par le
          joueur). L'énergie est un suivi à 0 point, modifiable dans
          la journée. -->
-    <div class="card saisie-card hidden" id="card-normal">
+    <div class="card saisie-card hidden" id="card-normal" data-axis="normal">
       <h3>🛋️ Le salon <span class="axe-tag normal"><svg class="type-icon" aria-hidden="true"><use href="#type-normal"/></svg>Normal</span></h3>
       <button class="action-btn" id="btn-contact">💌 J'ai repris contact</button>
       <p class="card-note" id="contact-note">Un ami ou un membre de ta famille que tu n'avais pas contacté depuis un moment : <strong>+3 points</strong>, 2 fois par jour au maximum.</p>
