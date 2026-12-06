@@ -148,6 +148,7 @@ function defaultPlayer() {
     readyApartes: [],      // apartés livrés (stock immédiat ou écrits par le MJ) : {id, requestId?, title, firstId, secondId, tier, script, readyAt, watched}
     feteRequest: null,     // FÊTE DU VILLAGE (2026-12-03) — demande de Fête en préparation chez le MJ : {id, requestedAt, gameDate, price} posé par l'appli à l'achat (prix par habitant débité : 50 Potins × résidents présents) ; le MJ le lit dans player_state/player_inputs (kind fete_request) et l'efface en livrant la Fête dans readyFetes ; filet d'adoption dans syncPlayerFromMJ (une demande locale non livrée n'est jamais perdue)
     chantierChoice: null,  // GRANDS CHANTIERS — CHOIX DU JOUEUR (2026-12-03, refonte) : {id, axis, requestedAt, gameDate} posé par l'appli quand le joueur choisit un aspect de vie dans la fenêtre « Améliorer ma qualité de vie » (input kind chantier_choix) ; le guetteur publie alors le Grand Chantier de l'axe choisi au tableau (difficulté crescendo selon le rang de déblocage) ; filet d'adoption dans syncPlayerFromMJ : le choix survit tant qu'aucun Grand Chantier n'est au tableau (dispo/en cours), il est soldé dès qu'un chantier paraît.
+    chantiersRetires: [],  // GRANDS CHANTIERS — « PAS MAINTENANT » (2026-12-06, demande du joueur) : chantiers NON lancés renvoyés dans la liste par le joueur : [{id, axis}] ; champ propre au joueur, le MJ ne l'écrit jamais ; filet d'adoption par UNION par id dans syncPlayerFromMJ ; les missions chantier listées ici sont FILTRÉES du catalogue local (appliquerRetraitsChantiers) tant qu'elles ne sont ni en cours ni récupérées — la carte disparaît, la bande de choix réapparaît ; re-choisir l'aspect d'un axe lève le retrait de cet axe (chooseChantierAspect). Aucun coût, aucune pénalité, autant de fois qu'on veut.
     reserveChoiceSent: null, // DÉPART / PLAFOND 5 PAR TYPE (2026-12-03, refonte) — filet anti-réémission du choix de départ : { axis, residentId, at } posé par l'appli quand elle émet l'input reserve_choice ; tant qu'il est présent pour l'axe du choix en attente, l'appli ne réémet pas. Filet d'adoption dans syncPlayerFromMJ : une réponse MJ qui SOLDE le choix (pendingReserveChoice disparu) l'efface ; une réponse qui le CONTREDIT (choix toujours en attente sur le même axe) le conserve.
     departAnnounced: null, // DÉPART ANNONCÉ (2026-12-03, amendement joueur) — suivi LOCAL de l'annonce : { axis, residentId, at } posé par l'appli à l'émission du choix de départ (emitDepartChoice, en même temps que le filet reserveChoiceSent) ; il survit au solde du choix en attente côté MJ (réserveChoiceSent, lui, s'efface alors) et ne s'efface que lorsque l'entrée readyDepartures CORRESPONDANTE arrive (departedId apparié — voir le filet d'adoption et renderDepartureCard) : tant qu'il est présent sans scène livrée, l'accueil affiche la carte « Départ annoncé » (état en préparation, aucun bouton de scène). Cas newcomerLeft : l'entrée livrée peut n'avoir AUCUN script (confirmText seul) — l'annonce s'efface pareil et le petit mot s'affiche directement, sans état « annoncé » prolongé.
     readyDepartures: [],   // SCÈNES D'ÉCHANGE / DÉPARTS (2026-12-03) — scènes livrées par le guetteur quand un départ est appliqué : {id, departedId, departedName, arrivedId, arrivedName, newcomerLeft, confirmText, script:{lines:[...]}, readyAt, watched} — l'appli ne pose que le drapeau watched ; filet d'adoption par union par id, watched local prioritaire (même patron que readyVisites).
@@ -175,7 +176,7 @@ function defaultPlayer() {
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!("feteRequest" in P)) P.feteRequest = null; if (!("chantierChoice" in P)) P.chantierChoice = null; if (!("reserveChoiceSent" in P)) P.reserveChoiceSent = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!Array.isArray(P.readyFetes)) P.readyFetes = []; if (!Array.isArray(P.readyVisites)) P.readyVisites = []; if (!Array.isArray(P.readyDepartures)) P.readyDepartures = []; if (!Array.isArray(P.readyArrivals)) P.readyArrivals = []; if (!Array.isArray(P.readyBilans)) P.readyBilans = []; if (!Array.isArray(P.readyScenes)) P.readyScenes = []; if (!Array.isArray(P.mailboxLetters)) P.mailboxLetters = []; if (!Array.isArray(P.feteVouchers)) P.feteVouchers = []; if (!Array.isArray(P.meals)) P.meals = []; if (!Array.isArray(P.mealsDeleted)) P.mealsDeleted = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null }; P.quiz = { nextAt: P.quiz.nextAt || null }; /* RÉSERVE SUPPRIMÉE (2026-12-05) : reserve/reserveDeleted d'un ancien état sont écartés — la prochaine sauvegarde les efface de la base */ if (!("shopSelection" in P)) P.shopSelection = null; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); P.poidsCibleKg = normPoidsCible(P.poidsCibleKg); if (typeof P.poidsCibleKgAt !== "string" || !P.poidsCibleKgAt) P.poidsCibleKgAt = null; P.dojoProteinesMode = normDojoProteinesMode(P.dojoProteinesMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; P.aparteDay = normAparteDay(P.aparteDay); return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!("feteRequest" in P)) P.feteRequest = null; if (!("chantierChoice" in P)) P.chantierChoice = null; P.chantiersRetires = normChantiersRetires(P.chantiersRetires); if (!("reserveChoiceSent" in P)) P.reserveChoiceSent = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!Array.isArray(P.readyFetes)) P.readyFetes = []; if (!Array.isArray(P.readyVisites)) P.readyVisites = []; if (!Array.isArray(P.readyDepartures)) P.readyDepartures = []; if (!Array.isArray(P.readyArrivals)) P.readyArrivals = []; if (!Array.isArray(P.readyBilans)) P.readyBilans = []; if (!Array.isArray(P.readyScenes)) P.readyScenes = []; if (!Array.isArray(P.mailboxLetters)) P.mailboxLetters = []; if (!Array.isArray(P.feteVouchers)) P.feteVouchers = []; if (!Array.isArray(P.meals)) P.meals = []; if (!Array.isArray(P.mealsDeleted)) P.mealsDeleted = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null }; P.quiz = { nextAt: P.quiz.nextAt || null }; /* RÉSERVE SUPPRIMÉE (2026-12-05) : reserve/reserveDeleted d'un ancien état sont écartés — la prochaine sauvegarde les efface de la base */ if (!("shopSelection" in P)) P.shopSelection = null; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); P.poidsCibleKg = normPoidsCible(P.poidsCibleKg); if (typeof P.poidsCibleKgAt !== "string" || !P.poidsCibleKgAt) P.poidsCibleKgAt = null; P.dojoProteinesMode = normDojoProteinesMode(P.dojoProteinesMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; P.aparteDay = normAparteDay(P.aparteDay); return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -391,6 +392,7 @@ async function syncPlayerFromMJ() {
     const prevReady = Array.isArray(P.readyApartes) ? P.readyApartes : [];
     const prevFeteRequest = (P && P.feteRequest && typeof P.feteRequest === "object") ? P.feteRequest : null;
     const prevChantierChoice = (P && P.chantierChoice && typeof P.chantierChoice === "object") ? P.chantierChoice : null;
+    const prevChantiersRetires = normChantiersRetires(P && P.chantiersRetires);
     const prevReserveChoiceSent = normReserveChoiceSent(P && P.reserveChoiceSent);
     const prevReadyFetes = Array.isArray(P && P.readyFetes) ? P.readyFetes : [];
     const prevReadyVisites = Array.isArray(P && P.readyVisites) ? P.readyVisites : [];
@@ -443,6 +445,7 @@ async function syncPlayerFromMJ() {
     if (!Array.isArray(P.pendingApartes)) P.pendingApartes = [];
     if (!Array.isArray(P.readyApartes)) P.readyApartes = [];
     if (!("feteRequest" in P)) P.feteRequest = null; if (!("chantierChoice" in P)) P.chantierChoice = null; if (!("reserveChoiceSent" in P)) P.reserveChoiceSent = null;
+    P.chantiersRetires = normChantiersRetires(P.chantiersRetires);
     if (!Array.isArray(P.readyFetes)) P.readyFetes = [];
     if (!Array.isArray(P.readyVisites)) P.readyVisites = [];
     if (!Array.isArray(P.readyDepartures)) P.readyDepartures = [];
@@ -796,6 +799,20 @@ async function syncPlayerFromMJ() {
       if (published) { if (P.chantierChoice && P.chantierChoice.id === prevChantierChoice.id) P.chantierChoice = null; }
       else if (!P.chantierChoice || P.chantierChoice.id !== prevChantierChoice.id) P.chantierChoice = prevChantierChoice;
     }
+    /* Filet « chantiers retirés » (« Pas maintenant », 2026-12-06) :
+       P.chantiersRetires est un champ propre au joueur (le MJ ne
+       l'écrit jamais) — UNION par id des deux côtés : un retrait
+       fait dans l'appli ne peut jamais être perdu par une adoption
+       basée sur un instantané MJ antérieur au retrait. Le filtre
+       du catalogue est ré-appliqué aussitôt (le chantier retiré
+       ne doit pas réapparaître au tableau via cette adoption). */
+    {
+      const byId = new Map();
+      for (const e of P.chantiersRetires) byId.set(e.id, e);
+      for (const e of prevChantiersRetires) if (!byId.has(e.id)) byId.set(e.id, e);
+      P.chantiersRetires = [...byId.values()];
+    }
+    appliquerRetraitsChantiers();
     /* Filet « Visites surprise » (2026-12-03) : même esprit que le
        filet Fête — union par id des visites livrées (le watched
        local gagne sur les entrées partagées, les entrées locales
@@ -7235,6 +7252,92 @@ function chantierAuTableau() {
     ["dispo", "encours"].includes(missionState(m).status));
 }
 function chantierAspectsRestants() { return CHANTIER_ASPECTS.filter(a => !axisUnlocked(a.axis)); }
+/* ── GRANDS CHANTIERS — « PAS MAINTENANT » (2026-12-06, demande
+   du joueur) ───────────────────────────────────────────────────
+   Sur la carte d'un Grand Chantier DISPONIBLE (jamais lancé), un
+   bouton discret « Pas maintenant » : un toucher ouvre une
+   confirmation INLINE en deux temps (patron des départs) —
+   « Le chantier retournera dans la liste, sans frais. » — et la
+   confirmation renvoie le chantier dans le stock des chantiers
+   possibles : l'input `chantier_retrait { missionId, axis }`
+   part au MJ (qui retirera la mission de la base à son prochain
+   passage), le retrait est mémorisé dans P.chantiersRetires
+   (champ propre au joueur) et la mission est FILTRÉE du
+   catalogue local aussitôt — la carte disparaît, chantierAuTableau()
+   repasse faux et la bande « Améliorer ma qualité de vie »
+   réapparaît avec les aspects restants. La sélection d'équipe en
+   cours (assignSel) est oubliée. Aucun coût, aucune pénalité,
+   réclamable autant de fois qu'on veut. LIMITE NETTE : dès que
+   le chantier est LANCÉ (mission en cours), le bouton n'existe
+   plus — plus d'annulation possible. */
+let chantierRetraitConfirmId = null; // chantier en attente de confirmation de retrait (patron des départs)
+function normChantiersRetires(v) {
+  if (!Array.isArray(v)) return [];
+  const out = [], seen = new Set();
+  for (const e of v) {
+    if (!e || typeof e.id !== "string" || !e.id || seen.has(e.id)) continue;
+    seen.add(e.id);
+    out.push({ id: e.id, axis: (typeof e.axis === "string" && e.axis) ? e.axis : null });
+  }
+  return out.slice(-20);
+}
+/* Axe d'un chantier : champ de la mission si le MJ l'a posé,
+   sinon déduit de la pièce concernée (MAISON_ROOMS) ou du lieu. */
+function chantierAxisOf(m) {
+  if (!m) return null;
+  if (typeof m.axis === "string" && m.axis) return m.axis;
+  if (m.data && typeof m.data.axis === "string" && m.data.axis) return m.data.axis;
+  const room = MAISON_ROOMS.find(r => r.chantierId === m.id);
+  if (room) return room.axis;
+  const aspect = CHANTIER_ASPECTS.find(a => m.lieu && String(m.lieu).includes(a.lieu));
+  return aspect ? aspect.axis : null;
+}
+/* Filtre du catalogue : les missions chantier retirées par le
+   joueur sortent de MJ.missions (donc du tableau, de
+   chantierAuTableau et des écrans de lieux). Garde-fou : une
+   mission en cours ou terminée localement, ou dont la
+   récompense a été récupérée, n'est JAMAIS filtrée — un retrait
+   « pas maintenant » ne vise que les chantiers disponibles. */
+function appliquerRetraitsChantiers() {
+  if (!MJ || !Array.isArray(MJ.missions) || !P) return;
+  const retires = new Set(normChantiersRetires(P.chantiersRetires).map(e => e.id));
+  if (!retires.size) return;
+  MJ.missions = MJ.missions.filter(m => {
+    if (!m || !retires.has(m.id)) return true;
+    if (!(m.type === "chantier" || String(m.id || "").startsWith("chantier-"))) return true;
+    const st = (P.missions || {})[m.id];
+    if (st && (st.status === "encours" || st.status === "terminee")) return true;
+    if ((P.claimedMissions || []).includes(m.id)) return true;
+    return false;
+  });
+}
+/* Zone basse de la carte d'un chantier disponible : le bouton
+   discret, ou la confirmation inline quand elle est ouverte. */
+function chantierRetraitHTML(m) {
+  if (chantierRetraitConfirmId === m.id) {
+    return `<div class="chantier-retrait-confirm">
+      <p>Le chantier retournera dans la liste, sans frais.</p>
+      <div class="depart-confirm-btns"><button class="action-btn aa-btn" data-chantier-retrait-confirm="${m.id}">Confirmer</button><button class="action-btn aa-btn" data-chantier-retrait-cancel="${m.id}">Annuler</button></div>
+    </div>`;
+  }
+  return `<div class="chantier-retrait"><button class="chantier-retrait-btn" data-chantier-retrait="${m.id}">Pas maintenant</button></div>`;
+}
+/* Confirmation du retrait : voir l'en-tête de section. Ne
+   s'applique qu'à un chantier encore DISPONIBLE (double verrou
+   avec l'affichage : le bouton n'existe ni en cours ni terminé). */
+function retirerChantier(mid) {
+  const m = (MJ.missions || []).find(x => x.id === mid);
+  chantierRetraitConfirmId = null;
+  if (!m || !missionIsChantier(m) || missionState(m).status !== "dispo") { renderMissions(); return; }
+  const axis = chantierAxisOf(m);
+  P.chantiersRetires = normChantiersRetires([...(P.chantiersRetires || []), { id: mid, axis }]);
+  delete assignSel[mid]; // la sélection d'équipe en cours est oubliée
+  logInput("chantier_retrait", { missionId: mid, axis });
+  appliquerRetraitsChantiers(); // la carte quitte le catalogue local aussitôt : la bande de choix réapparaît
+  save();
+  renderMissions();
+  toast("🔨 C'est noté : le chantier retourne dans la liste, sans frais. Tu choisiras un autre aspect quand tu voudras.", 5000);
+}
 /* Bandeau du tableau des missions : trois états — (1) choix déjà
    envoyé : le chantier est en préparation chez le MJ ; (2) aucun
    chantier au tableau et des axes restent verrouillés : le bouton
@@ -7276,6 +7379,10 @@ function openChantierChoice() {
 function closeChantierChoice() { const o = $("#chantier-overlay"); if (o) o.classList.add("hidden"); }
 function chooseChantierAspect(axis) {
   if (P.chantierChoice || chantierAuTableau() || axisUnlocked(axis)) return;
+  // « PAS MAINTENANT » (2026-12-06) : re-choisir l'aspect d'un axe
+  // lève le retrait des chantiers de cet axe — si le MJ republie
+  // le chantier de l'axe (même id), il doit s'afficher.
+  if (Array.isArray(P.chantiersRetires)) P.chantiersRetires = P.chantiersRetires.filter(e => !(e && e.axis === axis));
   P.chantierChoice = {
     id: "chantier-choix-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
     axis, requestedAt: new Date().toISOString(), gameDate: todayStr()
@@ -7537,6 +7644,7 @@ function missionCardHTML(m) {
         ${manqueHabitants > 0 ? `<span class="team-block">Équipe requise : ${size} Pokémon (village : ${residentCount}) — encore ${manqueHabitants} habitant${manqueHabitants > 1 ? "s" : ""} nécessaire${manqueHabitants > 1 ? "s" : ""}</span>` : ""}
       </div>
       <button class="assign-btn" data-assign-btn="${m.id}" disabled>Assigner et lancer la mission</button>
+      ${missionIsChantier(m) ? chantierRetraitHTML(m) : ""}
       </div></div>`;
 }
 /* Liaison des contrôles d'équipe d'un conteneur de cartes (tableau
@@ -7548,6 +7656,17 @@ function bindMissionCards(root) {
   if (!root) return;
   // Relecture de l'histoire d'une mission terminée non récupérée (pop-up de fin de mission).
   root.querySelectorAll("[data-story-read]").forEach(b => b.addEventListener("click", () => openMissionStory(b.dataset.storyRead, true)));
+  // « Pas maintenant » des Grands Chantiers (2026-12-06) : ouverture
+  // de la confirmation inline, annulation, confirmation du retrait.
+  root.querySelectorAll("[data-chantier-retrait]").forEach(b => b.addEventListener("click", () => {
+    chantierRetraitConfirmId = b.dataset.chantierRetrait;
+    renderMissions();
+  }));
+  root.querySelectorAll("[data-chantier-retrait-cancel]").forEach(b => b.addEventListener("click", () => {
+    chantierRetraitConfirmId = null;
+    renderMissions();
+  }));
+  root.querySelectorAll("[data-chantier-retrait-confirm]").forEach(b => b.addEventListener("click", () => retirerChantier(b.dataset.chantierRetraitConfirm)));
   // sélection d'équipe (multi-clic jusqu'à la taille requise)
   root.querySelectorAll(".assign-chip").forEach(ch => ch.addEventListener("click", () => {
     const mid = ch.dataset.mission, rid = ch.dataset.resident;
@@ -12172,6 +12291,7 @@ async function boot() {
   loadPlayer();
   migrateColisCatalogue(); // refonte 2026-12-02 : l'état local peut encore porter d'anciens ids de colis (réserve, missions)
   save(); // persiste l'état migré avant l'adoption éventuelle (qui re-migre après adoption)
+  appliquerRetraitsChantiers(); // « PAS MAINTENANT » (2026-12-06) : les chantiers retirés sortent du catalogue local avant tout rendu et avant l'adoption (le filet du choix de chantier lit le catalogue filtré)
   await syncPlayerFromMJ(); // correction MJ éventuelle (mjRevision) : avant tout rendu, et avant la pousse initiale qui sinon l'écraserait
   /* Traçabilité du costume du jour dans l'état partagé (le MJ suit
      les jours rares dans player_state) : simple constat, recalculé

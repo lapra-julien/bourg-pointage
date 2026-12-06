@@ -1900,6 +1900,17 @@ button.colis-card:active{transform:translateY(2px);box-shadow:none}
 .chantier-aspect-emoji{font-size:28px;line-height:1}
 .chantier-aspect-text{display:flex;flex-direction:column;gap:2px}
 .chantier-aspect-text small{opacity:.75}
+/* « Pas maintenant » des Grands Chantiers (2026-12-06) : petit
+   bouton texte atténué, en bas de la carte du chantier disponible
+   — discret par principe (simplicité d'objet de fonction). */
+.chantier-retrait{margin-top:10px;text-align:right}
+.chantier-retrait-btn{
+  background:none;border:none;padding:4px 6px;cursor:pointer;font:inherit;
+  font-size:.85rem;color:var(--texte-doux);text-decoration:underline;text-underline-offset:3px;
+}
+.chantier-retrait-btn:active{transform:translateY(1px)}
+.chantier-retrait-confirm{margin-top:10px;padding:10px;border:2px dashed var(--sauge-fonce);border-radius:12px;background:#fff}
+.chantier-retrait-confirm p{margin:0;line-height:1.45}
 /* flex-wrap (correctif 2026-12-02 au soir, même famille de bug
    que la carte d'accueil) : à largeur téléphone, le nom et les
    deux boutons ne tiennent pas sur une ligne — le nom passe en
