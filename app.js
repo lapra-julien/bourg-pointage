@@ -1398,7 +1398,7 @@ function showScreen(name) {
   window.scrollTo({ top: 0 });
   if (name === "village") { renderVillagePanels(); startVillageAnim(); }
   else stopVillageAnim();
-  if (name === "saisies") { ticketsFoldOpen = false; provisionalFoldOpen = false; renderDayLog(); renderSaisieLocks(); renderMealJournal(); renderProvisional(); renderSaisiesDay(); }
+  if (name === "saisies") { ticketsFoldOpen = false; provisionalFoldOpen = false; mealJournalFoldOpen = false; renderDayLog(); renderSaisieLocks(); renderMealJournal(); renderProvisional(); renderSaisiesDay(); }
   if (name === "event") { renderEvent(); const evA = currentEvent(); if (evA && evA.missionId) marquerMissionSpecialeVue(evA.missionId); } // FLÈCHE D'ATTENTION : ouvrir l'écran Événement = avoir aperçu sa mission spéciale
   if (name === "progression") renderProgression();
   if (name === "galerie") renderGalerie();
@@ -4038,10 +4038,30 @@ function editMealPortion(id, cran) {
   logInput("repas_modif", { mealId: id, portion: m.portion });
   save(); renderMealJournal();
 }
+/* Journal des repas DÉROULABLE (demande du joueur, 2026-12-06) :
+   même patron que le Score provisoire et les Tickets — FERMÉ par
+   défaut (une ligne de résumé : nombre de repas notés + total kcal),
+   le détail (modification, suppression) se déroule au toucher. État
+   de session seulement, remis à fermé à chaque ouverture de
+   l'écran des saisies (voir showScreen). */
+let mealJournalFoldOpen = false;
 function renderMealJournal() {
   const el = $("#meal-journal");
   if (!el || !P) return;
   const items = P.meals.filter(m => m.date === todayStr());
+  const sumEl = $("#meal-journal-summary");
+  if (sumEl) {
+    const repas = items.filter(m => m.slot === "matin" || m.slot === "midi" || m.slot === "soir").length;
+    const kcalTot = items.reduce((s, m) => s + (m.kcal || 0), 0);
+    sumEl.innerHTML = `<button type="button" class="ticket-fold-head" data-mealjournal-fold aria-expanded="${mealJournalFoldOpen ? "true" : "false"}">
+      <span class="exam-fold-chev" aria-hidden="true">${mealJournalFoldOpen ? "▾" : "▸"}</span>
+      <span>${items.length ? `${repas} repas noté${repas > 1 ? "s" : ""} · ${kcalTot} kcal` : "Aucun repas noté pour l'instant aujourd'hui"}</span>
+    </button>`;
+    const foldBtn = sumEl.querySelector("[data-mealjournal-fold]");
+    if (foldBtn) foldBtn.addEventListener("click", () => { mealJournalFoldOpen = !mealJournalFoldOpen; renderMealJournal(); });
+  }
+  const bodyEl = $("#meal-journal-body");
+  if (bodyEl) bodyEl.hidden = !mealJournalFoldOpen;
   el.innerHTML = items.length ? items.map(m => `
     <li class="meal-row">
       <span class="meal-label">${m.label || mealLabel(m)}</span>
