@@ -277,7 +277,8 @@
       <div id="meal-journal-summary"></div>
       <div id="meal-journal-body">
         <ul id="meal-journal" class="day-log meal-journal"></ul>
-        <p class="card-note">Modifiable et supprimable tant que la journée n'est pas close (elle se termine à 4 h du matin).</p>
+        <p class="card-note">Modifiable tant que la journée n'est pas close (elle se termine à 4 h du matin).</p>
+        <p class="card-note meal-journal-help">Une erreur dans un repas ? Demande la correction au MJ, en bas de la Pointeuse.</p>
       </div>
     </div>
 
@@ -439,6 +440,22 @@
         </div>
         <p class="pause-state" id="pause-state-line">Le village vit normalement.</p>
       </div>
+    </div>
+
+    <!-- DEMANDE DE CHANGEMENT AU MJ (décision du joueur, 2026-12-06) :
+         dernière carte de l'écran des saisies. Le joueur écrit un
+         texte libre → input `demande_mj` ; le guetteur le traite à
+         son prochain passage et corrige le jeu en fonction (voir
+         regles-pointages-mj.md). C'est aussi LE canal de retrait
+         d'un repas : la croix du journal a disparu, on ne supprime
+         plus un repas par un toucher. -->
+    <div class="card demande-mj-card" id="card-demande-mj">
+      <h3>✉️ Demander un changement au Maître du Jeu</h3>
+      <p class="card-note">Une erreur de pointage, un repas à retirer, un oubli à rattraper ? Écris-le ici, avec tes mots : le MJ lit ton message et corrige le jeu en fonction.</p>
+      <textarea id="demande-mj-text" rows="3" placeholder="Ex. : « Enlève mon repas de midi, je me suis trompé de jour » ou « J'ai oublié de pointer ma séance de sport de mardi »…"></textarea>
+      <button type="button" class="demande-mj-send" id="btn-demande-mj">Envoyer au MJ</button>
+      <div class="demande-mj-status hidden" id="demande-mj-status" role="status"></div>
+      <p class="card-note demande-mj-delai">Le MJ traite les demandes à son prochain passage (sous ~30 min). La correction apparaît directement dans le jeu, et il te confirme dans le fil 🟣.</p>
     </div>
 
         <div class="saisies-plaque" aria-hidden="true">POINTEUSE</div>

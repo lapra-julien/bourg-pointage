@@ -4169,8 +4169,9 @@ function renderMealSlots() {
    DÉRIVÉ des entrées du jour déjà au journal (P.meals datées
    todayStr()) : robuste au rechargement, et réinitialisé de
    lui-même au changement de journée (frontière 04:00). Une entrée
-   retirée libère sa place (deleteMeal reprend ses Potins, comme
-   avant). addMeal retourne les Potins RÉELLEMENT crédités. */
+   retirée (par le MJ, sur demande de changement) libère sa place,
+   ses Potins de saisie étant repris dans la correction.
+   addMeal retourne les Potins RÉELLEMENT crédités. */
 const MEAL_POTINS_ENTREES_MAX = 5;
 function addMeal(entry) {
   /* Verrouillage des créneaux (2026-12-06) : garde au point unique
@@ -4200,22 +4201,14 @@ function addMeal(entry) {
   save(); renderDayLog(); renderMealJournal();
   return entry.potins;
 }
-function deleteMeal(id) {
-  const i = P.meals.findIndex(m => m.id === id && m.date === todayStr());
-  if (i < 0) return; // journée close ou entrée inconnue : rien à retirer
-  const [m] = P.meals.splice(i, 1);
-  /* Tombstone (2026-12-06) : l'id supprimé ne doit jamais
-     ressusciter par adoption d'un instantané MJ antérieur à la
-     suppression (voir le filet « journal des repas ») — c'est ce
-     qui garantit que le créneau reste déverrouillé. */
-  if (!Array.isArray(P.mealsDeleted)) P.mealsDeleted = [];
-  if (!P.mealsDeleted.includes(id)) { P.mealsDeleted.push(id); P.mealsDeleted = P.mealsDeleted.slice(-200); }
-  if (editingMealId === id) editingMealId = null;
-  if (m.potins) P.potins = Math.max(0, P.potins - m.potins);
-  logInput("repas_retrait", { mealId: id });
-  save(); renderBandeau(); renderDayLog(); renderMealJournal();
-  toast("🗑️ Entrée retirée du journal du jour — le jugement de ce soir n'en tiendra pas compte.");
-}
+/* RETRAIT D'UN REPAS (refonte du 2026-12-06, décision du joueur) :
+   la croix de suppression du journal a DISPARU — on ne supprime
+   plus un repas par un toucher (trop facile de se tromper). Le
+   retrait passe désormais par la carte « Demander un changement
+   au Maître du Jeu » (bas de la Pointeuse, input `demande_mj`) :
+   le MJ retire l'entrée côté base, pose le tombstone
+   `mealsDeleted` (l'adoption retire alors l'entrée ici et le
+   créneau se déverrouille) et journalise le `repas_retrait`. */
 function editMealPortion(id, cran) {
   const m = P.meals.find(x => x.id === id && x.date === todayStr());
   if (!m || m.mode !== "curseur") return;
@@ -4227,7 +4220,7 @@ function editMealPortion(id, cran) {
 /* Journal des repas DÉROULABLE (demande du joueur, 2026-12-06) :
    même patron que le Score provisoire et les Tickets — FERMÉ par
    défaut (une ligne de résumé : nombre de repas notés + total kcal),
-   le détail (modification, suppression) se déroule au toucher. État
+   le détail (modification des portions) se déroule au toucher. État
    de session seulement, remis à fermé à chaque ouverture de
    l'écran des saisies (voir showScreen). */
 let mealJournalFoldOpen = false;
@@ -4256,7 +4249,6 @@ function renderMealJournal() {
         ${m.source === "procuration" ? `<span class="meal-src" title="Pointé par procuration via le chat Muse">via le chat</span>` : ""}
         ${m.potins ? `<span class="dl-potins">+${m.potins} ${icon("potins")}</span>` : ""}
         ${m.mode === "curseur" ? `<button class="meal-btn" data-meal-edit="${m.id}" title="Corriger la portion">✎</button>` : ""}
-        <button class="meal-btn" data-meal-del="${m.id}" title="Retirer cette entrée">✕</button>
       </span>
       ${editingMealId === m.id ? `<span class="meal-edit-row">${[1, 2, 3, 4, 5].map(c => `<button class="meal-portion${c === m.cran ? " selected" : ""}" data-meal-portion="${m.id}:${c}">${PORTIONS[c]}</button>`).join("")}</span>` : ""}
       ${Array.isArray(m.items) && m.items.length ? `<span class="meal-detail"><ul class="ticket-items">${m.items.map(it => `<li><span>${bcEsc(it && it.name || "")}</span><span class="ticket-nums">${it && it.kcal != null ? it.kcal + " kcal" : ""}${it && it.prot != null ? " · " + it.prot + " g de protéines" : ""}</span></li>`).join("")}</ul></span>` : ""}
@@ -4266,8 +4258,8 @@ function renderMealJournal() {
   renderTickets(); // la zone « Tickets de caisse » vit dans la même carte Repas : elle suit les mêmes rafraîchissements (saisies, lieux, adoption)
 }
 $("#meal-journal").addEventListener("click", e => {
-  const del = e.target.closest("[data-meal-del]");
-  if (del) { deleteMeal(del.dataset.mealDel); return; }
+  /* Plus de suppression directe (2026-12-06) : le retrait d'une
+     entrée passe par la carte « Demander un changement au MJ ». */
   const ed = e.target.closest("[data-meal-edit]");
   if (ed) { editingMealId = editingMealId === ed.dataset.mealEdit ? null : ed.dataset.mealEdit; renderMealJournal(); return; }
   const po = e.target.closest("[data-meal-portion]");
@@ -7064,6 +7056,28 @@ $("#saisies-okuba-chip").addEventListener("click", () => { if (quizReady()) open
    mode_pause et rafraîchit bandeau + libellés via setPauseMode. */
 const btnPauseActif = $("#btn-pause-actif"); if (btnPauseActif) btnPauseActif.addEventListener("click", () => setPauseMode(false));
 const btnPausePause = $("#btn-pause-pause"); if (btnPausePause) btnPausePause.addEventListener("click", () => setPauseMode(true));
+/* DEMANDE DE CHANGEMENT AU MJ (décision du joueur, 2026-12-06) :
+   le bouton journalise le texte libre du joueur en input
+   `demande_mj` { text, gameDate } (logInput ajoute l'horodatage) ;
+   le guetteur le traite à son prochain passage et corrige le jeu
+   en fonction — retrait ou correction d'un repas, rattrapage d'un
+   pointage oublié… (voir regles-pointages-mj.md, section
+   « Demandes de changement du joueur »). Aucune logique métier
+   ici : ni débit, ni jauge, ni stamp. La confirmation est
+   sessionnelle, affichée dans la carte ; le champ est vidé. */
+const btnDemandeMj = $("#btn-demande-mj");
+if (btnDemandeMj) btnDemandeMj.addEventListener("click", () => {
+  const ta = $("#demande-mj-text");
+  const text = ((ta && ta.value) || "").trim();
+  if (!text) { if (ta) ta.focus(); return; }
+  logInput("demande_mj", { text, at: new Date().toISOString(), gameDate: todayStr() });
+  ta.value = "";
+  const st = $("#demande-mj-status");
+  if (st) {
+    st.innerHTML = `<strong>✓ Demande envoyée au MJ.</strong><br>« ${bcEsc(text)} »<br>Elle sera traitée à son prochain passage.`;
+    st.classList.remove("hidden");
+  }
+});
 $$(".lieu-back").forEach(b => b.addEventListener("click", () => showScreen("village")));
 document.addEventListener("DOMContentLoaded", () => {
   const cv = $("#village-canvas");
