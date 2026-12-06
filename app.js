@@ -106,7 +106,8 @@ function defaultPlayer() {
     _fresh: true,          // état créé par défaut, jamais synchronisé : il adopte l'état de la base dès qu'il existe (voir syncPlayerFromMJ)
     openingSeen: false,
     dayLog: [],            // {date, label, potins}
-    meals: [],             // journal des repas du jour : {id, date, label, mode:'habituel'|'autre'|'rien'|'proteine'|'photo' (+ anciennes 'curseur'), slot, template/kcal/prot ou tiles/quantite, potins, at} — jugés en fin de journée par le MJ (aucun point de jauge immédiat)
+    meals: [],             // journal des repas du jour : {id, date, label, mode:'habituel'|'autre'|'rien'|'proteine'|'photo'|'procuration' (+ anciennes 'curseur'), slot, template/kcal/prot ou tiles/quantite, potins, at, source?, junk?} — jugés en fin de journée par le MJ (aucun point de jauge immédiat). SOURCE UNIQUE des entrées du jour (verrouillage des créneaux, 2026-12-06) : les pointages par PROCURATION (chat Muse / guetteur) y écrivent aussi leur entrée (mode "procuration", source "procuration", kcal/prot explicites) dans la même écriture que le provisoire — voir le filet « journal des repas » de syncPlayerFromMJ et INFRA.md. Un créneau matin/midi/soir porteur d'une entrée du jour est VERROUILLÉ (aucun second ajout, quel que soit le canal) ; les snacks (slot "snack", drapeau junk pour la junk food) et la boisson protéinée ne verrouillent jamais rien.
+    mealsDeleted: [],      // VERROUILLAGE DES CRÉNEAUX (2026-12-06) — TOMBSTONES des entrées de repas supprimées par le joueur (ids) : champ propre au joueur, le MJ ne l'écrit jamais ; filet d'adoption par UNION dans syncPlayerFromMJ — toute adoption retire de meals les ids tombstonés, donc une entrée supprimée (procuration comprise) ne ressuscite JAMAIS et son créneau reste déverrouillé (même patron que galleryDeleted).
     provisional: null,     // score provisoire écrit par le MJ : {gameDate, kcalEst, proteinEst, mealsCount, updatedAt}
     dayResults: null,      // résultats définitifs de la veille écrits par le MJ : {gameDate, plante, combatProteines, note}
     dayResultsSeen: null,  // gameDate du dayResults déjà marqué « Vu » par le joueur (2026-12-02) — champ propre au joueur, le MJ ne le touche pas ; la carte « Résultats d'hier » de l'accueil a été SUPPRIMÉE le 2026-12-06 (épuration de l'accueil) : le champ et son filet d'adoption subsistent pour compatibilité, sans effet d'affichage
@@ -161,7 +162,7 @@ function defaultPlayer() {
     costumeLines: null,    // phrases des costumes rares, écrites par le MJ dans l'état partagé : {costumeId: [10 textes]} — lues par l'appli, jamais modifiées par elle
     exam: null,            // examen JLPT du jour, écrit par le MJ dans l'état partagé : {gameDate, title?, questions:[{q, choices:[4], answer, notion}]} — lu par l'appli, jamais généré par elle
     examResults: [],       // résultats des examens terminés par le joueur : {gameDate, score, total, missed:[notions], answers:[idx], at} — une entrée par journée
-    history: [],           // historique quotidien écrit par le MJ (player_state) : {d, psy, exam, effort, eau, kcal, prot, plante} — LU par l'écran « Ma progression », jamais écrit par l'appli
+    history: [],           // historique quotidien écrit par le MJ (player_state) : {d, psy, exam, effort, eau, kcal, prot, plante, junkSnacks} — LU par l'écran « Ma progression », jamais écrit par l'appli ; junkSnacks (2026-12-06) = nombre d'écarts junk food du jour, compté par le MJ à la clôture depuis les entrées du journal portant junk === true (traçage seul, aucune sanction)
     weightLog: [],         // pesées écrites par le MJ (player_state) : {d, kg} — lues par l'écran « Ma progression » ; aucun champ de saisie côté appli
     stamps: {},            // anti-abus : axe -> {date, label} du dernier pointage (Boisson/Effort/Japonais : 1/jour)
     solEfforts: { date: null, list: [] }, // SOL (PRÉ-CÂBLAGE AXES FUTURS, 2026-12-02) — efforts exceptionnels cochés aujourd'hui : {date, list:[clés]} ; aucun point à l'entrée, jugement MJ à la clôture (somme des valeurs validées) ; filet d'adoption par union (voir preserveTodayFuture)
@@ -174,7 +175,7 @@ function defaultPlayer() {
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(P)); scheduleSbSync(); }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!("feteRequest" in P)) P.feteRequest = null; if (!("chantierChoice" in P)) P.chantierChoice = null; if (!("reserveChoiceSent" in P)) P.reserveChoiceSent = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!Array.isArray(P.readyFetes)) P.readyFetes = []; if (!Array.isArray(P.readyVisites)) P.readyVisites = []; if (!Array.isArray(P.readyDepartures)) P.readyDepartures = []; if (!Array.isArray(P.readyArrivals)) P.readyArrivals = []; if (!Array.isArray(P.readyBilans)) P.readyBilans = []; if (!Array.isArray(P.readyScenes)) P.readyScenes = []; if (!Array.isArray(P.mailboxLetters)) P.mailboxLetters = []; if (!Array.isArray(P.feteVouchers)) P.feteVouchers = []; if (!Array.isArray(P.meals)) P.meals = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null }; P.quiz = { nextAt: P.quiz.nextAt || null }; /* RÉSERVE SUPPRIMÉE (2026-12-05) : reserve/reserveDeleted d'un ancien état sont écartés — la prochaine sauvegarde les efface de la base */ if (!("shopSelection" in P)) P.shopSelection = null; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); P.poidsCibleKg = normPoidsCible(P.poidsCibleKg); if (typeof P.poidsCibleKgAt !== "string" || !P.poidsCibleKgAt) P.poidsCibleKgAt = null; P.dojoProteinesMode = normDojoProteinesMode(P.dojoProteinesMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; P.aparteDay = normAparteDay(P.aparteDay); return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!("feteRequest" in P)) P.feteRequest = null; if (!("chantierChoice" in P)) P.chantierChoice = null; if (!("reserveChoiceSent" in P)) P.reserveChoiceSent = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!Array.isArray(P.readyFetes)) P.readyFetes = []; if (!Array.isArray(P.readyVisites)) P.readyVisites = []; if (!Array.isArray(P.readyDepartures)) P.readyDepartures = []; if (!Array.isArray(P.readyArrivals)) P.readyArrivals = []; if (!Array.isArray(P.readyBilans)) P.readyBilans = []; if (!Array.isArray(P.readyScenes)) P.readyScenes = []; if (!Array.isArray(P.mailboxLetters)) P.mailboxLetters = []; if (!Array.isArray(P.feteVouchers)) P.feteVouchers = []; if (!Array.isArray(P.meals)) P.meals = []; if (!Array.isArray(P.mealsDeleted)) P.mealsDeleted = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null }; P.quiz = { nextAt: P.quiz.nextAt || null }; /* RÉSERVE SUPPRIMÉE (2026-12-05) : reserve/reserveDeleted d'un ancien état sont écartés — la prochaine sauvegarde les efface de la base */ if (!("shopSelection" in P)) P.shopSelection = null; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); P.poidsCibleKg = normPoidsCible(P.poidsCibleKg); if (typeof P.poidsCibleKgAt !== "string" || !P.poidsCibleKgAt) P.poidsCibleKgAt = null; P.dojoProteinesMode = normDojoProteinesMode(P.dojoProteinesMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; P.aparteDay = normAparteDay(P.aparteDay); return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -419,6 +420,8 @@ async function syncPlayerFromMJ() {
     const prevCards = (P && P.cards && typeof P.cards === "object") ? P.cards : { owned: [], totalDrawn: 0 };
     const prevCardStats = (P && P.cardStats && typeof P.cardStats === "object" && !Array.isArray(P.cardStats)) ? P.cardStats : {};
     const prevTickets = (P && Array.isArray(P.tickets)) ? P.tickets : [];
+    const prevMeals = (P && Array.isArray(P.meals)) ? P.meals : [];
+    const prevMealsDeleted = (P && Array.isArray(P.mealsDeleted)) ? P.mealsDeleted : [];
     const prevTrophies = (P && P.trophies && typeof P.trophies === "object" && !Array.isArray(P.trophies)) ? P.trophies : { sets: {} };
     const prevCurrentSet = (P && typeof P.currentSet === "number" && Number.isFinite(P.currentSet) && P.currentSet >= 1) ? P.currentSet : 1;
     const prevPauseMode = (P && P.pauseMode && typeof P.pauseMode === "object" && !Array.isArray(P.pauseMode)) ? P.pauseMode : null;
@@ -488,6 +491,8 @@ async function syncPlayerFromMJ() {
     if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0;
     if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0;
     if (!Array.isArray(P.tickets)) P.tickets = [];
+    if (!Array.isArray(P.meals)) P.meals = [];
+    if (!Array.isArray(P.mealsDeleted)) P.mealsDeleted = [];
     if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] };
     if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 };
     if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null };
@@ -660,6 +665,28 @@ async function syncPlayerFromMJ() {
       for (const t of P.tickets) if (t && t.id) byId.set(t.id, t);
       for (const t of prevTickets) if (t && t.id && !byId.has(t.id)) byId.set(t.id, t);
       P.tickets = [...byId.values()].sort((a, b) => String(a.at || "").localeCompare(String(b.at || "")));
+    }
+    /* Filet « journal des repas » (verrouillage des créneaux,
+       2026-12-06) : P.meals est la SOURCE UNIQUE des entrées de
+       repas — saisies de l'appli ET pointages par procuration écrits
+       par le MJ (mode "procuration"). UNION par id : une entrée
+       locale absente de l'état adopté (saisie postérieure au dernier
+       instantané lu par le MJ) est conservée ; une entrée de
+       procuration portée par l'état adopté rejoint le journal local
+       (c'est elle qui alimente l'affichage et le verrouillage du
+       créneau) ; pour les ids partagés, l'entrée DISTANTE fait foi
+       (les entrées sont immuables hors suppression). Puis les
+       TOMBSTONES (P.mealsDeleted, champ propre au joueur, union des
+       deux côtés) retirent toute entrée supprimée dans l'appli :
+       une suppression ne ressuscite jamais par adoption, et le
+       créneau correspondant reste déverrouillé. */
+    {
+      const byId = new Map();
+      for (const m of P.meals) if (m && m.id) byId.set(m.id, m);
+      for (const m of prevMeals) if (m && m.id && !byId.has(m.id)) byId.set(m.id, m);
+      P.mealsDeleted = [...new Set([...P.mealsDeleted, ...prevMealsDeleted])].slice(-200);
+      const delMeals = new Set(P.mealsDeleted);
+      P.meals = [...byId.values()].filter(m => !delMeals.has(m.id));
     }
     /* Filet « quiz d'Okuba » (2026-12-01) : P.quiz est un champ propre
        au joueur — l'adoption ne doit pas rouvrir un quiz déjà joué
@@ -1371,7 +1398,7 @@ function showScreen(name) {
   window.scrollTo({ top: 0 });
   if (name === "village") { renderVillagePanels(); startVillageAnim(); }
   else stopVillageAnim();
-  if (name === "saisies") { ticketsFoldOpen = false; renderDayLog(); renderSaisieLocks(); renderMealJournal(); renderProvisional(); renderSaisiesDay(); }
+  if (name === "saisies") { ticketsFoldOpen = false; provisionalFoldOpen = false; renderDayLog(); renderSaisieLocks(); renderMealJournal(); renderProvisional(); renderSaisiesDay(); }
   if (name === "event") { renderEvent(); const evA = currentEvent(); if (evA && evA.missionId) marquerMissionSpecialeVue(evA.missionId); } // FLÈCHE D'ATTENTION : ouvrir l'écran Événement = avoir aperçu sa mission spéciale
   if (name === "progression") renderProgression();
   if (name === "galerie") renderGalerie();
@@ -2095,7 +2122,7 @@ const fmtKg = kg => String(Math.round(kg * 10) / 10).replace(".", ",");
    au rechargement suivant, sans changement de code. */
 function axisUnlocked(a) { return !!MJ && !!MJ.gauges && !!MJ.gauges[a]; }
 
-function progEntryBase(d) { return { d, psy: null, exam: null, effort: null, eau: null, kcal: null, prot: null, plante: null, electrik: null, spectre: null, sol: null, feu: null, contacts: null, energie: null }; }
+function progEntryBase(d) { return { d, psy: null, exam: null, effort: null, eau: null, kcal: null, prot: null, plante: null, electrik: null, spectre: null, sol: null, feu: null, contacts: null, energie: null, junkSnacks: null }; }
 /* Construit la vue fusionnée des journées : Map date -> entrée +
    l'ensemble des dates « pointées » (au moins un pointage ce jour-là,
    pour la série en cours). Ne modifie NI P.history NI P.weightLog. */
@@ -2119,7 +2146,7 @@ function progressionData() {
   const dr = P.dayResults;
   if (dr && dr.gameDate && typeof dr.plante === "number") get(dr.gameDate).plante = dr.plante;
   // (2) Historique MJ : fait foi, champ par champ (non-null gagne).
-  const FIELDS = ["psy", "exam", "effort", "eau", "kcal", "prot", "plante", "electrik", "spectre", "sol", "feu", "contacts", "energie"];
+  const FIELDS = ["psy", "exam", "effort", "eau", "kcal", "prot", "plante", "electrik", "spectre", "sol", "feu", "contacts", "energie", "junkSnacks"];
   for (const h of (P.history || [])) {
     if (!h || !h.d) continue;
     const e = get(h.d);
@@ -2150,6 +2177,12 @@ function progressionData() {
   const sElectrik = axisStamp("electrik"), sSpectre = axisStamp("spectre");
   if (sElectrik && typeof sElectrik.pts === "number") today.electrik = sElectrik.pts;
   if (sSpectre && typeof sSpectre.pts === "number") today.spectre = sSpectre.pts;
+  /* Écarts junk food du jour (2026-12-06) : comptés EN DIRECT depuis
+     les entrées du journal portant junk === true ; pour les jours
+     clos, c'est l'entrée history du MJ qui fait foi (champ
+     junkSnacks, écrit à la clôture — voir INFRA.md). Traçage seul :
+     aucune sanction de points. */
+  today.junkSnacks = (Array.isArray(P.meals) ? P.meals : []).filter(m => m && m.date === t && m.junk === true).length;
   if (P.normalContacts && P.normalContacts.date === t && P.normalContacts.count > 0) today.contacts = P.normalContacts.count;
   if (P.energie && P.energie.date === t && typeof P.energie.niveau === "number") today.energie = P.energie.niveau;
   if (sEau || sCombat || sPsy || sElectrik || sSpectre || (pv && pv.gameDate === t) || er
@@ -3893,6 +3926,7 @@ function currentMealSlot() {
   return "soir";
 }
 function mealLabel(m) {
+  if (m.mode === "procuration") return m.label || `${MEAL_SLOT_LABEL[m.slot] || "Repas"} — pointé via le chat${m.kcal != null ? ` (≈ ${m.kcal} kcal · ${m.prot != null ? m.prot : "?"} g)` : ""}`;
   if (m.mode === "photo") return "Photo de repas (envoyée au MJ)";
   if (m.mode === "habituel") return `${MEAL_SLOT_LABEL[m.slot] || "Repas"} — ${m.templateLabel || "repas habituel"} (≈ ${m.kcal} kcal · ${m.prot} g)`;
   if (m.mode === "autre") return `${MEAL_SLOT_LABEL[m.slot] || "Repas"} — ${(m.tiles || []).join(", ") || "autre repas"} (${(m.quantite || "Normal").toLowerCase()})`;
@@ -3901,9 +3935,31 @@ function mealLabel(m) {
   /* anciennes entrées « curseur » (avant la refonte S6) : inchangées */
   return `Repas — ${(m.portion || "").toLowerCase()}${m.satiety ? ", " + m.satiety.toLowerCase() : ""}`;
 }
+/* ── VERROUILLAGE DES CRÉNEAUX REPAS (demande du joueur, 2026-12-06) ──
+   Un créneau (matin / midi / soir) qui porte déjà une entrée pour la
+   journée de jeu en cours est VERROUILLÉ : aucun second ajout n'est
+   possible, quel que soit le canal (saisie manuelle, photo du repas,
+   ticket de caisse, procuration via le chat — toutes les entrées
+   vivent dans P.meals, source unique). Le verrou est DÉRIVÉ des
+   entrées du jour : supprimer l'entrée du journal déverrouille le
+   créneau, et le lendemain (nouvelle journée de jeu, frontière
+   04:00) tous les créneaux redeviennent libres d'eux-mêmes. Les
+   snacks (slot "snack") et la boisson protéinée (slot null) ne sont
+   PAS des créneaux : jamais verrouillés, toujours disponibles. */
+const MEAL_SLOTS = ["matin", "midi", "soir"];
+function mealSlotTaken(slot) {
+  if (!MEAL_SLOTS.includes(slot) || !P || !Array.isArray(P.meals)) return false;
+  const t = todayStr();
+  return P.meals.some(m => m && m.date === t && m.slot === slot);
+}
+function mealSlotLockToast(slot) {
+  toast(`🔒 Le créneau « ${MEAL_SLOT_LABEL[slot] || slot} » est déjà pointé pour aujourd'hui — retire son entrée du journal des repas si tu veux le remplacer.`);
+}
 /* État « ✓ pointé » des 3 boutons de créneau de la carte : un créneau
    est pointé dès qu'une entrée du jour porte son slot (photo, ticket
-   et « rien mangé » compris). Rafraîchi à chaque rendu du journal. */
+   et « rien mangé » compris) — il est alors aussi VERROUILLÉ
+   (bouton désactivé, aucun ajout possible). Rafraîchi à chaque
+   rendu du journal. */
 function renderMealSlots() {
   const box = $("#meal-slots");
   if (!box || !P) return;
@@ -3911,6 +3967,8 @@ function renderMealSlots() {
   box.querySelectorAll("[data-meal-slot]").forEach(btn => {
     const done = today.some(m => m.slot === btn.dataset.mealSlot);
     btn.classList.toggle("done", done);
+    btn.classList.toggle("locked", done);
+    btn.disabled = done; // créneau verrouillé : non cliquable pour AJOUTER (le retrait passe par le journal)
     const sub = btn.querySelector(".meal-slot-sub");
     if (sub) sub.classList.toggle("hidden", !done);
   });
@@ -3929,6 +3987,13 @@ function renderMealSlots() {
    avant). addMeal retourne les Potins RÉELLEMENT crédités. */
 const MEAL_POTINS_ENTREES_MAX = 5;
 function addMeal(entry) {
+  /* Verrouillage des créneaux (2026-12-06) : garde au point unique
+     d'ajout — un créneau matin/midi/soir déjà rempli aujourd'hui
+     refuse TOUT second ajout (renvoie null, rien n'est journalisé,
+     aucun Potin n'est crédité). Les appelants affichent le toast de
+     verrouillage ; les snacks et la boisson protéinée (slot hors
+     MEAL_SLOTS) ne sont jamais refusés. */
+  if (mealSlotTaken(entry.slot)) return null;
   entry.id = "m" + Date.now().toString(36) + (mealSeq++);
   entry.date = todayStr();
   entry.at = new Date().toISOString();
@@ -3944,7 +4009,7 @@ function addMeal(entry) {
   if (entry.mode === "proteine") {
     logInput("boisson_proteinee", { mealId: entry.id, prot: entry.prot, potins: entry.potins });
   } else {
-    logInput("repas", { mealId: entry.id, mode: entry.mode, slot: entry.slot || null, template: entry.template || null, kcal: entry.kcal != null ? entry.kcal : null, prot: entry.prot != null ? entry.prot : null, tiles: entry.tiles || null, quantite: entry.quantite || null, portion: entry.portion || null, satiety: entry.satiety || null, potins: entry.potins });
+    logInput("repas", { mealId: entry.id, mode: entry.mode, slot: entry.slot || null, template: entry.template || null, kcal: entry.kcal != null ? entry.kcal : null, prot: entry.prot != null ? entry.prot : null, tiles: entry.tiles || null, quantite: entry.quantite || null, portion: entry.portion || null, satiety: entry.satiety || null, junk: entry.junk != null ? !!entry.junk : null, potins: entry.potins });
   }
   save(); renderDayLog(); renderMealJournal();
   return entry.potins;
@@ -3953,6 +4018,12 @@ function deleteMeal(id) {
   const i = P.meals.findIndex(m => m.id === id && m.date === todayStr());
   if (i < 0) return; // journée close ou entrée inconnue : rien à retirer
   const [m] = P.meals.splice(i, 1);
+  /* Tombstone (2026-12-06) : l'id supprimé ne doit jamais
+     ressusciter par adoption d'un instantané MJ antérieur à la
+     suppression (voir le filet « journal des repas ») — c'est ce
+     qui garantit que le créneau reste déverrouillé. */
+  if (!Array.isArray(P.mealsDeleted)) P.mealsDeleted = [];
+  if (!P.mealsDeleted.includes(id)) { P.mealsDeleted.push(id); P.mealsDeleted = P.mealsDeleted.slice(-200); }
   if (editingMealId === id) editingMealId = null;
   if (m.potins) P.potins = Math.max(0, P.potins - m.potins);
   logInput("repas_retrait", { mealId: id });
@@ -3973,13 +4044,16 @@ function renderMealJournal() {
   const items = P.meals.filter(m => m.date === todayStr());
   el.innerHTML = items.length ? items.map(m => `
     <li class="meal-row">
-      <span class="meal-label">${m.label}</span>
+      <span class="meal-label">${m.label || mealLabel(m)}</span>
       <span class="meal-actions">
+        ${m.junk === true ? `<span class="meal-junk-badge" title="Snack déclaré junk food — tracé comme écart, sans sanction de points">Écart</span>` : ""}
+        ${m.source === "procuration" ? `<span class="meal-src" title="Pointé par procuration via le chat Muse">via le chat</span>` : ""}
         ${m.potins ? `<span class="dl-potins">+${m.potins} ${icon("potins")}</span>` : ""}
         ${m.mode === "curseur" ? `<button class="meal-btn" data-meal-edit="${m.id}" title="Corriger la portion">✎</button>` : ""}
         <button class="meal-btn" data-meal-del="${m.id}" title="Retirer cette entrée">✕</button>
       </span>
       ${editingMealId === m.id ? `<span class="meal-edit-row">${[1, 2, 3, 4, 5].map(c => `<button class="meal-portion${c === m.cran ? " selected" : ""}" data-meal-portion="${m.id}:${c}">${PORTIONS[c]}</button>`).join("")}</span>` : ""}
+      ${Array.isArray(m.items) && m.items.length ? `<span class="meal-detail"><ul class="ticket-items">${m.items.map(it => `<li><span>${bcEsc(it && it.name || "")}</span><span class="ticket-nums">${it && it.kcal != null ? it.kcal + " kcal" : ""}${it && it.prot != null ? " · " + it.prot + " g de protéines" : ""}</span></li>`).join("")}</ul></span>` : ""}
     </li>`).join("")
     : `<li class="day-log-empty">Aucun repas noté pour l'instant aujourd'hui.</li>`;
   renderMealSlots(); // l'état « ✓ pointé » des créneaux suit le journal du jour
@@ -4012,6 +4086,14 @@ function planteBand(kcal) {
   const ecart = (kcal - KCAL_TARGET) / KCAL_TARGET;
   return ecart <= .10 ? 5 : ecart <= .20 ? 3 : ecart <= .30 ? 1 : 0;
 }
+/* Bloc « Score provisoire » DÉROULABLE (demande du joueur,
+   2026-12-06) : même patron que la section « Tickets de caisse du
+   jour » — REPLIÉ par défaut (une seule ligne de synthèse :
+   calories estimées + points de bande), le bouton « Détail »
+   déroule l'explication complète. État de session seulement,
+   remis à replié à chaque ouverture de l'écran des saisies
+   (voir showScreen, comme ticketsFoldOpen). */
+let provisionalFoldOpen = false;
 function renderProvisional() {
   const el = $("#provisional-body");
   if (!el || !P) return;
@@ -4021,10 +4103,17 @@ function renderProvisional() {
     return;
   }
   el.innerHTML = `
-    <p class="prov-line">${icon("flame")} Calories estimées : <strong>${pv.kcalEst} / ${KCAL_TARGET} kcal</strong> <span class="prov-sub">(${pv.mealsCount} repas pris en compte)</span></p>
-    <p class="prov-line">${icon("miracle-seed")} Bande Plante provisoire : <strong>${planteBand(pv.kcalEst)} point(s)</strong> <span class="prov-sub">(cible ou moins → 5 · excès +10–20 % → 3 · +20–30 % → 1 · au-delà → 0)</span></p>
-    <p class="prov-line">${icon("protein")} Protéines estimées : <strong>${pv.proteinEst} g</strong></p>
-    <p class="card-note prov-note">Score provisoire — jugement définitif demain matin.</p>`;
+    <div class="prov-head">
+      <p class="prov-line prov-summary">${icon("flame")} <strong>${pv.kcalEst} / ${KCAL_TARGET} kcal</strong> · <strong>${planteBand(pv.kcalEst)} point(s)</strong></p>
+      <button type="button" class="prov-fold-btn" data-prov-fold aria-expanded="${provisionalFoldOpen ? "true" : "false"}">Détail <span class="exam-fold-chev" aria-hidden="true">${provisionalFoldOpen ? "▾" : "▸"}</span></button>
+    </div>
+    <div class="prov-detail"${provisionalFoldOpen ? "" : " hidden"}>
+      <p class="prov-line">${icon("miracle-seed")} Bande Plante provisoire : <strong>${planteBand(pv.kcalEst)} point(s)</strong> <span class="prov-sub">(cible ou moins → 5 · excès +10–20 % → 3 · +20–30 % → 1 · au-delà → 0)</span></p>
+      <p class="prov-line">${icon("protein")} Protéines estimées : <strong>${pv.proteinEst} g</strong> <span class="prov-sub">(${pv.mealsCount} repas pris en compte)</span></p>
+      <p class="card-note prov-note">Score provisoire — jugement définitif demain matin.</p>
+    </div>`;
+  const foldBtn = el.querySelector("[data-prov-fold]");
+  if (foldBtn) foldBtn.addEventListener("click", () => { provisionalFoldOpen = !provisionalFoldOpen; renderProvisional(); });
 }
 
 /* ── Fenêtre de pointage manuel d'un créneau (refonte S6) ──
@@ -4059,7 +4148,12 @@ let mealOverlayCtx = null; // { slot, view: "habituels"|"autre", tiles: Set, qua
 function closeMealOverlay() { $("#meal-overlay").classList.add("hidden"); mealOverlayCtx = null; }
 $("#btn-close-meal").addEventListener("click", closeMealOverlay);
 function openMealOverlay(slot, view) {
-  mealOverlayCtx = { slot, view: view || "habituels", tiles: new Set(), quantite: "Normal" };
+  /* Verrouillage des créneaux (2026-12-06) : un créneau déjà pointé
+     n'ouvre même plus sa feuille de saisie (le bouton est désactivé,
+     ceci est la garde si l'état du bouton était contourné). Le
+     snack n'est pas un créneau : toujours ouvrable. */
+  if (mealSlotTaken(slot)) { mealSlotLockToast(slot); return; }
+  mealOverlayCtx = { slot, view: view || "habituels", tiles: new Set(), quantite: "Normal", junk: false };
   renderMealOverlay();
   $("#meal-overlay").classList.remove("hidden");
 }
@@ -4075,6 +4169,8 @@ function renderMealOverlay() {
       <span class="meal-instr">Touche tout ce qu'il y avait dans ce repas :</span>
       <div class="meal-tiles">${MEAL_TILES.map(t => `<button class="meal-tile${ctx.tiles.has(t) ? " selected" : ""}" data-meal-tile="${t}">${t}</button>`).join("")}</div>
       <div class="chip-row"><span class="chip-row-label">Quantité :</span>${MEAL_QUANTITES.map(q => `<button class="chip${ctx.quantite === q ? " selected" : ""}" data-meal-quantite="${q}">${q}</button>`).join("")}</div>
+      ${ctx.slot === "snack" ? `<div class="chip-row"><span class="chip-row-label">Type :</span><button class="chip${!ctx.junk ? " selected" : ""}" data-meal-junk="0">Snack</button><button class="chip chip-junk${ctx.junk ? " selected" : ""}" data-meal-junk="1">Junk food</button></div>
+      <span class="meal-instr meal-junk-note">Fritures, snacks industriels, sucreries… : la junk food est tracée comme un écart dans ton historique, sans aucune sanction de points.</span>` : ""}
       <button class="action-btn meal-stamp" id="meal-ov-stamp">Tamponner ce repas</button>`;
     const back = $("#meal-ov-back");
     if (back) back.addEventListener("click", () => { ctx.view = "habituels"; renderMealOverlay(); });
@@ -4087,10 +4183,19 @@ function renderMealOverlay() {
       ctx.quantite = b.dataset.mealQuantite;
       body.querySelectorAll("[data-meal-quantite]").forEach(x => x.classList.toggle("selected", x === b));
     }));
+    /* Bascule junk food (snack seulement, 2026-12-06) : « Snack »
+       par défaut — le geste reste aussi court qu'avant ; un toucher
+       de plus déclare l'écart. Le drapeau ne change AUCUN point :
+       les calories du snack comptent déjà dans le total du jour. */
+    body.querySelectorAll("[data-meal-junk]").forEach(b => b.addEventListener("click", () => {
+      ctx.junk = b.dataset.mealJunk === "1";
+      body.querySelectorAll("[data-meal-junk]").forEach(x => x.classList.toggle("selected", x === b));
+    }));
     $("#meal-ov-stamp").addEventListener("click", () => {
       if (!ctx.tiles.size) { toast("🍽️ Touche au moins un aliment de l'assiette — ou « Rien mangé » si le repas est sauté."); return; }
-      const credit = addMeal({ mode: "autre", slot: ctx.slot, tiles: [...ctx.tiles], quantite: ctx.quantite, potins: 2 });
+      const credit = addMeal({ mode: "autre", slot: ctx.slot, tiles: [...ctx.tiles], quantite: ctx.quantite, junk: ctx.slot === "snack" ? !!ctx.junk : undefined, potins: 2 });
       closeMealOverlay();
+      if (credit === null) { mealSlotLockToast(ctx.slot); return; } // créneau verrouillé entre l'ouverture et le tamponnage
       toast(credit
         ? "🍽️ Repas noté au journal du jour. Le score sera jugé ce soir sur l'ensemble de la journée — résultat demain matin."
         : "🍽️ Repas noté au journal du jour — Potins de saisie épuisés pour aujourd'hui (5 entrées max) : il comptera quand même pour le jugement de ce soir.");
@@ -4107,18 +4212,23 @@ function renderMealOverlay() {
     if (!t) return;
     const credit = addMeal({ mode: "habituel", slot: ctx.slot, template: t.id, templateLabel: t.label, kcal: t.kcal, prot: t.prot, potins: 2 });
     closeMealOverlay();
+    if (credit === null) { mealSlotLockToast(ctx.slot); return; } // créneau verrouillé entre l'ouverture et le tamponnage
     toast(credit
       ? "🍽️ Repas noté au journal du jour. Le score sera jugé ce soir sur l'ensemble de la journée — résultat demain matin."
       : "🍽️ Repas noté au journal du jour — Potins de saisie épuisés pour aujourd'hui (5 entrées max) : il comptera quand même pour le jugement de ce soir.");
   }));
   $("#meal-ov-autre").addEventListener("click", () => { ctx.view = "autre"; renderMealOverlay(); });
   $("#meal-ov-rien").addEventListener("click", () => {
-    addMeal({ mode: "rien", slot: ctx.slot, kcal: 0, prot: 0, potins: 0 });
+    const credit = addMeal({ mode: "rien", slot: ctx.slot, kcal: 0, prot: 0, potins: 0 });
     closeMealOverlay();
+    if (credit === null) { mealSlotLockToast(ctx.slot); return; } // créneau verrouillé entre l'ouverture et le tamponnage
     toast("🍽️ Créneau noté « rien mangé » — il compte comme pointé, sans aucun jugement.");
   });
 }
-$$("#meal-slots [data-meal-slot]").forEach(b => b.addEventListener("click", () => openMealOverlay(b.dataset.mealSlot, "habituels")));
+$$("#meal-slots [data-meal-slot]").forEach(b => b.addEventListener("click", () => {
+  if (mealSlotTaken(b.dataset.mealSlot)) { mealSlotLockToast(b.dataset.mealSlot); return; } // bouton normalement désactivé par renderMealSlots — garde d'accès direct
+  openMealOverlay(b.dataset.mealSlot, "habituels");
+}));
 $("#btn-meal-snack").addEventListener("click", () => openMealOverlay("snack", "autre"));
 /* ── Boisson protéinée : le grammage seul (correction définitive du
    joueur, 2026-12-05) — pas de valeur fixe, pas de calories saisies :
@@ -4154,8 +4264,15 @@ $("#meal-photo").addEventListener("change", async e => {
   let dataUrl;
   try { dataUrl = await resizeImageToDataUrl(file, 1200, 0.8); }
   catch (err) { toast("📷 La photo n'a pas pu être envoyée — réessaie, ou envoie-la directement dans le chat."); return; }
-  const entry = { mode: "photo", slot: currentMealSlot(), portion: null, cran: null, satiety: null, potins: 3 };
+  /* Verrouillage des créneaux (2026-12-06) : le créneau déduit de
+     l'heure est déjà rempli → la photo est REFUSÉE (aucune entrée,
+     aucun input) ; le contrôle vient APRÈS la lecture de l'image
+     pour qu'un fichier illisible garde son toast d'erreur propre. */
+  const photoSlot = currentMealSlot();
+  if (mealSlotTaken(photoSlot)) { mealSlotLockToast(photoSlot); return; }
+  const entry = { mode: "photo", slot: photoSlot, portion: null, cran: null, satiety: null, potins: 3 };
   const credit = addMeal(entry);
+  if (credit === null) { mealSlotLockToast(photoSlot); return; }
   logInput("repas_photo", { mealId: entry.id, photoDataUrl: dataUrl, at: entry.at });
   toast(credit
     ? "📷 Photo reçue ! Elle rejoint le journal du jour : le MJ l'estimera pour le score provisoire, puis pour le jugement de fin de journée."
@@ -4204,6 +4321,14 @@ async function sendMealTicket(file) {
   let dataUrl;
   try { dataUrl = await resizeImageToDataUrl(file, 1200, 0.8); }
   catch (e) { toast("🧾 Cette image n'a pas pu être lue — réessaie avec une autre photo du ticket."); return; }
+  /* Verrouillage des créneaux (2026-12-06) : un ticket vaut repas
+     du créneau déduit de l'heure — si ce créneau est déjà rempli,
+     l'envoi est REFUSÉ (aucun input, aucune entrée P.tickets) pour
+     ne jamais compter le même repas deux fois. Le MJ, en traitant
+     un ticket accepté, écrit l'entrée partagée du créneau dans
+     P.meals (voir INFRA.md) : c'est elle qui verrouille ensuite. */
+  const ticketSlot = currentMealSlot();
+  if (mealSlotTaken(ticketSlot)) { mealSlotLockToast(ticketSlot); return; }
   const ticketId = "t" + Date.now().toString(36) + (ticketSeq++) + Math.random().toString(36).slice(2, 6);
   const at = new Date().toISOString();
   logInput("ticket_repas", { ticketId, photoDataUrl: dataUrl, at });
@@ -11595,6 +11720,16 @@ function playOpening() {
 }
 $("#btn-opening").addEventListener("click", playOpening);
 $("#btn-replay-opening").addEventListener("click", playOpening);
+/* Bouton de pied « Revoir la présentation des onglets » (demande du
+   joueur, 2026-12-06) : relance la scène libre tutoriel, distincte
+   de la scène d'ouverture — même chemin que le rejeu des Archives
+   (playScene), donc disponible même après lecture et épuration de
+   l'accueil. */
+$("#btn-replay-tutorial").addEventListener("click", () => {
+  const entry = (P.readyScenes || []).find(s => s && s.id === "tutoriel-tour-des-ecrans");
+  if (!entry) { toast(`${icon("curtains")} La présentation des onglets n'est pas encore disponible.`); return; }
+  playScene("tutoriel-tour-des-ecrans");
+});
 
 /* Lecture en cours : { kind: "mj", scriptId } pour un script publié,
    { kind: "ready", id } pour un aparté livré (stock ou écrit par le MJ).

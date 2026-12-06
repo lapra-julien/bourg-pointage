@@ -233,6 +233,10 @@ img{image-rendering:auto}
   box-shadow:var(--ds-btn), 0 3px 8px rgba(30,42,68,.25);cursor:pointer;
 }
 .footer-replay-btn:active{transform:translateY(2px);box-shadow:var(--ds-btn-presse), 0 1px 3px rgba(30,42,68,.25)}
+/* Deux boutons de rejeu côte à côte (demande du joueur, 2026-12-06) :
+   scène d'ouverture (MJ.opening) et présentation des onglets
+   (scène libre « tutoriel-tour-des-ecrans »), bien séparés. */
+.footer-replay-row{display:flex;gap:8px;flex-wrap:wrap}
 
 /* ── Accueil : LOGO-titre (choix du joueur, 2026-12-01) + bannière ──
    Le titre texte doré (jugé trop discret) est remplacé par le logo
@@ -435,6 +439,57 @@ img{image-rendering:auto}
 .meal-slot img{height:27px;width:auto;image-rendering:pixelated}
 .meal-slot .meal-slot-sub{font-size:.74rem;font-weight:700;letter-spacing:.2px}
 .meal-slot.done{background:linear-gradient(180deg,#d3ab58,#a97f33);color:#241a04;border-color:#5d4718;box-shadow:inset 0 1px 0 rgba(255,255,255,.45)}
+/* Verrouillage des créneaux (2026-12-06) : un créneau pointé est
+   désactivé — même doré « ✓ pointé », mais sans main cliquable ;
+   le retrait passe par le journal des repas. */
+.meal-slot.locked{cursor:not-allowed}
+.meal-slot:disabled{opacity:1;-webkit-opacity:1}
+/* Journal : mention discrète de source (procuration) et badge
+   « Écart » des snacks junk food (2026-12-06). */
+.meal-journal .meal-src{font-size:.72rem;font-weight:700;color:var(--texte-doux);border:1px solid rgba(32,36,46,.3);border-radius:999px;padding:1px 7px;white-space:nowrap}
+.meal-journal .meal-junk-badge{font-size:.72rem;font-weight:800;color:#fff;background:var(--terre-cuite,#C96F4A);border-radius:999px;padding:2px 8px;white-space:nowrap;letter-spacing:.2px}
+.meal-junk-note{font-size:.84rem;font-weight:500;color:var(--texte-doux)}
+/* Détail analysé d'une entrée partagée (produits d'une photo ou
+   d'un ticket analysés par procuration, 2026-12-06) : bloc pleine
+   largeur sous la ligne de l'entrée, mêmes lignes produits que le
+   résultat d'un ticket traité dans l'appli (.ticket-items). */
+.meal-journal .meal-detail{flex-basis:100%;min-width:0}
+.meal-journal .meal-detail .ticket-items{margin:4px 0 2px;font-size:.88rem}
+/* ── Hiérarchie visuelle des cartes Repas (SPEC VALIDÉE par le
+   joueur, 2026-12-06) : la carte d'ACTION « Repas » (#card-plante)
+   est la vedette de l'écran — bordure épaisse dorée/laiton (langage
+   de l'écran Pointeuse), ombre portée qui la soulève de la page,
+   fond plus riche, chaud et légèrement texturé, titre plus grand
+   (boutons Photo/Ticket inchangés). Les deux cartes d'INFORMATION
+   (« Journal des repas du jour » et « Score provisoire ») sont en
+   retrait : fond plus pâle, bordure fine et discrète, AUCUNE ombre,
+   titres plus petits, texte en gris plus doux. Contenu et ordre
+   inchangés ; palette de la Bible (§ gabarit « Carte Repas S6 »).
+   → Amendement de la Bible Graphique à porter par l'agent
+   principal (signalé dans le rapport de la passe). ── */
+#card-plante{
+  background:
+    repeating-linear-gradient(45deg, rgba(201,162,39,.05) 0 10px, rgba(201,162,39,0) 10px 20px),
+    linear-gradient(180deg,#FFFDF4,#FBEFD2);
+}
+/* Sur l'écran des saisies, la peau laiton S6 (#screen-saisies
+   .saisie-card : fond chaud à rivets) reste la texture de fond ;
+   la règle ci-dessous, plus spécifique, impose la bordure dorée
+   foncé et l'ombre portée qui soulève la carte. Hors saisies
+   (panneau déplacé dans un lieu), elle s'applique telle quelle. */
+#card-plante, #screen-saisies #card-plante{
+  border:3px solid var(--dore-fonce);
+  box-shadow:inset 0 0 0 2px #ecd69c, inset 0 0 0 5px rgba(122,92,30,.5), 0 0 0 2px rgba(201,162,39,.35), 0 12px 26px rgba(30,20,5,.50);
+}
+#card-plante h3{font-size:1.38rem}
+#card-meal-journal, #provisional-card{
+  background:#FBF8EE;
+  border:1px solid rgba(30,42,68,.20);
+  box-shadow:none;
+  padding:12px 14px;
+  color:var(--texte-doux);
+}
+#card-meal-journal h3, #provisional-card h3{font-size:1.02rem;color:var(--texte-doux);margin-bottom:7px}
 .meal-quickrow{display:flex;justify-content:center;align-items:center;gap:30px;margin-top:9px}
 .meal-quick{display:block;margin:0;padding:2px 6px;background:none;border:none;cursor:pointer;color:var(--texte-doux);font-size:.94rem;font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .meal-rowbtn{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;background:#fdf6dc;border:2px solid #8a6a2f;color:#4a3a14;border-radius:12px;padding:13px 12px;margin:7px 0;font-size:1rem;font-weight:700;text-align:left;cursor:pointer}
@@ -457,6 +512,13 @@ img{image-rendering:auto}
 .prov-line{margin:6px 0;font-size:.95rem}
 .prov-sub{opacity:.75;font-size:.82rem}
 .prov-note{font-weight:700}
+/* Score provisoire déroulable (2026-12-06) : ligne de synthèse +
+   bouton « Détail », détail masqué quand replié — même patron que
+   la section Tickets repliable (.ticket-fold-*). */
+.prov-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.prov-summary{margin:2px 0}
+.prov-fold-btn{display:flex;align-items:center;gap:5px;background:none;border:none;padding:2px 4px;margin:0;cursor:pointer;font:inherit;font-size:.88rem;font-weight:700;color:inherit;white-space:nowrap}
+.prov-detail[hidden]{display:none}
 /* Carte « Résultats d'hier » de l'accueil : SUPPRIMÉE le 2026-12-06
    (épuration de l'accueil, décision du joueur) — styles retirés
    avec l'élément ; les données P.dayResults subsistent pour
