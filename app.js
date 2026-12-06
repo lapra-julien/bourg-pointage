@@ -1619,7 +1619,6 @@ function renderHome() {
   renderDepartureCard();
   renderArrivalCard();
   renderSceneCard(); // SCÈNES LIBRES (2026-12-06) : carte des scènes déposées non regardées (intro, tutoriel…)
-  renderScenePinnedCard(); // EXCEPTION (2026-12-06) : relecture permanente de l'intro (keepOnHome) — voir renderScenePinnedCard
   renderBilanFocus(); // pas de carte bilan sur l'accueil : le signal est le stand sur la place (2026-12-05)
   renderMailboxCard();
   renderEventBanner();
@@ -8908,10 +8907,13 @@ function playArrival(id) {
    tant qu'une entrée n'est pas regardée ; à la fin de la lecture,
    watched=true + souvenir P.watched {scene: true} — et la carte
    DISPARAÎT (épuration de l'accueil, décision du joueur du
-   2026-12-06). Rejeu depuis les Archives (ruban « 🎬 Scène »).
-   EXCEPTION : `keepOnHome: true` (scène d'introduction) garde une
-   carte de rejeu PERMANENTE sur l'accueil — voir
-   renderScenePinnedCard. Le script peut porter `okubaSet`
+   2026-12-06). Rejeu depuis les Archives (ruban « 🎬 Scène ») et,
+   pour l'intro, par le bouton du bas « Revoir la scène
+   d'ouverture ». (L'exception `keepOnHome` — carte de rejeu
+   permanente de l'intro sur l'accueil — a été RÉVOQUÉE par le
+   joueur le 2026-12-06 au soir : la carte encombrait et faisait
+   doublon ; le champ reste présent sur l'entrée mais n'a plus
+   aucun effet.) Le script peut porter `okubaSet`
    ("classique" | "sport") — voir OKUBA_SETS —, `frozenCast`
    (sprites figés des présentateurs — voir sceneFrozenCast) et
    ses lignes des champs `bg` (fond de scène) : voir le lecteur. */
@@ -8941,42 +8943,6 @@ function renderSceneCard() {
     <button class="action-btn aa-btn" id="btn-start-scene">Regarder</button>`;
   card.classList.remove("hidden");
   card.querySelector("#btn-start-scene").addEventListener("click", () => playScene(s.id));
-}
-/* EXCEPTION À L'ÉPURATION (précision du joueur, 2026-12-06) : une
-   scène libre portant `keepOnHome: true` sur son entrée — la scène
-   d'INTRODUCTION — garde EN PERMANENCE son option de relecture
-   sur l'accueil, même après visionnage : elle ne disparaît
-   jamais. Carte dédiée (#home-scene-pinned-card, juste sous la
-   carte des scènes à regarder) : affichée dès que l'entrée est
-   regardée et non archivée, avec un bouton de rejeu. Le champ est
-   explicite sur l'entrée (aucun cas spécial sur l'id) ; la scène
-   tutoriel, sans ce champ, suit la règle générale. */
-function scenePinnedEntry() {
-  return (P.readyScenes || []).find(s => s && s.keepOnHome === true && s.watched && !readyEntryArchived(s)) || null;
-}
-function ensureScenePinnedContainer() {
-  let el = $("#home-scene-pinned-card");
-  if (el) return el;
-  el = document.createElement("div");
-  el.id = "home-scene-pinned-card";
-  el.className = "home-aparte-card home-scene-card hidden";
-  el.setAttribute("aria-label", "Scène à revoir");
-  const anchor = $("#home-scene-card") || $("#home-arrival-card") || $("#home-departure-card");
-  if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(el, anchor.nextSibling);
-  else { const home = $("#screen-home"); if (home) home.appendChild(el); }
-  return el;
-}
-function renderScenePinnedCard() {
-  if (!P || !MJ) return;
-  const card = ensureScenePinnedContainer();
-  const s = scenePinnedEntry();
-  if (!s) { card.classList.add("hidden"); card.innerHTML = ""; return; }
-  card.innerHTML = `
-    <span class="aa-emoji">🎬</span>
-    <span class="aa-text"><strong>${s.title || "Scène d'introduction"}</strong><small>${s.kindLabel || "Scène"} — elle reste ici : à revoir quand tu veux.</small></span>
-    <button class="action-btn aa-btn" id="btn-replay-scene-pinned">Revoir la scène</button>`;
-  card.classList.remove("hidden");
-  card.querySelector("#btn-replay-scene-pinned").addEventListener("click", () => playScene(s.id));
 }
 function playScene(id) {
   const entry = (P.readyScenes || []).find(s => s && s.id === id);
