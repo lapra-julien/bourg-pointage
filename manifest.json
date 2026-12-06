@@ -3,7 +3,7 @@
   "short_name": "Bourg Pointage",
   "start_url": ".",
   "display": "standalone",
-  "background_color": "#f6ead2",
+  "background_color": "#ffffff",
   "theme_color": "#2e3a52",
   "icons": [
     {
