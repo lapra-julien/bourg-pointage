@@ -1,0 +1,199 @@
+/* ════════════════════════════════════════════════════════════
+   BOURG POINTAGE — Aventure du Dojo (styles du module séparé)
+   Palette Bible Graphique : crème #FAF5E9, bleu nuit #1E2A44,
+   doré #C9A227, terre cuite #C96F4A. Textes courts « jeu » en
+   DotGothic16 (déjà chargée par index.html).
+   ════════════════════════════════════════════════════════════ */
+
+/* ── Bouton d'accès dans l'onglet Dojo (design validé) ── */
+.dj-access {
+  display: flex; align-items: center; gap: 12px;
+  width: 100%; margin: 14px 0 4px; padding: 12px 14px;
+  background: linear-gradient(180deg, #22335C, #1A2748);
+  border: 3px solid #C9A227; border-radius: 18px;
+  box-shadow: inset 0 0 0 2px rgba(250,245,233,0.25), 0 3px 10px rgba(20,27,46,0.35);
+  cursor: pointer; text-align: left; color: #FAF5E9;
+}
+.dj-access:active { transform: scale(0.99); }
+.dj-access-seal { width: 74px; height: 74px; flex: 0 0 auto; }
+.dj-access-main { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.dj-access-title {
+  font-family: "DotGothic16", sans-serif; font-size: 21px; letter-spacing: 1px;
+  color: #FFF7E0; text-shadow: 2px 2px 0 #7A5408, -1px -1px 0 #7A5408, 1px -1px 0 #7A5408, -1px 1px 0 #7A5408;
+}
+.dj-access-sub { font-family: "DotGothic16", sans-serif; font-size: 14px; color: #E8B93B; }
+.dj-access-boules { display: flex; gap: 4px; margin-top: 4px; }
+.dj-access-enter {
+  flex: 0 0 auto; background: #D9A82E; color: #2A1F05; font-weight: 700;
+  border-radius: 999px; padding: 9px 14px; font-size: 15px;
+  box-shadow: 0 2px 0 #8A6A14;
+}
+.dj-boule { width: 26px; height: 26px; filter: grayscale(0.85) brightness(0.42); opacity: 0.85; }
+.dj-boule.lit { filter: none; opacity: 1; }
+.dj-boules { display: flex; gap: 3px; align-items: center; }
+.dj-boules.mini .dj-boule { width: 20px; height: 20px; }
+
+/* ── Écran du module ── */
+#screen-dojo-aventure { background: #141E36; color: #FAF5E9; min-height: 100%; }
+.dj-wrap { max-width: 560px; margin: 0 auto; padding: 10px 12px 28px; }
+.dj-head { display: flex; align-items: center; gap: 10px; padding: 4px 0 10px; }
+.dj-back {
+  background: none; border: none; color: #FAF5E9; font-size: 17px; cursor: pointer;
+  font-family: "DotGothic16", sans-serif; padding: 4px 2px;
+}
+.dj-head-title { font-family: "DotGothic16", sans-serif; font-size: 18px; flex: 1 1 auto; }
+.dj-titre-img img { width: 100%; border-radius: 14px; display: block; }
+.dj-title-row { display: flex; gap: 8px; margin-top: 10px; }
+.dj-title-row .dj-btn { flex: 1; }
+.dj-done-note, .dj-start-note {
+  background: #FAF5E9; color: #1E2A44; border-radius: 12px; padding: 12px 14px;
+  margin-top: 12px; line-height: 1.5; font-size: 15px;
+}
+
+/* Boutons génériques du module */
+.dj-btn {
+  display: block; width: 100%; margin-top: 10px; padding: 12px 14px;
+  background: #2C3D66; color: #FAF5E9; border: 2px solid rgba(250,245,233,0.25);
+  border-radius: 12px; font-size: 16px; cursor: pointer; text-align: center;
+}
+.dj-btn-main { background: #D9A82E; color: #2A1F05; font-weight: 700; border-color: #8A6A14; }
+.dj-btn-warn { background: #4A2C28; }
+.dj-btn-danger { background: #3A2320; color: #E8A090; }
+.dj-btn:active { transform: scale(0.99); }
+
+/* Mode test */
+.dj-test-box {
+  margin-top: 16px; padding: 12px 14px; border: 2px dashed rgba(250,245,233,0.35);
+  border-radius: 12px; color: rgba(250,245,233,0.85); font-size: 14px;
+}
+.dj-test-title { font-family: "DotGothic16", sans-serif; font-size: 15px; margin-bottom: 4px; color: #FAF5E9; }
+.dj-test-line { line-height: 1.5; }
+.dj-test-badge {
+  background: #C96F4A; color: #fff; border-radius: 6px; padding: 1px 6px;
+  font-size: 11px; font-weight: 700; vertical-align: middle;
+}
+
+/* ── Écran de jeu ── */
+.dj-hud {
+  background: #FAF5E9; color: #1E2A44; border-radius: 12px; padding: 10px 14px;
+  font-size: 15px;
+}
+.dj-hud-line { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.dj-hud-line + .dj-hud-line { margin-top: 6px; }
+.dj-pvbar {
+  flex: 1 1 auto; height: 12px; background: #3A3A3A; border-radius: 999px;
+  overflow: hidden; display: inline-block; min-width: 90px;
+}
+.dj-pvfill { display: block; height: 100%; background: #7FB069; border-radius: 999px; }
+.dj-pvfill.enemy { background: #C0392B; }
+.dj-mapzone { position: relative; margin-top: 10px; }
+#dj-canvas {
+  width: 100%; height: auto; display: block; border-radius: 10px;
+  background: #0D1526; touch-action: none;
+}
+#dj-minimap {
+  position: absolute; top: 8px; right: 8px; width: 92px; height: 92px;
+  border: 2px solid rgba(250,245,233,0.6); border-radius: 8px; background: #0D1526;
+}
+.dj-viewbtn {
+  position: absolute; bottom: 8px; right: 8px; padding: 7px 12px;
+  background: rgba(30,42,68,0.92); color: #FAF5E9; border: 2px solid #C9A227;
+  border-radius: 999px; font-size: 13px; cursor: pointer;
+}
+.dj-viewbtn.dj-recenter { right: auto; left: 8px; }
+.dj-roomcard {
+  background: #FAF5E9; color: #1E2A44; border-radius: 12px; padding: 12px 14px;
+  margin-top: 10px; line-height: 1.5; font-size: 15px;
+}
+.dj-room-title { font-family: "DotGothic16", sans-serif; font-size: 16px; margin-bottom: 4px; }
+.dj-roomcard .dj-btn { margin-top: 8px; }
+.dj-controls { display: flex; gap: 14px; margin-top: 14px; align-items: flex-start; }
+.dj-dpad {
+  display: grid; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(3, 52px);
+  flex: 0 0 auto;
+}
+.dj-dp {
+  background: #2C3D66; color: #FAF5E9; border: 2px solid rgba(250,245,233,0.3);
+  font-size: 19px; cursor: pointer;
+}
+.dj-dp[data-dir="0,-1"] { grid-area: 1 / 2; border-radius: 12px 12px 0 0; }
+.dj-dp[data-dir="-1,0"] { grid-area: 2 / 1; border-radius: 12px 0 0 12px; }
+.dj-dp[data-dir="1,0"] { grid-area: 2 / 3; border-radius: 0 12px 12px 0; }
+.dj-dp[data-dir="0,1"] { grid-area: 3 / 2; border-radius: 0 0 12px 12px; }
+.dj-sidebtns { flex: 1 1 auto; }
+.dj-sidebtns .dj-btn:first-child { margin-top: 0; }
+
+/* ── Écran de combat ── */
+.dj-rank-pill {
+  display: inline-block; background: #7C2D22; color: #FAF5E9; border-radius: 999px;
+  padding: 6px 16px; font-family: "DotGothic16", sans-serif; font-size: 15px; margin: 2px 0 10px;
+}
+.dj-combat-stage {
+  position: relative; border-radius: 12px; overflow: hidden; min-height: 320px;
+  background-size: cover; background-position: center; border: 3px solid #101828;
+}
+.dj-enemy-card {
+  position: absolute; top: 10px; left: 10px; background: rgba(16,22,40,0.88);
+  color: #FAF5E9; border-radius: 10px; padding: 8px 12px; font-size: 14px; min-width: 170px;
+}
+.dj-enemy-sprite {
+  position: absolute; left: 50%; top: 55%; transform: translate(-50%, -50%);
+  width: 150px; height: 150px; image-rendering: pixelated;
+}
+.dj-team-bar {
+  display: flex; align-items: center; gap: 10px; background: #1E2A44;
+  border: 2px solid rgba(250,245,233,0.25); border-radius: 12px; padding: 8px 12px;
+  margin-top: 10px; font-size: 14px; line-height: 1.4;
+}
+.dj-team-sprite { width: 40px; height: 40px; image-rendering: pixelated; }
+.dj-combat-log {
+  background: #FAF5E9; color: #1E2A44; border-radius: 12px; padding: 12px 14px;
+  margin-top: 10px; line-height: 1.55; font-size: 15px;
+}
+.dj-combat-title { font-family: "DotGothic16", sans-serif; font-size: 16px; margin-bottom: 6px; }
+.dj-combat-verdict { font-family: "DotGothic16", sans-serif; font-size: 19px; margin-top: 8px; color: #7A5408; }
+.dj-combat-verdict.defaite { color: #A03024; }
+.dj-combat-note { margin-top: 8px; font-size: 13px; color: #5A6478; }
+
+/* ── Panneaux (journal, sceaux) et scènes ── */
+#dj-panel, #dj-scene {
+  position: fixed; inset: 0; background: rgba(10, 14, 26, 0.82);
+  z-index: 400; overflow-y: auto; padding: 18px 12px 30px;
+}
+.dj-panel-box {
+  max-width: 560px; margin: 0 auto; background: #FAF5E9; color: #1E2A44;
+  border-radius: 14px; padding: 16px;
+}
+.dj-panel-title { font-family: "DotGothic16", sans-serif; font-size: 19px; margin-bottom: 8px; }
+.dj-panel-sub { font-family: "DotGothic16", sans-serif; font-size: 15px; margin: 14px 0 6px; color: #7A5408; }
+.dj-panel-note { font-size: 13px; color: #5A6478; margin-top: 10px; line-height: 1.5; }
+.dj-journal-entry { padding: 7px 0; border-bottom: 1px solid rgba(30,42,68,0.12); font-size: 14px; line-height: 1.5; }
+.dj-journal-tag {
+  background: #1E2A44; color: #FAF5E9; border-radius: 6px; padding: 1px 7px;
+  font-size: 12px; font-family: "DotGothic16", sans-serif;
+}
+.dj-journal-empty { font-size: 14px; color: #5A6478; padding: 8px 0; }
+.dj-fragment { background: #FFF9EA; border: 2px solid #C9A227; border-radius: 10px; padding: 10px 12px; margin-top: 8px; }
+.dj-fragment-title { font-family: "DotGothic16", sans-serif; font-size: 15px; margin-bottom: 4px; }
+.dj-fragment-text p { margin: 4px 0; font-size: 14px; line-height: 1.55; font-style: italic; }
+.dj-sceaux-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 12px; }
+.dj-sceau { text-align: center; font-size: 13px; font-family: "DotGothic16", sans-serif; }
+.dj-sceau img { width: 100%; max-width: 110px; }
+.dj-sceau.off img { filter: grayscale(1) brightness(0.5); opacity: 0.6; }
+.dj-scene-box { max-width: 560px; margin: 0 auto; cursor: pointer; }
+.dj-scene-img { width: 100%; border-radius: 14px; display: block; }
+.dj-scene-text {
+  background: #FAF5E9; color: #1E2A44; border-radius: 12px; padding: 14px 16px; margin-top: 10px;
+}
+.dj-scene-speaker { font-family: "DotGothic16", sans-serif; font-size: 16px; color: #7A5408; margin-bottom: 4px; }
+.dj-scene-line { font-size: 16px; line-height: 1.6; min-height: 52px; }
+.dj-scene-next { font-size: 12px; color: #8A94A8; text-align: right; margin-top: 6px; }
+.dj-ceremony {
+  max-width: 560px; margin: 0 auto; background: #FAF5E9; color: #1E2A44;
+  border-radius: 14px; padding: 20px 16px; text-align: center;
+}
+.dj-ceremony-ball { width: 150px; height: 150px; }
+.dj-ceremony-title { font-family: "DotGothic16", sans-serif; font-size: 21px; margin: 8px 0; }
+.dj-ceremony-text { font-size: 15px; line-height: 1.55; margin: 8px 0; }
+.dj-ceremony-quote { font-size: 15px; line-height: 1.55; font-style: italic; margin: 10px 0; color: #5A4632; }
+.dj-ceremony-seal { width: 110px; height: 110px; margin-top: 6px; }
