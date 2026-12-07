@@ -692,26 +692,36 @@
       }
     }
     // Marqueur de la salle objectif : LE SPRITE DE LA BOULE du
-    // dojo en cours (demande du joueur, 2026-12-07 — « Mets y
+    // dojo en cours (demandes du joueur, 2026-12-07 — « Mets y
     // directement le sprite de la boule de cristal du donjon
-    // concerné », à la place des étoiles dorées). Visible même
-    // dans le noir (c'est le but connu dès le départ), avec un
-    // halo doré pulsant pour rester lisible sur le fond sombre ;
-    // tant que l'image charge, repli sur l'ancienne étincelle.
-    if (!run.gardienDefait) {
+    // concerné », à la place des étoiles dorées ; puis « Ce
+    // sprite aussi doit être remplacé par la dragon ball » pour
+    // le socle de pierre de la tuile objectif, qui restait vide).
+    // La Boule est donc dessinée PARTOUT où l'objectif apparaît :
+    // pièce sombre → la Boule luit dans le noir avec un halo doré
+    // pulsant (le but est connu dès le départ) ; pièce allumée →
+    // la Boule repose sur le socle de la tuile, y compris après
+    // la chute du Gardien (elle attend qu'on vienne la prendre).
+    // Tant que l'image charge, repli sur l'ancienne étincelle
+    // dans le noir seulement (le socle seul suffit en pleine
+    // lumière).
+    {
       const p = DojoGen.rc(size, map.objectif);
-      const cxp = X(p.c) + cell / 2, cyp = Y(p.r) + cell / 2;
+      const litObj = !!run.lit[map.objectif];
+      const cxp = X(p.c) + cell / 2, cyp = Y(p.r) + cell * (litObj ? 0.42 : 0.5);
       const tw = 0.6 + 0.4 * Math.sin((o.t || 0) / 350);
       const bim = loadBoule(map.n);
       if (bim.complete && bim.naturalWidth) {
-        const halo = ctx.createRadialGradient(cxp, cyp, cell * 0.05, cxp, cyp, cell * 0.52);
-        halo.addColorStop(0, "rgba(255,190,60," + (0.34 + 0.18 * tw) + ")");
-        halo.addColorStop(1, "rgba(255,190,60,0)");
-        ctx.fillStyle = halo;
-        ctx.fillRect(cxp - cell * 0.55, cyp - cell * 0.55, cell * 1.1, cell * 1.1);
-        const bs = cell * (0.62 + 0.05 * tw);
+        if (!litObj) {
+          const halo = ctx.createRadialGradient(cxp, cyp, cell * 0.05, cxp, cyp, cell * 0.52);
+          halo.addColorStop(0, "rgba(255,190,60," + (0.34 + 0.18 * tw) + ")");
+          halo.addColorStop(1, "rgba(255,190,60,0)");
+          ctx.fillStyle = halo;
+          ctx.fillRect(cxp - cell * 0.55, cyp - cell * 0.55, cell * 1.1, cell * 1.1);
+        }
+        const bs = cell * (litObj ? 0.5 : 0.62) * (1 + 0.04 * tw);
         ctx.drawImage(bim, cxp - bs / 2, cyp - bs / 2, bs, bs);
-      } else {
+      } else if (!litObj) {
         ctx.fillStyle = "rgba(255,205,60," + (0.55 + 0.35 * tw) + ")";
         ctx.font = Math.floor(cell * 0.34) + "px sans-serif";
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
