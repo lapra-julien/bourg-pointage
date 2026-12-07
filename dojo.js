@@ -343,6 +343,17 @@
     const body = $id("lieu-body");
     if (body) new MutationObserver(function () { injectButton(); }).observe(body, { childList: true });
     setInterval(injectButton, 1500);
+    setInterval(releaseScrollLock, 1000);
+  }
+  // Filet de sécurité (bug signalé le 2026-12-07 : « en revenant au
+  // village, je n'arrive plus à scroller ») — le verrou de défilement du
+  // plein écran (body.dj-open) doit sauter dès que le module n'est plus
+  // affiché, QUELLE QUE SOIT la sortie empruntée (boutons du module,
+  // navigation de l'appli, retour système…). Vérifié chaque seconde.
+  function releaseScrollLock() {
+    const sec = $id("screen-dojo-aventure");
+    if (sec && sec.classList.contains("hidden")) document.body.classList.remove("dj-open");
+    else if (!sec) document.body.classList.remove("dj-open");
   }
 
   /* ── Ouverture / fermeture du module ─────────────────────────── */
@@ -363,6 +374,7 @@
     if (S.run) renderGame(); else renderTitle();
   }
   function showScreenSafe(name) {
+    if (name !== "dojo-aventure") document.body.classList.remove("dj-open");
     if (typeof showScreen === "function") showScreen(name);
     else {
       $$(".screen").forEach(function (s) { s.classList.add("hidden"); });
