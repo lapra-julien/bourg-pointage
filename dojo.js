@@ -156,8 +156,10 @@
     for (const k of Object.keys(f)) if (S[k] === undefined) S[k] = f[k];
     // Mode test SUPPRIMÉ (décision du joueur, 2026-12-07) : si un
     // ancien bloc de test subsiste dans l'état, il est purgé ici —
-    // photos de test retirées de la Galerie (tombstones posés),
-    // Potins gagnés en test débités, épreuve de test abandonnée.
+    // photos de test retirées de la Galerie (tombstones posés) et
+    // épreuve de test abandonnée. Les Potins ne sont PAS touchés :
+    // le solde du joueur a déjà été régularisé à la main le
+    // 2026-12-07, un débit automatique risquerait un double retrait.
     if (S.test) {
       const t = S.test;
       if (typeof P !== "undefined" && P) {
@@ -165,9 +167,6 @@
           if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = [];
           P.gallery = P.gallery.filter(function (g) { return !g || t.galleryIds.indexOf(g.id) < 0; });
           t.galleryIds.forEach(function (id) { if (P.galleryDeleted.indexOf(id) < 0) P.galleryDeleted.push(id); });
-        }
-        if (t.potinsGagnes > 0 && typeof P.potins === "number") {
-          P.potins = Math.max(0, P.potins - t.potinsGagnes);
         }
       }
       if (S.run && S.run.test) S.run = null;
