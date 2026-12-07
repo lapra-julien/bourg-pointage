@@ -1665,14 +1665,19 @@ function renderHome() {
 }
 /* ── TRACE DE VIE (immersion, choix du joueur 2026-12-04, idée 8) :
    un petit mot épinglé sur l'accueil, en écho à la vie du village —
-   retour de mission récent s'il y en a un (équipe + titre réels),
-   sinon une scène de vie quotidienne d'un résident, stable pour la
+   une scène de vie quotidienne d'un résident, stable pour la
    journée (hash de la date de jeu). Aucune donnée de jeu secrète :
-   que des faits publics du village. ÉPURATION (2026-12-06) :
-   l'avis de retour ne s'affiche que tant que l'histoire de la
-   mission n'a pas été consultée (voir storyConsulted plus bas) —
-   l'histoire reste relisible à la Galerie des missions / aux
-   Archives, comme les autres contenus épurés. ── */
+   que des faits publics du village.
+   AVIS DE RETOUR DE MISSION SUPPRIMÉS (décision du joueur,
+   2026-12-07, trois versions) : la trace affichait autrefois, en
+   priorité, un avis « <équipe> sont rentrés de la mission… — le
+   village en parle encore » pour la dernière mission récupérée.
+   Le joueur a choisi la suppression complète : ces avis ne sont
+   plus ni affichés ni générés (le branchement qui les composait
+   est retiré). Les missions se terminent normalement —
+   récompenses, retours des résidents, histoires de mission
+   relisibles à la Galerie / aux Archives : seul l'encart de
+   notification disparaît. ── */
 function renderLifeTrace() {
   const box = $("#home-life-trace");
   if (!box || !P || !MJ) return;
@@ -1681,24 +1686,7 @@ function renderLifeTrace() {
   const gd = todayStr();
   let h = 0; for (const c of gd) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   let text = null, rid = null;
-  const claimed = (P.claimedMissions || []).slice(-1)[0];
-  const st = claimed && P.missions ? P.missions[claimed] : null;
-  const m = claimed ? (MJ.missions || []).find(x => x.id === claimed) : null;
-  /* ÉPURATION (2026-12-06) : si la mission a une histoire et que le
-     joueur l'a déjà consultée (pop-up d'histoire montrée,
-     P.missionStorySeen), l'avis de retour a fait son office — la
-     trace retombe sur la scène de vie du jour. Sans histoire, il
-     n'y a rien à consulter : l'avis reste, comme avant. */
-  const storyConsulted = !!(claimed && missionStory(claimed)
-    && Array.isArray(P.missionStorySeen) && P.missionStorySeen.includes(claimed));
-  if (st && m && !storyConsulted && Array.isArray(st.team) && st.team.length && st.endsAt && (Date.now() - new Date(st.endsAt).getTime()) < 3 * 864e5) {
-    const names = st.team.map(id => residentById(id)?.name).filter(Boolean);
-    if (names.length) {
-      rid = st.team[0];
-      text = `${names.join(" et ")} ${names.length > 1 ? "sont rentrés" : "est rentré"} de la mission « ${m.title} » — le village en parle encore.`;
-    }
-  }
-  if (!text) {
+  {
     const r = residents[h % residents.length]; rid = r.id;
     const pool = [
       `${r.name} a arrosé les fleurs de la place ce matin.`,
