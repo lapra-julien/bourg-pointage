@@ -77,18 +77,6 @@ body.dj-open { overflow: hidden; }
 .dj-btn-danger { background: #3A2320; color: #E8A090; }
 .dj-btn:active { transform: scale(0.99); }
 
-/* Mode test */
-.dj-test-box {
-  margin-top: 16px; padding: 12px 14px; border: 2px dashed rgba(250,245,233,0.35);
-  border-radius: 12px; color: rgba(250,245,233,0.85); font-size: 14px;
-}
-.dj-test-title { font-family: "DotGothic16", sans-serif; font-size: 15px; margin-bottom: 4px; color: #FAF5E9; }
-.dj-test-line { line-height: 1.5; }
-.dj-test-badge {
-  background: #C96F4A; color: #fff; border-radius: 6px; padding: 1px 6px;
-  font-size: 11px; font-weight: 700; vertical-align: middle;
-}
-
 /* ── Écran de jeu ── */
 .dj-hud {
   background: #FAF5E9; color: #1E2A44; border-radius: 12px; padding: 10px 14px;

@@ -137,7 +137,6 @@
       v: 1, updatedAt: 0, seenIntro: false,
       reserve: 0, boules: [], journal: [], fragments: [],
       run: null,
-      test: { active: false, stock: 0, boules: [], potinsGagnes: 0, galleryIds: [] },
       sagaDone: false, courrousingeArrivalRequested: false,
       stats: { epreuves: 0, combats: 0, coffres: 0 }
     };
@@ -155,7 +154,28 @@
     // Filets de forme (anciennes versions du bloc, champs manquants)
     const f = freshState();
     for (const k of Object.keys(f)) if (S[k] === undefined) S[k] = f[k];
-    if (!S.test) S.test = f.test;
+    // Mode test SUPPRIMÉ (décision du joueur, 2026-12-07) : si un
+    // ancien bloc de test subsiste dans l'état, il est purgé ici —
+    // photos de test retirées de la Galerie (tombstones posés),
+    // Potins gagnés en test débités, épreuve de test abandonnée.
+    if (S.test) {
+      const t = S.test;
+      if (typeof P !== "undefined" && P) {
+        if (Array.isArray(P.gallery) && Array.isArray(t.galleryIds) && t.galleryIds.length) {
+          if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = [];
+          P.gallery = P.gallery.filter(function (g) { return !g || t.galleryIds.indexOf(g.id) < 0; });
+          t.galleryIds.forEach(function (id) { if (P.galleryDeleted.indexOf(id) < 0) P.galleryDeleted.push(id); });
+        }
+        if (t.potinsGagnes > 0 && typeof P.potins === "number") {
+          P.potins = Math.max(0, P.potins - t.potinsGagnes);
+        }
+      }
+      if (S.run && S.run.test) S.run = null;
+      delete S.test;
+      if (typeof P !== "undefined" && P) P.dojo = S;
+      persist();
+      return;
+    }
     if (typeof P !== "undefined" && P) P.dojo = S;
   }
   function persist() {
@@ -177,17 +197,18 @@
   function runPvMax() { return teamStats().pvMax + (S.run ? S.run.pvMaxBonus : 0); }
   function runForce() { return teamStats().force + (S.run ? S.run.forceBonus : 0); }
   function activeStock() {
-    if (S.run && S.run.test) return S.test.stock;
     return S.reserve;
   }
   function spendPoints(n) {
-    if (S.run && S.run.test) S.test.stock = Math.max(0, S.test.stock - n);
-    else S.reserve = Math.max(0, S.reserve - n);
+    S.reserve = Math.max(0, S.reserve - n);
   }
   function gainPoints(n) {
-    if (S.run && S.run.test) S.test.stock += n;
-    else S.reserve += n;
+    S.reserve += n;
   }
+  // Explication affichée à chaque déplacement refusé faute de
+  // points (demande du joueur, 2026-12-07) : les points se gagnent
+  // dans la vraie vie, à la salle de sport.
+  const NO_POINTS_HINT = "Les points d'exploration se gagnent dans la vraie vie : chaque séance de sport pointée à la Pointeuse (bouton Effort) en rapporte 1.";
   // Synchronise l'équipe de l'épreuve avec les fiches residents :
   // un arrivant Combat rejoint immédiatement (+30 PV courants de
   // fraîcheur ; si l'équipe grandit, +30 PV max et +6 Force via le
@@ -247,7 +268,7 @@
       '<button type="button" class="dj-btn" id="dj-btn-journal">Journal d\'expédition</button>' +
       '<button type="button" class="dj-btn" id="dj-btn-sceaux">Mur des sceaux</button>' +
       "</div>" +
-      '<div id="dj-test-zone"></div>' +
+
       "</div>" +
       // Vue JEU
       '<div id="dj-view-game" class="hidden">' +
@@ -394,7 +415,7 @@
 
   /* ── Écran titre ─────────────────────────────────────────────── */
   function nextDojoNumber() {
-    const done = S.test.active ? S.test.boules : S.boules;
+    const done = S.boules;
     for (let n = 1; n <= 7; n++) if (done.indexOf(n) < 0) return n;
     return 8;
   }
@@ -410,91 +431,32 @@
     if (S.sagaDone) {
       h = '<div class="dj-done-note">Les sept Boules ont été réunies. Courrousinge vit au village, et le dojo ouvre à l\'aube.<br>Le mur des sceaux et le journal gardent la mémoire des épreuves.</div>';
     } else if (S.run) {
-      h = '<button type="button" class="dj-btn dj-btn-main" id="dj-btn-continue">Continuer l\'épreuve ' + S.run.dojo + (S.run.test ? " (test)" : "") + "</button>" +
+      h = '<button type="button" class="dj-btn dj-btn-main" id="dj-btn-continue">Continuer l\'épreuve ' + S.run.dojo + "</button>" +
         '<button type="button" class="dj-btn dj-btn-warn" id="dj-btn-abandon">Abandonner l\'épreuve en cours</button>';
     } else {
       const n = nextDojoNumber();
       if (n <= 7) {
         h = '<button type="button" class="dj-btn dj-btn-main" id="dj-btn-start">Commencer l\'épreuve ' + n + " — Boule à " + n + " étoile" + (n > 1 ? "s" : "") + "</button>" +
           '<div class="dj-start-note">Équipe : ' + (teamResidents().map(function (r) { return r.name; }).join(", ") || "—") +
-          " · Points d'exploration : " + (S.test.active ? S.test.stock + " (test)" : S.reserve) + "</div>";
+          " · Points d'exploration : " + S.reserve + "</div>";
       }
     }
     act.innerHTML = h;
     const start = $id("dj-btn-start");
-    if (start) start.addEventListener("click", function () { startRun(false); });
+    if (start) start.addEventListener("click", function () { startRun(); });
     const cont = $id("dj-btn-continue");
     if (cont) cont.addEventListener("click", renderGame);
     const ab = $id("dj-btn-abandon");
     if (ab) ab.addEventListener("click", function () {
       if (ab.getAttribute("data-confirm")) {
-        if (S.run && S.run.test) { /* le stock de test n'est pas remboursé */ }
         S.run = null; persist(); renderTitle();
       } else { ab.setAttribute("data-confirm", "1"); ab.textContent = "Confirmer l'abandon ? (progression de l'épreuve perdue)"; }
     });
-    renderTestZone();
-  }
-  function renderTestZone() {
-    const z = $id("dj-test-zone");
-    const t = S.test;
-    let h = '<div class="dj-test-box"><div class="dj-test-title">Mode test</div>';
-    if (t.active) {
-      h += '<div class="dj-test-line">Actif — stock de test : <b>' + t.stock + "</b> points · Boules de test : " + (t.boules.length ? t.boules.join(", ") : "aucune") + "</div>" +
-        '<button type="button" class="dj-btn" id="dj-test-retry">Relancer l\'épreuve (nouveau donjon)</button>' +
-        '<button type="button" class="dj-btn" id="dj-test-off">Quitter le mode test</button>';
-    } else {
-      h += '<div class="dj-test-line">Pour essayer le module avant le vrai départ : 200 points d\'exploration de test, séparés de la vraie réserve. Rien du test ne touche la vraie campagne.</div>' +
-        '<button type="button" class="dj-btn" id="dj-test-on">Activer le mode test (200 points)</button>';
-    }
-    h += '<button type="button" class="dj-btn dj-btn-danger" id="dj-btn-reset">Réinitialisation totale du module</button></div>';
-    z.innerHTML = h;
-    const on = $id("dj-test-on");
-    if (on) on.addEventListener("click", function () {
-      S.test.active = true; S.test.stock = 200; persist(); renderTitle();
-      say("Mode test activé : 200 points d'exploration de test.");
-    });
-    const off = $id("dj-test-off");
-    if (off) off.addEventListener("click", function () {
-      if (S.run && S.run.test) { say("Termine ou abandonne d'abord l'épreuve de test en cours."); return; }
-      S.test.active = false; persist(); renderTitle();
-    });
-    const retry = $id("dj-test-retry");
-    if (retry) retry.addEventListener("click", function () {
-      if (!S.run) { say("Aucune épreuve en cours à relancer."); return; }
-      if (!S.run.test) { say("La relance libre est réservée au mode test."); return; }
-      startRun(true);
-    });
-    const rst = $id("dj-btn-reset");
-    if (rst) rst.addEventListener("click", function () {
-      if (rst.getAttribute("data-confirm")) { totalReset(); }
-      else { rst.setAttribute("data-confirm", "1"); rst.textContent = "Confirmer ? Tout repart de zéro (épreuves, sceaux, Boules, journal)"; }
-    });
-  }
-  function totalReset() {
-    // Les photos de test sont retirées de la Galerie ; les Potins
-    // gagnés en test sont débités ; le bloc repart de zéro.
-    if (typeof P !== "undefined" && P) {
-      if (Array.isArray(P.gallery) && S.test.galleryIds.length) {
-        const ids = S.test.galleryIds;
-        P.gallery = P.gallery.filter(function (g) { return !g || ids.indexOf(g.id) < 0; });
-        if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = [];
-        ids.forEach(function (id) { if (P.galleryDeleted.indexOf(id) < 0) P.galleryDeleted.push(id); });
-      }
-      if (S.test.potinsGagnes > 0 && typeof P.potins === "number") {
-        P.potins = Math.max(0, P.potins - S.test.potinsGagnes);
-      }
-    }
-    S = freshState();
-    try { localStorage.removeItem(LS_KEY); } catch (e) {}
-    persist();
-    say("Module réinitialisé : tout repart de zéro.");
-    renderTitle();
   }
 
   /* ── Démarrage d'une épreuve ─────────────────────────────────── */
-  function startRun(isRetry) {
-    const testRun = S.test.active;
-    const n = S.run && isRetry ? S.run.dojo : nextDojoNumber();
+  function startRun() {
+    const n = nextDojoNumber();
     if (n > 7) { say("Toutes les épreuves sont accomplies."); return; }
     const team = teamResidents();
     const teamSize = Math.max(1, team.length);
@@ -504,7 +466,7 @@
     catch (e) { say("Le dojo refuse de s'ouvrir… réessaie dans un instant."); return; }
     const total = map.size * map.size;
     const run = {
-      dojo: n, seed: seed, test: testRun, map: map,
+      dojo: n, seed: seed, map: map,
       pos: map.entry, lit: new Array(total).fill(false), visited: new Array(total).fill(false),
       pv: 0, pvMaxBonus: 0, forceBonus: 0,
       boostsUsed: [], chestsOpened: [], enemyHp: {}, defeated: [],
@@ -516,7 +478,7 @@
     S.run = run;
     lightAround(run.pos);
     run.visited[run.pos] = true;
-    journalAdd("debut", "Épreuve " + n + " commencée" + (testRun ? " (mode test)" : "") + " — le dojo s'éclaire autour de l'entrée.");
+    journalAdd("debut", "Épreuve " + n + " commencée — le dojo s'éclaire autour de l'entrée.");
     persist();
     renderGame();
     // Briefing du maître dans sa salle centrale (pour la 1, il
@@ -592,7 +554,7 @@
   function renderGame() {
     buildDOM();
     headBoules();
-    $id("dj-head-title").textContent = S.run ? ("Épreuve " + S.run.dojo + " — " + DOJO_THEMES[S.run.dojo - 1].name + (S.run.test ? " (test)" : "")) : "Aventure du Dojo";
+    $id("dj-head-title").textContent = S.run ? ("Épreuve " + S.run.dojo + " — " + DOJO_THEMES[S.run.dojo - 1].name) : "Aventure du Dojo";
     $id("dj-view-title").classList.add("hidden");
     $id("dj-view-combat").classList.add("hidden");
     $id("dj-view-game").classList.remove("hidden");
@@ -622,7 +584,7 @@
     const pvMax = runPvMax(), pv = Math.max(0, S.run.pv);
     const pct = Math.max(0, Math.min(100, Math.round(pv / pvMax * 100)));
     el.innerHTML =
-      '<div class="dj-hud-line"><span>Points d\'exploration : <b>' + activeStock() + "</b>" + (S.run.test ? ' <span class="dj-test-badge">TEST</span>' : "") + '</span><span>Force <b>' + runForce() + "</b></span></div>" +
+      '<div class="dj-hud-line"><span>Points d\'exploration : <b>' + activeStock() + '</b></span><span>Force <b>' + runForce() + "</b></span></div>" +
       '<div class="dj-hud-line"><span>PV ' + pv + "/" + pvMax + '</span><span class="dj-pvbar"><span class="dj-pvfill" style="width:' + pct + '%"></span></span></div>';
   }
 
@@ -665,7 +627,7 @@
   }
   function useBain() {
     const run = S.run;
-    if (activeStock() < 1) { say("Plus de points d'exploration pour le bain."); return; }
+    if (activeStock() < 1) { say("Plus de points d'exploration pour le bain. " + NO_POINTS_HINT); return; }
     spendPoints(1);
     run.pv = runPvMax();
     run.lastBain = run.pos;
@@ -989,7 +951,7 @@
     let cost = 0;
     for (let k = 1; k < path.length; k++) if (!run.visited[path[k]]) cost++;
     if (cost > activeStock()) {
-      say("Il te faut " + cost + " point" + (cost > 1 ? "s" : "") + " d'exploration pour ce trajet — il t'en reste " + activeStock() + ".");
+      say("Il te faut " + cost + " point" + (cost > 1 ? "s" : "") + " d'exploration pour ce trajet — il t'en reste " + activeStock() + ". " + NO_POINTS_HINT);
       return;
     }
     walkPath(path.slice(1));
@@ -1022,7 +984,7 @@
     const run = S.run, room = run.map.rooms[i];
     const first = !run.visited[i];
     if (first) {
-      if (activeStock() < 1) { say("Plus de points d'exploration !"); return false; }
+      if (activeStock() < 1) { say("Plus de points d'exploration ! " + NO_POINTS_HINT); return false; }
       spendPoints(1);
       run.visited[i] = true;
     }
@@ -1067,7 +1029,6 @@
     } else if (room.chest === "potins") {
       if (typeof P !== "undefined" && P && typeof P.potins === "number") {
         P.potins += 10;
-        if (run.test) S.test.potinsGagnes += 10;
       }
       journalAdd("coffre", "Coffre : Potins oubliés (+10 Potins).");
       say("Coffre ! Potins oubliés : +10 Potins.");
@@ -1109,7 +1070,6 @@
       reward = REWARDS[enemy.rank] || 0;
       if (reward > 0 && typeof P !== "undefined" && P && typeof P.potins === "number") {
         P.potins += reward;
-        if (run.test) S.test.potinsGagnes += reward;
       }
       journalAdd("combat", "Victoire contre " + enemy.name + " (" + RANK_LABEL[enemy.rank] + ") en " + rounds.length + " round" + (rounds.length > 1 ? "s" : "") + " — +" + reward + " Potins.");
     } else {
@@ -1202,17 +1162,15 @@
   function finishRun() {
     const run = S.run, n = run.dojo;
     S.stats.epreuves++;
-    const isTest = run.test;
-    if (isTest) { if (S.test.boules.indexOf(n) < 0) S.test.boules.push(n); }
-    else if (S.boules.indexOf(n) < 0) S.boules.push(n);
+    if (S.boules.indexOf(n) < 0) S.boules.push(n);
     journalAdd("boule", "Boule à " + n + " étoile" + (n > 1 ? "s" : "") + " rapportée à Courrousinge ! Le sceau de l'épreuve " + n + " est posé au mur du Dojo.");
-    addGalleryPhoto(n, isTest);
+    addGalleryPhoto(n);
     S.run = null;
     persist();
     // Conclusion du maître au retour de la Boule ; celle de
     // l'épreuve 7 enchaîne directement sur la scène « Le vœu ».
     playScene(ASSETS + "scene-maitre.webp", courrousingeScene(CONCLUSIONS[n]), function () {
-      if (n === 7) { startFinale(isTest); return; }
+      if (n === 7) { startFinale(); return; }
       showCeremony(n);
     });
   }
@@ -1237,7 +1195,7 @@
   // Photo souvenir : le plan de l'épreuve terminée, toutes pièces
   // allumées, rendu hors-écran puis versé dans la Galerie (patron
   // P.gallery de l'appli).
-  function addGalleryPhoto(n, isTest) {
+  function addGalleryPhoto(n) {
     try {
       const run = S.run;
       const savedLit = run.lit.slice(), savedVisited = run.visited.slice();
@@ -1252,7 +1210,7 @@
       const id = "dojo-photo-" + n + "-" + Date.now();
       const entry = {
         id: id, missionId: null,
-        title: (isTest ? "[Test] " : "") + "Épreuve " + n + " accomplie — Boule à " + n + " étoile" + (n > 1 ? "s" : ""),
+        title: "Épreuve " + n + " accomplie — Boule à " + n + " étoile" + (n > 1 ? "s" : ""),
         team: teamResidents().map(function (r) { return r.name; }),
         lieu: "Dojo", date: new Date().toISOString().slice(0, 10),
         img: c.toDataURL("image/jpeg", 0.85)
@@ -1260,7 +1218,6 @@
       if (typeof P !== "undefined" && P) {
         if (!Array.isArray(P.gallery)) P.gallery = [];
         P.gallery.unshift(entry);
-        if (isTest) S.test.galleryIds.push(id);
       }
     } catch (e) {}
   }
@@ -1268,9 +1225,8 @@
   // vœu » → Épilogue A « Le premier repas » → Épilogue B « Le
   // premier matin » → arrivée de Courrousinge comme résident.
   // L'arrivée effective (fiche residents) relève du guetteur : le
-  // module émet l'input joueur dédié et clôt son état — en mode
-  // test, l'arrivée est seulement simulée (aucun input émis).
-  function startFinale(isTest) {
+  // module émet l'input joueur dédié et clôt son état.
+  function startFinale() {
     showScreenSafe("dojo-aventure");
     $id("dj-view-title").classList.add("hidden");
     $id("dj-view-game").classList.add("hidden");
@@ -1278,13 +1234,6 @@
     playScene(ASSETS + "scene-fin.webp", SCENE_VOEU, function () {
       playScene(ASSETS + "scene-epilogue-repas.webp", SCENE_EPILOGUE_A, function () {
         playScene(ASSETS + "scene-epilogue-matin.webp", SCENE_EPILOGUE_B, function () {
-          if (isTest) {
-            journalAdd("saga", "[Test] Saga terminée en simulation : l'arrivée de Courrousinge n'a pas été demandée (mode test).");
-            persist();
-            say("Saga terminée… en mode test : arrivée simulée, rien n'a été touché.");
-            renderTitle();
-            return;
-          }
           S.sagaDone = true;
           S.courrousingeArrivalRequested = true;
           journalAdd("saga", "Le vœu a été prononcé. Courrousinge respire. Il rejoint le village comme résident — le dojo, lui, ouvre à l'aube.");
