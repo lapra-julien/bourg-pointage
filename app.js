@@ -10340,14 +10340,42 @@ function bcDecorSVG(catId, uid) {
     <rect y="218" width="380" height="54" style="fill:var(--deep)" opacity=".9"/>
     <g style="fill:var(--deep)" opacity=".95"><path d="M-10 272 L-10 224 L64 194 L118 224 L118 272 Z"/><path d="M390 272 L390 224 L316 194 L262 224 L262 272 Z"/></g></svg>`;
 }
+/* ── Vedettes des boosters PAR SET (décision n°93 du joueur,
+   2026-12-07, trois versions) : chaque set a SES vedettes,
+   lues dans les données — plus de constantes figées. Pour
+   chaque catégorie, la vedette est, par ordre de priorité :
+   (1) celle inscrite par le MJ dans le registre du set
+   (game_state.data.cardSets, champ `vedettes` de l'entrée du
+   set, posé à la préparation du set en même temps que le
+   catalogue) ; (2) à défaut, le PREMIER Pokémon légendaire
+   de la catégorie dans l'ordre du set (première carte de
+   tier « legendaire » portant un Pokémon) ; (3) à défaut,
+   null — bcHeroHTML retombe alors sur la mise en scène
+   historique (Kibagon / Alakazam / trio Zarbi). Le paquet
+   mixte réunit les trois vedettes du set. */
+function bcSetVedettes(set) {
+  const reg = (MJ && Array.isArray(MJ.cardSets)) ? MJ.cardSets.find(r => r && String(r.set) === String(set)) : null;
+  const cards = bcSetCards(set);
+  const out = {};
+  for (const cat of ["vocabulaire", "grammaire", "kanji"]) {
+    const v = reg && reg.vedettes && typeof reg.vedettes === "object" ? reg.vedettes[cat] : null;
+    if (v && v.dex) { out[cat] = { dex: v.dex, name: v.name || "" }; continue; }
+    const leg = cards.find(c => c.cat === cat && c.tier === "legendaire" && c.poke && c.poke.dex);
+    out[cat] = leg ? { dex: leg.poke.dex, name: leg.poke.name || "" } : null;
+  }
+  return out;
+}
 function bcHeroHTML(catId) {
-  if (catId === "vocabulaire") return `<img class="bpack-hero-kib" src="assets/boosters/kibagon.png" alt="Kibagon">`;
-  if (catId === "kanji") return `<div class="bpack-trio kanji-trio">
+  const ved = bcSetVedettes(bcDisplaySet());
+  const heroImg = cat => `<img class="bpack-hero" src="${SPR}/${ved[cat].dex}.png" alt="${bcEsc(ved[cat].name || "Pokémon légendaire")}">`;
+  if (catId === "vocabulaire") return ved.vocabulaire ? heroImg("vocabulaire") : `<img class="bpack-hero-kib" src="assets/boosters/kibagon.png" alt="Kibagon">`;
+  if (catId === "kanji") return ved.kanji ? heroImg("kanji") : `<div class="bpack-trio kanji-trio">
       <img class="z1" src="${SPR}/201-b.png" alt="Zarbi B"><img class="z2" src="${SPR}/201-f.png" alt="Zarbi F"><img class="z3" src="${SPR}/201-question.png" alt="Zarbi ?">
     </div>`;
-  if (catId === "grammaire") return `<img class="bpack-hero" src="${SPR}/65.png" alt="Alakazam">`;
+  if (catId === "grammaire") return ved.grammaire ? heroImg("grammaire") : `<img class="bpack-hero" src="${SPR}/65.png" alt="Alakazam">`;
+  const trioImg = (cat, cls, fallback) => ved[cat] ? `<img class="${cls}" src="${SPR}/${ved[cat].dex}.png" alt="${bcEsc(ved[cat].name || "Pokémon légendaire")}">` : fallback;
   return `<div class="bpack-trio mix-trio">
-      <img class="kib" src="assets/boosters/kibagon.png" alt="Kibagon"><img class="zarbi" src="${SPR}/201.png" alt="Zarbi"><img class="ala" src="${SPR}/65.png" alt="Alakazam">
+      ${trioImg("vocabulaire", "kib", `<img class="kib" src="assets/boosters/kibagon.png" alt="Kibagon">`)}${trioImg("kanji", "zarbi", `<img class="zarbi" src="${SPR}/201.png" alt="Zarbi">`)}${trioImg("grammaire", "ala", `<img class="ala" src="${SPR}/65.png" alt="Alakazam">`)}
     </div>`;
 }
 function boosterPackHTML(catId, uid) {
