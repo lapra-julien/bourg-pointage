@@ -1190,8 +1190,31 @@ function togglePauseMode() { setPauseMode(!pauseActive()); }
 
 /* ── Utilitaires ──────────────────────────────────────────────── */
 let toastTimer = null;
+/* FILE D'ATTENTE DES TOASTS PENDANT UNE SCÈNE (signalement du
+   joueur, 2026-12-07 : « Il ne faut plus que les textes se
+   superposent ») — le toast (z-index 100) passait PAR-DESSUS la
+   boîte de dialogue des scènes VN (événement, aparté, ouverture…)
+   et les deux textes se rendaient illisibles, typiquement quand
+   une mission se terminait pendant la lecture d'une scène. Règle :
+   tant qu'un lecteur de scène est ouvert (#vn-overlay ou
+   #aparte-overlay visible), toast() ne montre RIEN — le message
+   part en file et s'affiche, dans l'ordre, une fois la scène
+   terminée (flushToastQueue, retentée par le ticker des missions
+   et à la fermeture des lecteurs). Les effets du message (crédits
+   de Potins, etc.) ont déjà eu lieu chez l'appelant : seule la
+   NOTIFICATION est différée, jamais perdue. */
+let toastQueue = [];
+let toastShowing = false;
+function sceneOverlayOpen() {
+  return ["#vn-overlay", "#aparte-overlay"].some(s => { const el = $(s); return el && !el.classList.contains("hidden"); });
+}
 function toast(msg, ms = 3400) {
+  if (sceneOverlayOpen()) { toastQueue.push({ msg, ms }); return; }
+  showToast(msg, ms);
+}
+function showToast(msg, ms = 3400) {
   const t = $("#toast");
+  if (!t) { toastQueue.push({ msg, ms }); return; }
   /* Un toast peut porter UNE icône d'interface en tête via icon()
      (HTML <img class="pix-icon">, volet C n°9) : dans ce seul cas le
      message est rendu en HTML ; tout autre message reste en texte
@@ -1199,7 +1222,14 @@ function toast(msg, ms = 3400) {
   if (typeof msg === "string" && msg.includes('<img class="pix-icon"')) t.innerHTML = msg;
   else t.textContent = msg;
   t.classList.remove("hidden");
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add("hidden"), ms);
+  toastShowing = true;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.classList.add("hidden"); toastShowing = false; flushToastQueue(); }, ms);
+}
+function flushToastQueue() {
+  if (toastShowing || sceneOverlayOpen() || !toastQueue.length) return;
+  const next = toastQueue.shift();
+  showToast(next.msg, next.ms);
 }
 function addPotins(n, label) {
   P.potins += n;
@@ -8041,6 +8071,7 @@ setInterval(() => {
   if (changed) { save(); renderBandeau(); if (!$("#missions-overlay").classList.contains("hidden")) renderMissions(); if (!$("#screen-home").classList.contains("hidden")) renderHome(); if (!$("#screen-event").classList.contains("hidden")) renderEvent(); renderVillagePanels(); initWalkers(); }
   checkEventScenes(); // scènes d'événement inmanquables : retentées à chaque tick (une scène différée par un flux fragile part dès sa fermeture)
   checkMissionStoryPopups(); // bascules du boot (recapPending), récits arrivés par adoption, pop-ups différées par un overlay : la file est retentée à chaque tick
+  flushToastQueue(); // toasts différés pendant une scène : retentés à chaque tick (file vidée dès que plus aucun lecteur de scène n'est ouvert)
   showNextTrophyCeleb(); // célébrations de trophées différées par un flux fragile : retentées à chaque tick
 }, 2000);
 
@@ -11976,7 +12007,7 @@ function makePlayer(prefix, onEnd, opts) {
       el.classList.toggle("dim", sp !== line.speaker);
     }
   }
-  function end() { $("#" + (prefix === "vn" ? "vn" : "aparte") + "-overlay").classList.add("hidden"); if (onEnd) onEnd(); }
+  function end() { $("#" + (prefix === "vn" ? "vn" : "aparte") + "-overlay").classList.add("hidden"); if (onEnd) onEnd(); setTimeout(() => flushToastQueue(), 60); } // scène terminée : les toasts mis en file pendant la lecture s'affichent maintenant
   return {
     play(newLines, pairSides) {
       // Set de tenues d'Okuba de la scène (2026-12-06) : copié
@@ -11995,6 +12026,17 @@ function makePlayer(prefix, onEnd, opts) {
       // playBilan réaffichent le calque.
       const bgEl0 = document.getElementById(prefix + "-bg");
       if (bgEl0) { bgEl0.style.backgroundImage = ""; bgEl0.dataset.scenebg = ""; bgEl0.classList.add("hidden"); }
+      /* FOND DÈS LE PREMIER PANNEAU (2026-12-07) : si une ligne de
+         la scène porte un fond (bg), le PREMIER fond rencontré est
+         posé dès l'ouverture du lecteur — sinon le panneau de titre
+         ajouté en tête (ex. « Événement — … » de playEventAuto, qui
+         ne porte pas de bg) s'affichait sur le plateau noir, et le
+         fond de lieu n'apparaissait qu'à la ligne suivante, donnant
+         l'impression d'un fond manquant. show() prend ensuite le
+         relais normalement (même valeur = aucun rechargement). Les
+         scènes sans aucun bg gardent le plateau noir de théâtre. */
+      const firstBg = (newLines.find(l => l && typeof l.bg === "string" && l.bg) || {}).bg;
+      if (bgEl0 && firstBg) { bgEl0.style.backgroundImage = `url("${firstBg}")`; bgEl0.dataset.scenebg = firstBg; bgEl0.classList.remove("hidden"); }
       // Lignes « courbe » sans données de courbe (bilan sans
       // pesée) : sautées en silence, comme les lignes photo des
       // fêtes quand la photo a disparu.
@@ -12060,7 +12102,7 @@ function makePlayer(prefix, onEnd, opts) {
 }
 const vnPlayer = makePlayer("vn", () => { if (!P.openingSeen) { P.openingSeen = true; save(); } renderHome(); }, { okubaPoses: true, solo: true });
 $("#vn-box").addEventListener("click", () => vnPlayer.next());
-$("#vn-skip").addEventListener("click", () => { $("#vn-overlay").classList.add("hidden"); if (!P.openingSeen) { P.openingSeen = true; save(); } renderHome(); });
+$("#vn-skip").addEventListener("click", () => { $("#vn-overlay").classList.add("hidden"); if (!P.openingSeen) { P.openingSeen = true; save(); } renderHome(); setTimeout(() => flushToastQueue(), 60); });
 /* Répliques d'Okuba jouées en pose SOUPIR (pose 6) dans la scène
    d'ouverture : ses lignes les plus sèches/résignées, repérées par
    le début exact du texte (si le MJ retouche une ligne, elle
@@ -12386,6 +12428,7 @@ $("#ap-close").addEventListener("click", () => {
   $("#aparte-overlay").classList.add("hidden"); setAparteEventMode(false); currentPlay = null; sceneGuestArt = null; sceneChart = null;
   const apBgClose = document.getElementById("ap-bg"); if (apBgClose) apBgClose.classList.add("hidden"); // fond Institut refermé avec le plateau
   setTimeout(() => checkEventScenes(), 60); // une scène différée par ce lecteur peut partir
+  setTimeout(() => flushToastQueue(), 60); // les toasts mis en file pendant la scène s'affichent maintenant
 });
 
 /* ═══════════════ DÉMARRAGE ═══════════════ */
