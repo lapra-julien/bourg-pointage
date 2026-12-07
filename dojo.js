@@ -109,6 +109,19 @@
     { name: "Dojo de la Forge", tint: "rgba(160,60,20,0.12)" },
     { name: "Dojo Originel", tint: "rgba(200,170,60,0.12)" }
   ];
+  // Cadres d'ambiance autour de la carte (validés par le joueur le
+  // 2026-12-07, version extra-fine) : pour chaque dojo, le rectangle du
+  // « trou » du cadre en fractions de l'image [x, y, largeur, hauteur] —
+  // la carte se loge exactement dedans, aucune salle n'est cachée.
+  const FRAME_HOLES = {
+    1: [0.0794, 0.0819, 0.8413, 0.8356],
+    2: [0.0537, 0.0550, 0.8925, 0.8825],
+    3: [0.0575, 0.0712, 0.8850, 0.8625],
+    4: [0.0612, 0.0631, 0.8775, 0.8750],
+    5: [0.1050, 0.1056, 0.7906, 0.7931],
+    6: [0.0762, 0.0769, 0.8475, 0.8462],
+    7: [0.0881, 0.0887, 0.8237, 0.8231]
+  };
   const ROOM_NAMES = {
     entree: "Entrée du dojo", ambiance: "Salle d'ambiance",
     entrainement: "Salle d'entraînement au combat", musculation: "Salle de musculation",
@@ -240,11 +253,12 @@
       '<div id="dj-view-game" class="hidden">' +
       '<div class="dj-hud" id="dj-hud"></div>' +
       '<div class="dj-mapzone">' +
+      '<div class="dj-mapframe" id="dj-mapframe"><div class="dj-mapinner" id="dj-mapinner">' +
       '<canvas id="dj-canvas" width="720" height="720"></canvas>' +
       '<canvas id="dj-minimap" width="144" height="144" class="hidden"></canvas>' +
       '<button type="button" class="dj-viewbtn" id="dj-btn-view">Zoom</button>' +
       '<button type="button" class="dj-viewbtn dj-recenter hidden" id="dj-btn-recenter">Recentrer</button>' +
-      "</div>" +
+      "</div></div></div>" +
       '<div class="dj-roomcard" id="dj-roomcard"></div>' +
       '<div class="dj-controls">' +
       '<div class="dj-dpad">' +
@@ -570,6 +584,18 @@
     $id("dj-view-title").classList.add("hidden");
     $id("dj-view-combat").classList.add("hidden");
     $id("dj-view-game").classList.remove("hidden");
+    // Cadre d'ambiance du dojo en cours : la carte se loge dans son trou.
+    (function () {
+      const frame = $id("dj-mapframe"), inner = $id("dj-mapinner");
+      if (!frame || !inner || !S.run) return;
+      const h = FRAME_HOLES[S.run.dojo] || FRAME_HOLES[1];
+      const pre = new Image(); pre.src = "assets/dojo/frames/cadre-" + S.run.dojo + ".webp";
+      frame.style.backgroundImage = "url(assets/dojo/frames/cadre-" + S.run.dojo + ".webp)";
+      inner.style.left = (h[0] * 100) + "%";
+      inner.style.top = (h[1] * 100) + "%";
+      inner.style.width = (h[2] * 100) + "%";
+      inner.style.height = (h[3] * 100) + "%";
+    })();
     if (!hgssIndex) {
       fetch("assets/hgss/index.json").then(function (r) { return r.json(); })
         .then(function (j) { hgssIndex = j; drawMap(); }).catch(function () { hgssIndex = { sheets: {} }; });

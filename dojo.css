@@ -103,8 +103,15 @@ body.dj-open { overflow: hidden; }
 .dj-pvfill { display: block; height: 100%; background: #7FB069; border-radius: 999px; }
 .dj-pvfill.enemy { background: #C0392B; }
 .dj-mapzone { position: relative; margin-top: 10px; }
+/* Cadre d'ambiance du dojo en cours (validé le 2026-12-07) : le cadre
+   entoure la carte, qui se loge exactement dans son « trou ». */
+.dj-mapframe {
+  position: relative; width: 100%; aspect-ratio: 1 / 1;
+  background-size: 100% 100%; background-repeat: no-repeat;
+}
+.dj-mapinner { position: absolute; }
 #dj-canvas {
-  width: 100%; height: auto; display: block; border-radius: 10px;
+  width: 100%; height: 100%; display: block; border-radius: 6px;
   background: #0D1526; touch-action: none;
 }
 #dj-minimap {
