@@ -12782,6 +12782,81 @@ function hideSplash() {
   const wait = Math.max(0, splashMinMs - (performance.now() - splashStart));
   setTimeout(() => { sp.classList.add("done"); setTimeout(() => sp.remove(), 600); }, wait);
 }
+/* ══════════ ÉCRAN D'INSTALLATION (première ouverture — 2026-12-07, trois versions) ══════════
+   Contrat : le MJ/guetteur publie l'avancement dans player_state.data.install =
+   { done: bool, steps: [[bool…] × 7 rubriques], currentTask, etaText, okubaNote, subNote }.
+   Tant que install existe et que done n'est pas vrai, l'appli reste sur cet écran
+   (statut relu toutes les 20 s par la boucle d'adoption). Champ ABSENT = installation
+   ancienne déjà complète : l'écran ne s'affiche jamais. L'appli ne modifie jamais ce champ. */
+const INSTALL_SECTIONS = [
+  { title: "Les fondations du village", subs: ["Base de données et schéma", "Publication et accès"] },
+  { title: "Les registres du village", subs: ["Paramètres du jeu", "Jauges et seuils d'arrivée", "Catalogue de cartes", "Sets et leurs vedettes", "Relations entre habitants", "Scène d'ouverture"] },
+  { title: "Ton dossier de joueur", subs: ["Soldes et crédits de départ", "Set en cours et collection", "Poids cible et mode protéines"] },
+  { title: "Les habitants", subs: ["Les 4 espèces choisies", "Sprites et animations vérifiés", "Profils des 4 habitants"] },
+  { title: "Les contenus du village", subs: ["Les 200 phrases d'Okuba", "Les 10 premières missions", "Les offres de la boutique"] },
+  { title: "Le gardien du village", subs: ["Guetteur actif", "Rappel du soir à 23h30", "Premier passage effectué"] },
+  { title: "Dernières vérifications", subs: ["Lecture et écriture testées", "Village peuplé vérifié"] }
+];
+let installPollTimer = null;
+function installGateActive() { return !!(P && P.install && typeof P.install === "object" && !Array.isArray(P.install) && P.install.done !== true); }
+function renderInstall() {
+  const inst = (P && P.install) || {};
+  const steps = Array.isArray(inst.steps) ? inst.steps : [];
+  let total = 0, doneCount = 0, currentIdx = -1;
+  const secs = INSTALL_SECTIONS.map((sec, i) => {
+    const arr = Array.isArray(steps[i]) ? steps[i] : [];
+    const states = sec.subs.map((_, j) => arr[j] === true);
+    const d = states.filter(Boolean).length;
+    total += sec.subs.length; doneCount += d;
+    const state = d === sec.subs.length ? "done" : (currentIdx === -1 ? (currentIdx = i, "now") : "todo");
+    return { sec, states, d, state };
+  });
+  const pct = total ? Math.round(doneCount / total * 100) : 0;
+  $("#inst-pct").textContent = pct + "%";
+  $("#inst-bar-fill").style.width = pct + "%";
+  $("#inst-card").innerHTML = secs.map((s, i) => {
+    const tag = s.state === "done" ? "Terminé" : s.state === "now" ? "En cours" : "À venir";
+    const badge = s.state === "done" ? "✓" : s.state === "now" ? "▶" : "○";
+    let h = `<div class="inst-sec ${s.state}"><div class="inst-badge">${badge}</div><div class="inst-sec-t">${s.sec.title}</div><div class="inst-cnt">${s.d}/${s.sec.subs.length}</div><div class="inst-tag ${s.state}">${tag}</div></div>`;
+    if (s.state === "now") {
+      h += `<div class="inst-substeps">` + s.sec.subs.map((label, j) => {
+        const st = s.states[j] ? "done" : (s.states.slice(0, j).every(Boolean) ? "now" : "todo");
+        const ic = st === "done" ? "✓" : st === "now" ? "▶" : "○";
+        const note = st === "now" && typeof inst.subNote === "string" && inst.subNote ? `<span class="note">${bcEsc(inst.subNote)}</span>` : "";
+        return `<div class="inst-sub ${st}"><span class="ic">${ic}</span>${bcEsc(label)}${note}</div>`;
+      }).join("") + `</div>`;
+    }
+    return h;
+  }).join("");
+  $("#inst-task").textContent = typeof inst.currentTask === "string" && inst.currentTask ? inst.currentTask : "Préparation du village…";
+  $("#inst-eta").textContent = typeof inst.etaText === "string" && inst.etaText ? inst.etaText : "bientôt";
+  if (typeof inst.okubaNote === "string" && inst.okubaNote) $("#inst-okuba").textContent = inst.okubaNote;
+}
+function closeInstallGate(announce) {
+  const ov = $("#install-overlay");
+  if (installPollTimer) { clearInterval(installPollTimer); installPollTimer = null; }
+  if (ov && !ov.classList.contains("hidden")) {
+    ov.classList.add("hidden");
+    document.body.classList.remove("inst-open");
+    if (announce) toast("🎉 Le village est ouvert ! Bienvenue à Bourg Pointage.");
+  }
+}
+function checkInstallGate() {
+  const ov = $("#install-overlay");
+  if (!ov) return;
+  if (!installGateActive()) { closeInstallGate(ov && !ov.classList.contains("hidden")); return; }
+  renderInstall();
+  ov.classList.remove("hidden");
+  document.body.classList.add("inst-open");
+  if (!installPollTimer) {
+    installPollTimer = setInterval(async () => {
+      if (!installGateActive()) { closeInstallGate(true); return; }
+      try { await syncPlayerFromMJ(); } catch (e) {}
+      if (!installGateActive()) closeInstallGate(true); else renderInstall();
+    }, 20000);
+  }
+}
+
 async function boot() {
   setTimeout(() => { bootFlips = false; }, 3000); // fin de la fenêtre « absence » : les bascules suivantes versent aussitôt
   MJ = await loadMJState(); // Supabase d'abord, repli automatique sur state.json
@@ -12795,6 +12870,7 @@ async function boot() {
   save(); // persiste l'état migré avant l'adoption éventuelle (qui re-migre après adoption)
   appliquerRetraitsChantiers(); // « PAS MAINTENANT » (2026-12-06) : les chantiers retirés sortent du catalogue local avant tout rendu et avant l'adoption (le filet du choix de chantier lit le catalogue filtré)
   await syncPlayerFromMJ(); // correction MJ éventuelle (mjRevision) : avant tout rendu, et avant la pousse initiale qui sinon l'écraserait
+  checkInstallGate(); // ÉCRAN D'INSTALLATION : si le MJ n'a pas posé le drapeau d'ouverture, l'appli reste sur l'écran de construction du village
   /* Traçabilité du costume du jour dans l'état partagé (le MJ suit
      les jours rares dans player_state) : simple constat, recalculé
      à chaque ouverture — la décision, elle, reste déterministe. */
@@ -12810,6 +12886,7 @@ async function boot() {
   if (!P.openingSeen) setTimeout(() => toast(`${icon("curtains")} Bienvenue ! Commence par la scène d'ouverture : Okuba t'attend devant la pointeuse.`), 400);
   // Boucle MJ : retenter les écritures en attente et pousser l'état joueur.
   flushSbQueue(); pushPlayerState();
+  checkInstallGate(); // ÉCRAN D'INSTALLATION : second contrôle en fin de boot — l'adoption de l'état MJ peut avoir eu lieu après le premier contrôle (état local frais)
   hideSplash();
   preloadLoadingPoses(); // poses de chargement en cache pour les prochains lancements (discret, erreurs silencieuses)
 }
@@ -12827,6 +12904,7 @@ document.addEventListener("visibilitychange", async () => {
   if (Date.now() - lastVisibilitySync < 30000) return;
   lastVisibilitySync = Date.now();
   await syncPlayerFromMJ();
+  checkInstallGate(); // le drapeau d'ouverture a pu être posé pendant l'arrière-plan
   refreshOkubaCostume(); // la journée a pu basculer (et son costume avec) pendant l'arrière-plan
   renderBandeau(); renderDayLog(); renderSaisieLocks(); renderSyncNote();
   if (!$("#screen-home").classList.contains("hidden")) renderHome();

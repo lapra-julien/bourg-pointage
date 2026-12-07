@@ -3068,3 +3068,53 @@ svg.gauge-silhouette{filter:none}
 @media (prefers-reduced-motion: reduce){
   #lieu-body.lieu-slide-next, #lieu-body.lieu-slide-prev{animation:none}
 }
+
+/* ══════════ ÉCRAN D'INSTALLATION (première ouverture — design « le chantier du village », validé le 2026-12-07) ══════════ */
+#install-overlay{position:fixed;inset:0;z-index:300;overflow-y:auto;color:#26224d;background-color:#f7f0da;background-image:linear-gradient(45deg,rgba(38,34,77,.045) 25%,transparent 25%,transparent 75%,rgba(38,34,77,.045) 75%),linear-gradient(-45deg,rgba(38,34,77,.045) 25%,transparent 25%,transparent 75%,rgba(38,34,77,.045) 75%);background-size:26px 26px}
+body.inst-open{overflow:hidden}
+.inst-wrap{max-width:430px;margin:0 auto;padding:14px 18px 26px}
+.inst-logo{display:block;margin:0 auto;height:44px;max-width:100%}
+.inst-h1{text-align:center;font-size:23px;font-weight:900;letter-spacing:.03em;margin-top:6px;color:#26224d}
+.inst-sub{text-align:center;font-size:12px;color:#7a744f;margin-top:3px}
+.inst-banner{margin-top:10px;height:92px;border:3px solid #26224d;border-radius:18px;overflow:hidden;box-shadow:0 4px 0 rgba(38,34,77,.25)}
+.inst-banner img{width:100%;height:100%;object-fit:cover;object-position:center 40%}
+.inst-prog{margin-top:10px;padding:0 4px}
+.inst-prog-row{display:flex;align-items:flex-end;justify-content:space-between}
+.inst-prog-label{font-size:12.5px;font-weight:700;color:#5c573f}
+.inst-pct{font-size:34px;font-weight:900;line-height:1;color:#b97f14;text-shadow:0 2px 0 #fff}
+.inst-bar{margin-top:5px;height:16px;border:3px solid #26224d;border-radius:999px;background:#fffdf4;overflow:hidden}
+.inst-bar-fill{height:100%;width:0;background:linear-gradient(180deg,#ffd977,#e8a91c);border-radius:999px;box-shadow:inset 0 3px 0 rgba(255,255,255,.55);transition:width .6s ease}
+.inst-card{margin-top:10px;background:#fffdf4;border:3px solid #26224d;border-radius:18px;padding:5px 13px 7px;box-shadow:0 4px 0 rgba(38,34,77,.18)}
+.inst-sec{display:flex;align-items:center;gap:10px;padding:5px 5px;border-radius:10px}
+.inst-sec + .inst-sec{border-top:1.5px dashed rgba(38,34,77,.14)}
+.inst-badge{flex:none;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:900;border:2.5px solid #26224d}
+.inst-sec.done .inst-badge{background:#e8a91c;color:#fff}
+.inst-sec.now{background:#fdf0bd}
+.inst-sec.now .inst-badge{background:#26224d;color:#ffd977}
+.inst-sec.todo .inst-badge{background:#efe9d2;color:#a49d78;border-color:#c9c09a}
+.inst-sec-t{font-size:13.5px;font-weight:700;flex:1}
+.inst-sec.todo .inst-sec-t{color:#9a9373;font-weight:600}
+.inst-cnt{flex:none;font-size:11px;font-weight:800;color:#8a834f;background:#f3edcf;border:1.5px solid #ddd5ae;padding:2px 7px;border-radius:999px}
+.inst-sec.done .inst-cnt{background:#e3f0d8;color:#4c7a2e;border-color:#9dc48a}
+.inst-sec.now .inst-cnt{background:#26224d;color:#ffd977;border-color:#26224d}
+.inst-tag{flex:none;font-size:10px;font-weight:800;padding:2.5px 7px;border-radius:999px;letter-spacing:.03em;min-width:52px;text-align:center}
+.inst-tag.done{background:#e3f0d8;color:#4c7a2e;border:1.5px solid #9dc48a}
+.inst-tag.now{background:#26224d;color:#ffd977}
+.inst-tag.todo{background:#efe9d2;color:#a49d78;border:1.5px solid #ddd5ae}
+.inst-substeps{margin:0 0 3px 39px;border-left:2.5px solid #e8dcc0;padding-left:11px}
+.inst-sub{display:flex;align-items:center;gap:8px;padding:2.8px 0;font-size:12.3px}
+.inst-sub .ic{flex:none;width:15px;text-align:center;font-size:11.5px;font-weight:900}
+.inst-sub.done{color:#5c573f}.inst-sub.done .ic{color:#b97f14}
+.inst-sub.now{color:#26224d;font-weight:700}.inst-sub.now .ic{color:#26224d}
+.inst-sub.todo{color:#a49d78}
+.inst-sub .note{margin-left:auto;font-size:10.5px;color:#b97f14;font-weight:800;white-space:nowrap}
+.inst-task{margin-top:10px;background:#26224d;border-radius:15px;padding:8px 15px 9px;box-shadow:0 4px 0 rgba(38,34,77,.3)}
+.inst-task-l{font-size:10.5px;font-weight:800;color:#ffd977;letter-spacing:.14em}
+.inst-task-t{font-size:15px;font-weight:700;color:#fff;margin-top:2px}
+.inst-bottom{margin-top:10px;display:flex;gap:10px;align-items:stretch}
+.inst-bubble{flex:1;background:#fff;border:3px solid #26224d;border-radius:15px;padding:8px 12px}
+.inst-who{font-size:10px;font-weight:800;color:#b97f14;letter-spacing:.1em}
+.inst-msg{font-size:12.8px;font-weight:600;line-height:1.45;margin-top:1px}
+.inst-time{flex:none;width:100px;background:linear-gradient(180deg,#ffd977,#f0b93a);border:3px solid #26224d;border-radius:15px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:5px 4px;text-align:center}
+.inst-time-a{font-size:10px;font-weight:800;color:#6b4d05}
+.inst-time-b{font-size:15.5px;font-weight:900;color:#4a3503;line-height:1.25}

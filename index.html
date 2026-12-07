@@ -25,6 +25,26 @@
   <p class="splash-sub">Okuba ouvre la pointeuse…</p>
 </div>
 
+<!-- ══════════ ÉCRAN D'INSTALLATION (première ouverture : visible tant que le MJ n'a pas posé le drapeau d'ouverture dans P.install) ══════════ -->
+<div id="install-overlay" class="hidden" role="dialog" aria-label="Installation du village">
+  <div class="inst-wrap">
+    <img class="inst-logo" src="assets/title-logo.png" alt="Bourg Pointage">
+    <h1 class="inst-h1">Le village se construit…</h1>
+    <p class="inst-sub">C'est la toute première ouverture : encore un peu de patience.</p>
+    <div class="inst-banner"><img src="assets/vn-bg.png" alt=""></div>
+    <div class="inst-prog">
+      <div class="inst-prog-row"><span class="inst-prog-label">Avancement de la préparation</span><span class="inst-pct" id="inst-pct">0%</span></div>
+      <div class="inst-bar"><div class="inst-bar-fill" id="inst-bar-fill"></div></div>
+    </div>
+    <div class="inst-card" id="inst-card"></div>
+    <div class="inst-task"><div class="inst-task-l">EN CE MOMENT</div><div class="inst-task-t" id="inst-task">…</div></div>
+    <div class="inst-bottom">
+      <div class="inst-bubble"><div class="inst-who">OKUBA</div><div class="inst-msg" id="inst-okuba">Encore un petit moment — je prépare ton village avec soin.</div></div>
+      <div class="inst-time"><div class="inst-time-a">OUVERTURE DANS</div><div class="inst-time-b" id="inst-eta">bientôt</div></div>
+    </div>
+  </div>
+</div>
+
 <!-- ══════════ SPRITE : ICÔNES DE TYPES OFFICIELLES (pastille ronde + pictogramme blanc, d'après la planche des jeux Pokémon) ══════════ -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
