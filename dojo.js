@@ -528,6 +528,19 @@
     }
     return tileImgs[name];
   }
+  /* Sprite de la Boule de cristal du dojo n (marqueur d'objectif
+     sur la carte — demande du joueur, 2026-12-07 : la Boule
+     elle-même plutôt que des étoiles). */
+  const bouleImgs = {};
+  function loadBoule(n) {
+    if (!bouleImgs[n]) {
+      const im = new Image();
+      im.src = ASSETS + "boule-" + n + ".webp";
+      im.onload = function () { drawMap(); };
+      bouleImgs[n] = im;
+    }
+    return bouleImgs[n];
+  }
   function loadSprite(dex) {
     if (!spriteImgs[dex]) {
       const im = new Image();
@@ -678,18 +691,32 @@
         ctx.fillText(String(room.i + 1), x + cell * 0.07, y + cell * 0.05);
       }
     }
-    // Étincelle dorée sur la salle objectif (visible même dans le noir)
+    // Marqueur de la salle objectif : LE SPRITE DE LA BOULE du
+    // dojo en cours (demande du joueur, 2026-12-07 — « Mets y
+    // directement le sprite de la boule de cristal du donjon
+    // concerné », à la place des étoiles dorées). Visible même
+    // dans le noir (c'est le but connu dès le départ), avec un
+    // halo doré pulsant pour rester lisible sur le fond sombre ;
+    // tant que l'image charge, repli sur l'ancienne étincelle.
     if (!run.gardienDefait) {
       const p = DojoGen.rc(size, map.objectif);
-      const cxp = X(p.c) + cell / 2, cyp = Y(p.r) + cell * 0.22;
+      const cxp = X(p.c) + cell / 2, cyp = Y(p.r) + cell / 2;
       const tw = 0.6 + 0.4 * Math.sin((o.t || 0) / 350);
-      ctx.fillStyle = "rgba(255,205,60," + (0.55 + 0.35 * tw) + ")";
-      ctx.font = Math.floor(cell * 0.34) + "px sans-serif";
-      ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText("✦", cxp, cyp);
-      ctx.font = Math.floor(cell * 0.2) + "px sans-serif";
-      ctx.fillText("✦", cxp - cell * 0.24, cyp + cell * 0.1);
-      ctx.fillText("✦", cxp + cell * 0.25, cyp + cell * 0.08);
+      const bim = loadBoule(map.n);
+      if (bim.complete && bim.naturalWidth) {
+        const halo = ctx.createRadialGradient(cxp, cyp, cell * 0.05, cxp, cyp, cell * 0.52);
+        halo.addColorStop(0, "rgba(255,190,60," + (0.34 + 0.18 * tw) + ")");
+        halo.addColorStop(1, "rgba(255,190,60,0)");
+        ctx.fillStyle = halo;
+        ctx.fillRect(cxp - cell * 0.55, cyp - cell * 0.55, cell * 1.1, cell * 1.1);
+        const bs = cell * (0.62 + 0.05 * tw);
+        ctx.drawImage(bim, cxp - bs / 2, cyp - bs / 2, bs, bs);
+      } else {
+        ctx.fillStyle = "rgba(255,205,60," + (0.55 + 0.35 * tw) + ")";
+        ctx.font = Math.floor(cell * 0.34) + "px sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText("✦", cxp, Y(p.r) + cell * 0.22);
+      }
     }
     // Teinte d'ambiance du thème du dojo (habillage visuel seul)
     const theme = DOJO_THEMES[map.n - 1];
