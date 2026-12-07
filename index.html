@@ -443,6 +443,30 @@
       </div>
     </div>
 
+    <!-- PESÉE LIBRE (demande du joueur, 2026-12-07) : encart
+         replié par défaut — on ne se pèse pas si souvent. Le
+         joueur entre son poids, écrit directement dans
+         P.weightLog ({d, kg} ; une entrée par date : celle du
+         jour est remplacée si on se repèse) et journalisé en
+         input `pesee`. Le guetteur ne fait que LIRE weightLog
+         (paliers, visites surprise, bilan, seuil de protéines). -->
+    <div class="card saisie-card pesee-card" id="card-pesee">
+      <button type="button" class="pesee-toggle" id="pesee-toggle" aria-expanded="false">
+        <span class="pesee-toggle-label">⚖️ Ajouter une pesée</span>
+        <span class="pesee-last" id="pesee-last">Aucune pesée enregistrée</span>
+        <span class="pesee-chev" aria-hidden="true">▾</span>
+      </button>
+      <div class="pesee-body hidden" id="pesee-body">
+        <p class="card-note">Entre ton poids du moment : il rejoint ton journal de pesées — celui du bilan du lundi et de « Ma progression ». Une pesée par jour dans le journal : si tu te repèses aujourd'hui, la nouvelle remplace celle du jour.</p>
+        <div class="pesee-row">
+          <input type="text" id="pesee-input" inputmode="decimal" placeholder="Ex. : 94,2" aria-label="Ton poids en kilogrammes">
+          <span class="pesee-unit">kg</span>
+          <button type="button" class="pesee-save" id="btn-pesee">Enregistrer</button>
+        </div>
+        <div class="pesee-status hidden" id="pesee-status" role="status"></div>
+      </div>
+    </div>
+
     <!-- DEMANDE DE CHANGEMENT AU MJ (décision du joueur, 2026-12-06) :
          dernière carte de l'écran des saisies. Le joueur écrit un
          texte libre → input `demande_mj` ; le guetteur le traite à

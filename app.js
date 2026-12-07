@@ -164,7 +164,7 @@ function defaultPlayer() {
     exam: null,            // examen JLPT du jour, écrit par le MJ dans l'état partagé : {gameDate, title?, questions:[{q, choices:[4], answer, notion}]} — lu par l'appli, jamais généré par elle
     examResults: [],       // résultats des examens terminés par le joueur : {gameDate, score, total, missed:[notions], answers:[idx], at} — une entrée par journée
     history: [],           // historique quotidien écrit par le MJ (player_state) : {d, psy, exam, effort, eau, kcal, prot, plante, junkSnacks} — LU par l'écran « Ma progression », jamais écrit par l'appli ; junkSnacks (2026-12-06) = nombre d'écarts junk food du jour, compté par le MJ à la clôture depuis les entrées du journal portant junk === true (traçage seul, aucune sanction)
-    weightLog: [],         // pesées écrites par le MJ (player_state) : {d, kg} — lues par l'écran « Ma progression » ; aucun champ de saisie côté appli
+    weightLog: [],         // pesées {d, kg} (player_state) — écrites par le MJ ou par le joueur via l'encart « Ma pesée » de la Pointeuse (2026-12-07) ; lues par « Ma progression », le bilan et les visites surprise
     stamps: {},            // anti-abus : axe -> {date, label} du dernier pointage (Boisson/Effort/Japonais : 1/jour)
     solEfforts: { date: null, list: [] }, // SOL (PRÉ-CÂBLAGE AXES FUTURS, 2026-12-02) — efforts exceptionnels cochés aujourd'hui : {date, list:[clés]} ; aucun point à l'entrée, jugement MJ à la clôture (somme des valeurs validées) ; filet d'adoption par union (voir preserveTodayFuture)
     normalContacts: { date: null, count: 0 }, // NORMAL (PRÉ-CÂBLAGE, 2026-12-02) — contacts retrouvés du jour : {date, count} (3 pts chacun, max 2/jour) ; filet d'adoption : le compteur le plus avancé du jour gagne
@@ -1071,6 +1071,7 @@ function renderSaisiesDay() {
   el.textContent = `Journée du ${d === 1 ? "1er" : d} ${MOIS_FR[m - 1]} — se termine à 4 h 00`;
   renderSaisiesOkubaChip(); // le badge « ! » de la puce Okuba suit l'état du quiz
   renderPauseUI();
+  renderPeseeCard(); // la ligne « Dernière pesée » de l'encart replié
 }
 
 /* ── MODE PAUSE / ABSENCE (validé par le joueur, 2026-12-02) ──────
@@ -7140,6 +7141,59 @@ if (btnDemandeMj) btnDemandeMj.addEventListener("click", () => {
     st.innerHTML = `<strong>✓ Demande envoyée au MJ.</strong><br>« ${bcEsc(text)} »<br>Elle sera traitée à son prochain passage.`;
     st.classList.remove("hidden");
   }
+});
+/* PESÉE LIBRE (demande du joueur, 2026-12-07) : encart replié par
+   défaut de la Pointeuse. Le joueur entre son poids → écriture
+   directe dans P.weightLog ({ d: todayStr(), kg } ; une entrée
+   par date — celle du jour est remplacée si on se repèse, ce que
+   la fusion par date de mergeDailyEntries impose de toute façon)
+   + input `pesee` pour la trace du MJ. Aucun point, aucune
+   jauge : le guetteur ne fait que LIRE weightLog (paliers et
+   visites surprise, bilan du lundi, seuil de protéines). */
+function lastWeightEntry() {
+  const log = Array.isArray(P.weightLog) ? P.weightLog : [];
+  let best = null;
+  for (const e of log) if (e && e.d && typeof e.kg === "number" && (!best || e.d > best.d)) best = e;
+  return best;
+}
+function renderPeseeCard() {
+  const el = $("#pesee-last");
+  if (!el) return;
+  const last = lastWeightEntry();
+  if (!last) { el.textContent = "Aucune pesée enregistrée"; return; }
+  const [, m, d] = last.d.split("-").map(Number);
+  el.textContent = `Dernière : ${fmtKg(last.kg)} kg (${d === 1 ? "1er" : d} ${MOIS_FR[m - 1]})`;
+}
+const peseeToggle = $("#pesee-toggle");
+if (peseeToggle) peseeToggle.addEventListener("click", () => {
+  const body = $("#pesee-body");
+  if (!body) return;
+  const nowHidden = body.classList.toggle("hidden");
+  peseeToggle.setAttribute("aria-expanded", nowHidden ? "false" : "true");
+  if (!nowHidden) { const inp = $("#pesee-input"); if (inp) inp.focus(); }
+});
+const btnPesee = $("#btn-pesee");
+if (btnPesee) btnPesee.addEventListener("click", () => {
+  const inp = $("#pesee-input");
+  const raw = ((inp && inp.value) || "").replace(",", ".").trim();
+  const kg = Math.round(parseFloat(raw) * 10) / 10;
+  const st = $("#pesee-status");
+  if (!isFinite(kg) || kg < 30 || kg > 300) {
+    if (st) { st.textContent = "Entre un poids entre 30 et 300 kg."; st.classList.remove("hidden"); }
+    if (inp) inp.focus();
+    return;
+  }
+  const d = todayStr();
+  if (!Array.isArray(P.weightLog)) P.weightLog = [];
+  const ix = P.weightLog.findIndex(e => e && e.d === d);
+  if (ix >= 0) P.weightLog[ix] = { d, kg }; else P.weightLog.push({ d, kg });
+  P.weightLog.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+  logInput("pesee", { kg, d, at: new Date().toISOString(), gameDate: d });
+  save();
+  if (inp) inp.value = "";
+  renderPeseeCard();
+  if (st) { st.innerHTML = `<strong>✓ Pesée enregistrée : ${fmtKg(kg)} kg.</strong>`; st.classList.remove("hidden"); }
+  toast(`⚖️ Pesée enregistrée : ${fmtKg(kg)} kg`);
 });
 $$(".lieu-back").forEach(b => b.addEventListener("click", () => showScreen("village")));
 document.addEventListener("DOMContentLoaded", () => {
