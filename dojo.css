@@ -34,7 +34,23 @@
 .dj-boules.mini .dj-boule { width: 20px; height: 20px; }
 
 /* ── Écran du module ── */
-#screen-dojo-aventure { background: #141E36; color: #FAF5E9; min-height: 100%; }
+/* TOUT EN HAUT (demande du joueur, 2026-12-07 : « Le jeu tout en
+   haut ») — la section du module est ajoutée en FIN de <body>,
+   APRÈS l'en-tête, le <main> de l'appli et le pied de page : en
+   flux normal, elle s'affichait donc sous plus de 1 100 px de
+   page (le joueur devait défiler pour atteindre le jeu). En
+   position fixe plein écran, elle couvre tout dès le haut de
+   l'écran, quel que soit son endroit dans le DOM. z-index 95 :
+   au-dessus des écrans et modales de l'appli (≤ 90), sous les
+   toasts (100) et l'écran de chargement (200), qui restent donc
+   visibles par-dessus le jeu. Le défilement se fait DANS le
+   module (overflow-y auto) ; le fond de page est verrouillé
+   pendant la partie (body.dj-open, posé par openModule). */
+#screen-dojo-aventure {
+  position: fixed; inset: 0; z-index: 95; overflow-y: auto;
+  background: #141E36; color: #FAF5E9;
+}
+body.dj-open { overflow: hidden; }
 .dj-wrap { max-width: 560px; margin: 0 auto; padding: 10px 12px 28px; }
 .dj-head { display: flex; align-items: center; gap: 10px; padding: 4px 0 10px; }
 .dj-back {

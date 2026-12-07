@@ -334,6 +334,8 @@
   /* ── Ouverture / fermeture du module ─────────────────────────── */
   function openModule() {
     buildDOM();
+    document.body.classList.add("dj-open"); // fond de page verrouillé : le jeu, fixe plein écran, défile en interne
+    const sec0 = $id("screen-dojo-aventure"); if (sec0) sec0.scrollTop = 0; // le jeu s'ouvre toujours tout en haut
     loadState();
     syncTeam(false);
     if (!S.seenIntro) {
@@ -355,6 +357,7 @@
   }
   function quitModule() {
     stopAnim();
+    document.body.classList.remove("dj-open");
     if (typeof openLieu === "function") openLieu("dojo");
     else showScreenSafe("lieu");
   }
