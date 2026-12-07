@@ -2374,6 +2374,16 @@ button.colis-card:active{transform:translateY(2px);box-shadow:none}
 .rev-mode-row{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
 .rev-mode-chip{border:2px solid var(--nuit-clair);background:#fff;color:var(--nuit);border-radius:999px;padding:6px 12px;font-weight:700;font-size:.85rem;cursor:pointer}
 .rev-mode-chip.active{background:var(--nuit);border-color:var(--nuit);color:#fff}
+/* — Cartes maîtrisées en révision libre (2026-12-07) : encart
+   doré de l'écran de lancement (maquette validée par le joueur)
+   et ligne du nombre de cartes de la séance. — */
+.rev-mastery-card{margin-top:10px;border:2px solid var(--dore);border-radius:12px;padding:10px 12px;background:#FFFDF4}
+.rev-mastery-title{font-family:var(--font-jeu);font-size:1rem;color:var(--nuit);margin:0 0 4px}
+.rev-mastery-btns{display:flex;gap:8px;margin-top:8px}
+.rev-mastery-btn{flex:1;border:2px solid var(--dore);background:#fff;color:var(--nuit);border-radius:10px;padding:9px 10px;font-weight:700;font-size:.9rem;cursor:pointer}
+.rev-mastery-btn.active{background:var(--dore);border-color:var(--dore);color:#fff}
+.rev-session-count{display:flex;justify-content:space-between;align-items:center;background:#EDF5EC;border-radius:10px;padding:8px 12px;font-size:.9rem;margin:10px 0 0}
+.rev-session-count strong{font-size:1.15rem}
 .rev-mode-desc{margin-top:2px}
 /* — Tickets de caisse (carte Repas) — */
 .ticket-list{margin-top:12px;border-top:2px dashed rgba(30,42,68,.25);padding-top:8px}

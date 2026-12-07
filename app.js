@@ -3775,6 +3775,36 @@ function revisionPool() {
   const sel = new Set(revisionSelectedSets().map(String));
   return cat.filter(c => owned.has(c.id) && sel.has(String(c.set)));
 }
+/* ── Cartes maîtrisées en révision libre (demande du joueur,
+   2026-12-07, trois versions) : sur l'écran de lancement, un
+   encart « Cartes déjà maîtrisées » propose Inclure / Ne pas
+   inclure, et le nombre de cartes de la séance suit le choix.
+   Défaut : Inclure. Révision libre UNIQUEMENT — ni l'examen ni
+   le quiz d'Okuba ne sont touchés. État de session, non
+   persisté. */
+let revisionInclureMaitrisees = true;
+function revisionSessionPool() {
+  const pool = revisionPool();
+  if (revisionInclureMaitrisees) return pool;
+  return pool.filter(c => !cardIsMastered(c.id));
+}
+function revisionMasteryCardHTML(masteredCount) {
+  return `<div class="rev-mastery-card">
+    <p class="rev-mastery-title">Cartes déjà maîtrisées</p>
+    <p class="exam-note">Les inclure dans cette séance, ou ne réviser que les cartes en cours d'apprentissage ? Tu en as <strong>${masteredCount} maîtrisée${masteredCount > 1 ? "s" : ""}</strong> ★ dans les sets cochés.</p>
+    <div class="rev-mastery-btns" role="group" aria-label="Cartes maîtrisées : inclure ou non">
+      <button class="rev-mastery-btn${revisionInclureMaitrisees ? " active" : ""}" data-revmastery="inclure">Inclure</button>
+      <button class="rev-mastery-btn${!revisionInclureMaitrisees ? " active" : ""}" data-revmastery="exclure">Ne pas inclure</button>
+    </div>
+  </div>`;
+}
+function bindRevisionMastery(root, rerender) {
+  if (!root) return;
+  root.querySelectorAll("[data-revmastery]").forEach(b => b.addEventListener("click", () => {
+    revisionInclureMaitrisees = b.dataset.revmastery === "inclure";
+    if (rerender) rerender();
+  }));
+}
 /* Toutes les cartes possédées, tous sets confondus (pour distinguer
    « collection vide » de « aucun set coché » dans les messages). */
 function revisionOwnedAll() {
@@ -3794,19 +3824,24 @@ function renderRevisionEntry() {
     return;
   }
   const curMode = REV_MODES.find(m => m.id === revisionMode) || REV_MODES[0];
+  const masteredCount = pool.filter(c => cardIsMastered(c.id)).length;
+  const sessionPool = revisionSessionPool();
   slot.innerHTML = `<div class="lieu-action-card revision-entry">
     <p>🔁 <strong>Révision libre</strong> — entraînement sans enjeu, illimité : aucune récompense, juste pour le plaisir de réviser.</p>
     ${revisionSetsHTML()}
     ${pool.length
-      ? `<p class="exam-note">Des cartes des sets cochés de ta collection (<strong>${pool.length}</strong>) sortent au hasard. Retourne chaque carte, dis si tu savais : les « À revoir » reviennent jusqu'à ce que tu les saches — et elles deviendront prioritaires dans tes prochains tests.</p>`
+      ? `<p class="exam-note">Des cartes des sets cochés de ta collection sortent au hasard. Retourne chaque carte, dis si tu savais : les « À revoir » reviennent jusqu'à ce que tu les saches — et elles deviendront prioritaires dans tes prochains tests.</p>`
       : `<p class="exam-note"><strong>Aucun set coché</strong> (ou aucune carte possédée dans les sets cochés) : coche au moins un set ci-dessus pour pouvoir réviser.</p>`}
+    ${masteredCount > 0 ? revisionMasteryCardHTML(masteredCount) : ""}
     <div class="rev-mode-row" role="group" aria-label="Mode de révision">
       ${REV_MODES.map(m => `<button class="rev-mode-chip${revisionMode === m.id ? " active" : ""}" data-revmode="${m.id}">${m.label}</button>`).join("")}
     </div>
     <p class="exam-note rev-mode-desc">${curMode.desc}</p>
+    ${pool.length ? `<p class="rev-session-count"><span>Cartes dans la séance</span><strong id="rev-session-count">${sessionPool.length}</strong></p>` : ""}
     <button class="action-btn" id="revision-start-btn">Commencer la révision</button>
   </div>`;
   bindRevisionSets(slot, renderRevisionEntry);
+  bindRevisionMastery(slot, renderRevisionEntry);
   slot.querySelectorAll("[data-revmode]").forEach(b => b.addEventListener("click", () => { revisionMode = b.dataset.revmode; renderRevisionEntry(); }));
   slot.querySelector("#revision-start-btn").addEventListener("click", startRevision);
 }
@@ -3818,9 +3853,10 @@ function shuffleIds(ids) {
 function startRevision() {
   // Aucun set coché : lancement EMPÊCHÉ, message clair (passage de set).
   if (bcSetList().length > 1 && revisionSelectedSets().length === 0) { toast("🗂️ Coche au moins un set à réviser avant de commencer !"); return; }
-  const pool = revisionPool();
+  const pool = revisionSessionPool();
   if (!pool.length) {
     if (!revisionOwnedAll().length) { toast("🔁 Ta collection est encore vide — ouvre des boosters au " + SHOP_NAME + " !"); return; }
+    if (revisionPool().length) { toast("🌟 Toutes les cartes des sets cochés sont déjà maîtrisées — choisis « Inclure » pour les revoir quand même !"); return; }
     toast("🗂️ Aucune carte possédée dans les sets cochés — coche un set où tu as des cartes !");
     return;
   }
@@ -10989,8 +11025,13 @@ function openRevModes() {
       <p class="exam-note"><strong>Aucun set coché</strong> (ou aucune carte possédée dans les sets cochés) : coche au moins un set ci-dessus pour pouvoir réviser.</p>`;
     bindRevisionSets(box, openRevModes);
   } else {
+    const masteredCount = pool.filter(c => cardIsMastered(c.id)).length;
+    const sessionPool = revisionSessionPool();
     box.innerHTML = `${revisionSetsHTML()}
-      <p class="exam-note">Entraînement sans enjeu, illimité : aucune récompense, juste le plaisir de réviser. Des cartes des sets cochés de ta collection (<strong>${pool.length}</strong>) sortent au hasard — les « À revoir » reviennent jusqu'à ce que tu les saches. <strong>Choisis ton mode :</strong></p>
+      <p class="exam-note">Entraînement sans enjeu, illimité : aucune récompense, juste le plaisir de réviser. Des cartes des sets cochés de ta collection sortent au hasard — les « À revoir » reviennent jusqu'à ce que tu les saches.</p>
+      ${masteredCount > 0 ? revisionMasteryCardHTML(masteredCount) : ""}
+      <p class="rev-session-count"><span>Cartes dans la séance</span><strong id="rev-session-count">${sessionPool.length}</strong></p>
+      <p class="exam-note"><strong>Choisis ton mode :</strong></p>
       <div class="biblio-mode-list">
       ${REV_MODES.map(m => `<button type="button" class="biblio-mode-btn" data-bibliomode="${m.id}">
         <span class="biblio-mode-label">${m.label}</span>
@@ -10998,6 +11039,7 @@ function openRevModes() {
       </button>`).join("")}
       </div>`;
     bindRevisionSets(box, openRevModes);
+    bindRevisionMastery(box, openRevModes);
     box.querySelectorAll("[data-bibliomode]").forEach(b => b.addEventListener("click", () => {
       revisionMode = b.dataset.bibliomode;
       $("#revmodes-overlay").classList.add("hidden");
