@@ -3805,6 +3805,43 @@ function bindRevisionMastery(root, rerender) {
     if (rerender) rerender();
   }));
 }
+/* ── Nombre de cartes de la séance (validé par le joueur,
+   2026-12-07, trois versions) : avant de lancer, l'appli
+   demande combien de cartes réviser, par paliers de dix
+   (10, 20, 30…), dans la limite des cartes disponibles APRÈS
+   le filtre des maîtrisées ci-dessus ; « Toutes » = le pool
+   entier (comportement historique, choix par défaut). La
+   séance pioche ce nombre de cartes dans la file pondérée
+   habituelle. Pendant la séance, le fonctionnement existant
+   s'applique tel quel : une carte réussie (déclarée en mode
+   libre, correcte en QCM) sort DÉFINITIVEMENT ; une carte
+   ratée retourne dans la file et revient plus tard ; la
+   séance boucle donc jusqu'à ce que toutes les cartes
+   choisies aient été réussies au moins une fois — le nombre
+   de présentations peut dépasser le nombre choisi. Révision
+   libre uniquement. État de session, non persisté. */
+let revisionCountSel = null; // null = toutes les cartes disponibles
+function revisionEffectiveCount(avail) {
+  return (revisionCountSel && revisionCountSel < avail) ? revisionCountSel : avail;
+}
+function revisionCountHTML(avail) {
+  if (avail <= 10) return ""; // aucun choix utile : la séance prend tout
+  const sel = revisionEffectiveCount(avail);
+  let chips = "";
+  for (let n = 10; n < avail; n += 10) chips += `<button class="rev-count-chip${sel === n ? " active" : ""}" data-revcount="${n}">${n}</button>`;
+  chips += `<button class="rev-count-chip${sel === avail ? " active" : ""}" data-revcount="all">Toutes (${avail})</button>`;
+  return `<div class="rev-count-block">
+    <p class="rev-count-label">Combien de cartes réviser ?</p>
+    <div class="rev-count-row" role="group" aria-label="Nombre de cartes de la séance">${chips}</div>
+  </div>`;
+}
+function bindRevisionCount(root, rerender) {
+  if (!root) return;
+  root.querySelectorAll("[data-revcount]").forEach(b => b.addEventListener("click", () => {
+    revisionCountSel = b.dataset.revcount === "all" ? null : +b.dataset.revcount;
+    if (rerender) rerender();
+  }));
+}
 /* Toutes les cartes possédées, tous sets confondus (pour distinguer
    « collection vide » de « aucun set coché » dans les messages). */
 function revisionOwnedAll() {
@@ -3833,15 +3870,17 @@ function renderRevisionEntry() {
       ? `<p class="exam-note">Des cartes des sets cochés de ta collection sortent au hasard. Retourne chaque carte, dis si tu savais : les « À revoir » reviennent jusqu'à ce que tu les saches — et elles deviendront prioritaires dans tes prochains tests.</p>`
       : `<p class="exam-note"><strong>Aucun set coché</strong> (ou aucune carte possédée dans les sets cochés) : coche au moins un set ci-dessus pour pouvoir réviser.</p>`}
     ${masteredCount > 0 ? revisionMasteryCardHTML(masteredCount) : ""}
+    ${revisionCountHTML(sessionPool.length)}
     <div class="rev-mode-row" role="group" aria-label="Mode de révision">
       ${REV_MODES.map(m => `<button class="rev-mode-chip${revisionMode === m.id ? " active" : ""}" data-revmode="${m.id}">${m.label}</button>`).join("")}
     </div>
     <p class="exam-note rev-mode-desc">${curMode.desc}</p>
-    ${pool.length ? `<p class="rev-session-count"><span>Cartes dans la séance</span><strong id="rev-session-count">${sessionPool.length}</strong></p>` : ""}
+    ${pool.length ? `<p class="rev-session-count"><span>Cartes dans la séance</span><strong id="rev-session-count">${revisionEffectiveCount(sessionPool.length)}</strong></p>` : ""}
     <button class="action-btn" id="revision-start-btn">Commencer la révision</button>
   </div>`;
   bindRevisionSets(slot, renderRevisionEntry);
   bindRevisionMastery(slot, renderRevisionEntry);
+  bindRevisionCount(slot, renderRevisionEntry);
   slot.querySelectorAll("[data-revmode]").forEach(b => b.addEventListener("click", () => { revisionMode = b.dataset.revmode; renderRevisionEntry(); }));
   slot.querySelector("#revision-start-btn").addEventListener("click", startRevision);
 }
@@ -3860,7 +3899,9 @@ function startRevision() {
     toast("🗂️ Aucune carte possédée dans les sets cochés — coche un set où tu as des cartes !");
     return;
   }
-  revisionRun = { queue: revisionWeightedQueue(pool), pos: 0, flipped: false, seen: 0, known: 0, failedIds: [], failedSet: new Set(), over: false, logged: false, curMode: null, curDir: "sens", curFor: null, qcm: null, qcmFor: null, qcmPicked: null };
+  let queue = revisionWeightedQueue(pool);
+  if (revisionCountSel && revisionCountSel < queue.length) queue = queue.slice(0, revisionCountSel); // nombre choisi (paliers de dix) : la séance pioche ce nombre de cartes dans le pool filtré
+  revisionRun = { queue, total: queue.length, pos: 0, flipped: false, seen: 0, known: 0, failedIds: [], failedSet: new Set(), over: false, logged: false, curMode: null, curDir: "sens", curFor: null, qcm: null, qcmFor: null, qcmPicked: null };
   $("#revision-overlay").classList.remove("hidden");
   renderRevision();
 }
@@ -3888,7 +3929,7 @@ function renderRevision() {
   if (isQcm && run.qcmFor !== forKey) { run.qcm = revKanjiChoices(card); run.qcmFor = forKey; run.qcmPicked = null; }
   box.innerHTML = `
     <p class="rev-progress">Vues : <strong>${run.seen}</strong> · Sues : <strong>${run.known}</strong> · À revoir : <strong>${run.failedIds.length}</strong><br>
-    <span class="rev-restantes">Encore ${restantes} carte(s) dans la file · Mode : <strong>${modeLabel}</strong></span></p>
+    <span class="rev-restantes">${run.total ? `Séance de ${run.total} carte(s) · ` : ""}Encore ${restantes} carte(s) dans la file · Mode : <strong>${modeLabel}</strong></span></p>
     <div class="revision-card">${isQcm ? `<div class="bc-qcm-front">${cardVersoHTML(card, { hideNotion: true, hideExemple: true, hideReading: bcReadingRevealsNotion(card) })}</div>` : revisionFlipHTML(card, run.curMode)}</div>
     ${isQcm ? revQcmHTML(run, card) : (run.flipped ? `
       <div class="rev-actions">
@@ -11030,7 +11071,8 @@ function openRevModes() {
     box.innerHTML = `${revisionSetsHTML()}
       <p class="exam-note">Entraînement sans enjeu, illimité : aucune récompense, juste le plaisir de réviser. Des cartes des sets cochés de ta collection sortent au hasard — les « À revoir » reviennent jusqu'à ce que tu les saches.</p>
       ${masteredCount > 0 ? revisionMasteryCardHTML(masteredCount) : ""}
-      <p class="rev-session-count"><span>Cartes dans la séance</span><strong id="rev-session-count">${sessionPool.length}</strong></p>
+      ${revisionCountHTML(sessionPool.length)}
+      <p class="rev-session-count"><span>Cartes dans la séance</span><strong id="rev-session-count">${revisionEffectiveCount(sessionPool.length)}</strong></p>
       <p class="exam-note"><strong>Choisis ton mode :</strong></p>
       <div class="biblio-mode-list">
       ${REV_MODES.map(m => `<button type="button" class="biblio-mode-btn" data-bibliomode="${m.id}">
@@ -11040,6 +11082,7 @@ function openRevModes() {
       </div>`;
     bindRevisionSets(box, openRevModes);
     bindRevisionMastery(box, openRevModes);
+    bindRevisionCount(box, openRevModes);
     box.querySelectorAll("[data-bibliomode]").forEach(b => b.addEventListener("click", () => {
       revisionMode = b.dataset.bibliomode;
       $("#revmodes-overlay").classList.add("hidden");

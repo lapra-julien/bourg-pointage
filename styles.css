@@ -2384,6 +2384,13 @@ button.colis-card:active{transform:translateY(2px);box-shadow:none}
 .rev-mastery-btn.active{background:var(--dore);border-color:var(--dore);color:#fff}
 .rev-session-count{display:flex;justify-content:space-between;align-items:center;background:#EDF5EC;border-radius:10px;padding:8px 12px;font-size:.9rem;margin:10px 0 0}
 .rev-session-count strong{font-size:1.15rem}
+/* — Nombre de cartes de la séance de révision (2026-12-07) :
+   choix par paliers de dix avant le lancement. — */
+.rev-count-block{margin-top:10px}
+.rev-count-label{font-weight:700;font-size:.92rem;color:var(--nuit);margin:0 0 6px}
+.rev-count-row{display:flex;flex-wrap:wrap;gap:6px}
+.rev-count-chip{border:2px solid var(--nuit-clair);background:#fff;color:var(--nuit);border-radius:999px;padding:6px 14px;font-weight:700;font-size:.88rem;cursor:pointer}
+.rev-count-chip.active{background:var(--nuit);border-color:var(--nuit);color:#fff}
 .rev-mode-desc{margin-top:2px}
 /* — Tickets de caisse (carte Repas) — */
 .ticket-list{margin-top:12px;border-top:2px dashed rgba(30,42,68,.25);padding-top:8px}
