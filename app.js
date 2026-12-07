@@ -165,6 +165,7 @@ function defaultPlayer() {
     examResults: [],       // résultats des examens terminés par le joueur : {gameDate, score, total, missed:[notions], answers:[idx], at} — une entrée par journée
     history: [],           // historique quotidien écrit par le MJ (player_state) : {d, psy, exam, effort, eau, kcal, prot, plante, junkSnacks} — LU par l'écran « Ma progression », jamais écrit par l'appli ; junkSnacks (2026-12-06) = nombre d'écarts junk food du jour, compté par le MJ à la clôture depuis les entrées du journal portant junk === true (traçage seul, aucune sanction)
     weightLog: [],         // pesées {d, kg} (player_state) — écrites par le MJ ou par le joueur via l'encart « Ma pesée » de la Pointeuse (2026-12-07) ; lues par « Ma progression », le bilan et les visites surprise
+    pushSubs: [],          // RAPPEL DU SOIR (2026-12-07) — abonnements push de SES appareils : [{endpoint, keys:{p256dh, auth}, ua, updatedAt}] ; écrits par l'appli seule (activation/désactivation à la Pointeuse), lus par l'envoi de 23h30
     stamps: {},            // anti-abus : axe -> {date, label} du dernier pointage (Boisson/Effort/Japonais : 1/jour)
     solEfforts: { date: null, list: [] }, // SOL (PRÉ-CÂBLAGE AXES FUTURS, 2026-12-02) — efforts exceptionnels cochés aujourd'hui : {date, list:[clés]} ; aucun point à l'entrée, jugement MJ à la clôture (somme des valeurs validées) ; filet d'adoption par union (voir preserveTodayFuture)
     normalContacts: { date: null, count: 0 }, // NORMAL (PRÉ-CÂBLAGE, 2026-12-02) — contacts retrouvés du jour : {date, count} (3 pts chacun, max 2/jour) ; filet d'adoption : le compteur le plus avancé du jour gagne
@@ -1072,6 +1073,7 @@ function renderSaisiesDay() {
   renderSaisiesOkubaChip(); // le badge « ! » de la puce Okuba suit l'état du quiz
   renderPauseUI();
   renderPeseeCard(); // la ligne « Dernière pesée » de l'encart replié
+  renderRappelCard(); // l'état du rappel du soir (activé ou non sur cet appareil)
 }
 
 /* ── MODE PAUSE / ABSENCE (validé par le joueur, 2026-12-02) ──────
@@ -7265,6 +7267,97 @@ if (btnPesee) btnPesee.addEventListener("click", () => {
   if (st) { st.innerHTML = `<strong>✓ Pesée enregistrée : ${fmtKg(kg)} kg.</strong>`; st.classList.remove("hidden"); }
   toast(`⚖️ Pesée enregistrée : ${fmtKg(kg)} kg`);
 });
+
+/* ── RAPPEL DU SOIR — notifications push à 23h30 (demande du
+   joueur, 2026-12-07 ; trois versions) ─────────────────────────
+   Un service worker MINIMAL (sw.js, push seulement, aucun
+   cache) reçoit les notifications. L'activation se fait ici,
+   à la Pointeuse, par le joueur : permission du téléphone,
+   abonnement push, et l'abonnement est rangé dans SON état
+   (P.pushSubs, un par appareil) — l'envoi de 23h30 le lit
+   dans player_state et ne notifie que si des pointages du
+   soir manquent (boisson, repas du soir) et que le village
+   n'est pas en pause. Aucun abonnement sans ce geste. */
+function pushReminderSupported() {
+  return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window
+    && !!(window.APP_CONFIG && window.APP_CONFIG.VAPID_PUBLIC_KEY);
+}
+function urlBase64ToUint8Array(b64) {
+  const pad = "=".repeat((4 - (b64.length % 4)) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+  const arr = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+  return arr;
+}
+async function registerPushSW() {
+  if (!pushReminderSupported()) return null;
+  try { return await navigator.serviceWorker.register("sw.js"); } catch (e) { return null; }
+}
+async function currentPushSubscription() {
+  if (!pushReminderSupported()) return null;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    return await reg.pushManager.getSubscription();
+  } catch (e) { return null; }
+}
+async function renderRappelCard() {
+  const card = $("#card-rappel"), st = $("#rappel-state"), btn = $("#btn-rappel");
+  if (!card || !st || !btn) return;
+  if (!Array.isArray(P.pushSubs)) P.pushSubs = [];
+  if (!pushReminderSupported()) {
+    st.textContent = "Non disponible sur cet appareil"; st.classList.add("off");
+    btn.disabled = true; btn.textContent = "Indisponible ici";
+    return;
+  }
+  if (Notification.permission === "denied") {
+    st.textContent = "Notifications refusées"; st.classList.add("off");
+    btn.disabled = true; btn.textContent = "À réactiver dans les réglages du téléphone";
+    return;
+  }
+  const sub = await currentPushSubscription();
+  const active = !!(sub && P.pushSubs.some(s => s && s.endpoint === sub.endpoint));
+  st.textContent = active ? "Activé sur cet appareil" : "Non activé";
+  st.classList.toggle("off", !active);
+  btn.disabled = false;
+  btn.textContent = active ? "Désactiver le rappel" : "Activer le rappel";
+  btn.classList.toggle("off", active);
+}
+async function toggleRappel() {
+  const btn = $("#btn-rappel");
+  if (!pushReminderSupported()) return;
+  if (!Array.isArray(P.pushSubs)) P.pushSubs = [];
+  const existing = await currentPushSubscription();
+  if (existing && P.pushSubs.some(s => s && s.endpoint === existing.endpoint)) {
+    // Désactivation : on se désabonne et on retire l'appareil de l'état.
+    try { await existing.unsubscribe(); } catch (e) {}
+    P.pushSubs = P.pushSubs.filter(s => s && s.endpoint !== existing.endpoint);
+    save();
+    renderRappelCard();
+    toast("🔔 Rappel du soir désactivé sur cet appareil");
+    return;
+  }
+  // Activation : permission, abonnement, rangement dans l'état.
+  if (btn) { btn.disabled = true; btn.textContent = "Activation…"; }
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== "granted") { toast("Les notifications n'ont pas été autorisées — le rappel ne peut pas s'activer."); renderRappelCard(); return; }
+    const reg = (await registerPushSW()) || (await navigator.serviceWorker.ready);
+    const sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(window.APP_CONFIG.VAPID_PUBLIC_KEY)
+    });
+    const json = sub.toJSON();
+    P.pushSubs = P.pushSubs.filter(s => s && s.endpoint !== json.endpoint);
+    P.pushSubs.push({ endpoint: json.endpoint, keys: json.keys, ua: navigator.userAgent || "", updatedAt: new Date().toISOString() });
+    save();
+    toast("🔔 Rappel du soir activé : à 23h30, seulement si des pointages manquent");
+  } catch (e) {
+    toast("L'activation a échoué sur cet appareil — réessaie depuis l'appli installée.");
+  }
+  renderRappelCard();
+}
+const btnRappel = $("#btn-rappel");
+if (btnRappel) btnRappel.addEventListener("click", toggleRappel);
 $$(".lieu-back").forEach(b => b.addEventListener("click", () => showScreen("village")));
 document.addEventListener("DOMContentLoaded", () => {
   const cv = $("#village-canvas");
@@ -12707,6 +12800,7 @@ async function boot() {
      à chaque ouverture — la décision, elle, reste déterministe. */
   const ocToday = { date: todayStr(), costume: okubaCostumeToday() };
   if (!P.okubaCostume || P.okubaCostume.date !== ocToday.date || P.okubaCostume.costume !== ocToday.costume) { P.okubaCostume = ocToday; save(); }
+  registerPushSW(); // rappel du soir : le worker push s'enregistre tôt (aucun abonnement sans l'activation du joueur)
   renderBandeau(); renderHome(); renderDayLog(); renderSyncNote(); renderSaisiesDay();
   ensureOkubaDay(); // pré-chauffe les phrases d'Okuba (tirage du jour) sans bloquer l'ouverture
   showScreen("home");

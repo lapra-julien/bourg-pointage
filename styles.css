@@ -1573,6 +1573,18 @@ img{image-rendering:auto}
   overflow-wrap:break-word;
 }
 .meal-journal-help{font-style:italic}
+/* Rappel du soir (2026-12-07) : carte d'activation du push 23h30. */
+.rappel-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.rappel-title{font-family:var(--font-jeu);font-size:1.05rem;letter-spacing:.4px;color:var(--nuit)}
+.rappel-state{font-size:.82rem;font-weight:700;color:var(--sauge-fonce)}
+.rappel-state.off{color:#8A8F98}
+.rappel-btn{
+  margin-top:10px;width:100%;padding:11px 14px;border-radius:12px;cursor:pointer;
+  border:2px solid var(--nuit);background:linear-gradient(180deg,var(--nuit-clair),var(--nuit));color:var(--creme);
+  font-family:var(--font-jeu);font-size:1rem;letter-spacing:.4px;
+}
+.rappel-btn.off{background:var(--creme);color:var(--nuit)}
+.rappel-btn:disabled{opacity:.55;cursor:default}
 .home-event-banner .aa-emoji{font-size:1.7rem}
 .home-event-banner .aa-text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
 .home-event-banner .aa-text strong{font-family:var(--font-jeu);font-weight:400;font-size:1.15rem;letter-spacing:.4px}

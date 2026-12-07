@@ -467,6 +467,21 @@
       </div>
     </div>
 
+    <!-- RAPPEL DU SOIR (demande du joueur, 2026-12-07) : notification
+         push chaque soir à 23h30 s'il reste des pointages du soir à
+         faire (boisson, repas du soir). L'activation se fait ici,
+         par le joueur (permission du téléphone demandée à ce
+         moment-là) ; l'abonnement est rangé dans son état
+         (pushSubs) et lu par l'envoi du soir. -->
+    <div class="card saisie-card rappel-card" id="card-rappel">
+      <div class="rappel-head">
+        <span class="rappel-title">🔔 Rappel du soir</span>
+        <span class="rappel-state" id="rappel-state">…</span>
+      </div>
+      <p class="card-note">Une notification à <strong>23h30</strong>, seulement les soirs où il te reste des pointages à faire (ta boisson, ton repas du soir). Si tout est pointé, aucun rappel.</p>
+      <button type="button" class="rappel-btn" id="btn-rappel">Activer le rappel</button>
+    </div>
+
     <!-- DEMANDE DE CHANGEMENT AU MJ (décision du joueur, 2026-12-06) :
          dernière carte de l'écran des saisies. Le joueur écrit un
          texte libre → input `demande_mj` ; le guetteur le traite à

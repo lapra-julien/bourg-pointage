@@ -15,5 +15,8 @@ window.APP_CONFIG = {
   STATE_URL: "state.json",
   SUPABASE_URL: "https://uqcimnusfjnenzdexdip.supabase.co",
   SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVxY2ltbnVzZmpuZW56ZGV4ZGlwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNTAxMDAsImV4cCI6MjExMTYyNjEwMH0.n6pICCzhfeXXeM3NOVU5zc9LFyxzwYWmKGIhl64Pp9o",
-  APP_URL: "https://lapra-julien.github.io/bourg-pointage/"
+  APP_URL: "https://lapra-julien.github.io/bourg-pointage/",
+  // Clé publique VAPID du rappel du soir (notifications push,
+  // 2026-12-07) — la clé privée ne quitte jamais le serveur d'envoi.
+  VAPID_PUBLIC_KEY: "BAEUfxSPLBvgYn3FMdZOefzhBAu1iNUILLESDIWppLwgCC6p5nLl2dZel0aJJ3H-US4RsGy6pPS85asLYlg8SdI"
 };
