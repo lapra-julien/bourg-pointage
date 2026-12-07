@@ -285,10 +285,26 @@
   function $$(sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); }
 
   /* ── Bouton d'accès dans l'onglet Dojo ───────────────────────── */
+  /* PLACEMENT (demande du joueur, 2026-12-07) : la carte d'entrée
+     de l'Aventure se place JUSTE AU-DESSUS du bouton « Pokédex
+     Sport » (#lieu-pokedex-btn, dans son conteneur) — et non plus
+     tout en bas de l'écran Dojo. Si le bouton Pokédex n'est pas
+     encore rendu au moment de l'injection, repli historique
+     (appendChild en fin de corps) : le conteneur Pokédex, ajouté
+     ensuite par le rendu du lieu, se placera après la carte, et
+     les passages suivants (observateur + intervalle) la
+     repositionnent explicitement si besoin. */
   function injectButton() {
     if (typeof currentLieu === "undefined" || currentLieu !== "dojo") return;
     const body = $id("lieu-body");
-    if (!body || $id("btn-aventure-dojo")) return;
+    if (!body) return;
+    const dexBtn = $id("lieu-pokedex-btn");
+    const dexWrap = dexBtn ? dexBtn.parentNode : null;
+    const existing = $id("btn-aventure-dojo");
+    if (existing) {
+      if (dexWrap && dexWrap.parentNode === body && existing.nextSibling !== dexWrap) body.insertBefore(existing, dexWrap);
+      return;
+    }
     const obtenues = S.sagaDone ? [1, 2, 3, 4, 5, 6, 7] : S.boules;
     const btn = document.createElement("button");
     btn.type = "button";
@@ -306,7 +322,8 @@
       "</span></span>" +
       '<span class="dj-access-enter">Entrer ›</span>';
     btn.addEventListener("click", openModule);
-    body.appendChild(btn);
+    if (dexWrap && dexWrap.parentNode === body) body.insertBefore(btn, dexWrap);
+    else body.appendChild(btn);
   }
   function watchLieu() {
     const body = $id("lieu-body");
