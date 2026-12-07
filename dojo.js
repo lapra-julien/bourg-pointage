@@ -135,6 +135,7 @@
   function freshState() {
     return {
       v: 1, updatedAt: 0, seenIntro: false,
+      unlocked: false,
       reserve: 0, boules: [], journal: [], fragments: [],
       run: null,
       sagaDone: false, courrousingeArrivalRequested: false,
@@ -334,16 +335,24 @@
     if (!body) return;
     const dexBtn = $id("lieu-pokedex-btn");
     const dexWrap = dexBtn ? dexBtn.parentNode : null;
+    // État le plus frais disponible pour le bouton : celui de
+    // l'appli (P.dojo) de préférence, sinon l'état du module.
+    const st = (typeof P !== "undefined" && P && P.dojo) ? P.dojo : S;
+    const locked = st.unlocked !== true;
     const existing = $id("btn-aventure-dojo");
     if (existing) {
       if (dexWrap && dexWrap.parentNode === body && existing.nextSibling !== dexWrap) body.insertBefore(existing, dexWrap);
+      // Synchronise l'apparence verrouillée/débloquée en place.
+      existing.classList.toggle("dj-access-locked", locked);
+      const enterEl = existing.querySelector(".dj-access-enter");
+      if (enterEl) enterEl.textContent = locked ? "🔒 Verrouillé" : "Entrer ›";
       return;
     }
-    const obtenues = S.sagaDone ? [1, 2, 3, 4, 5, 6, 7] : S.boules;
+    const obtenues = st.sagaDone ? [1, 2, 3, 4, 5, 6, 7] : (st.boules || []);
     const btn = document.createElement("button");
     btn.type = "button";
     btn.id = "btn-aventure-dojo";
-    btn.className = "dj-access";
+    btn.className = "dj-access" + (locked ? " dj-access-locked" : "");
     btn.innerHTML =
       '<img class="dj-access-seal" src="' + ASSETS + 'sceau-maitre.webp" alt="">' +
       '<span class="dj-access-main">' +
@@ -354,7 +363,7 @@
         return '<img class="dj-boule' + (obtenues.indexOf(n) >= 0 ? " lit" : "") + '" src="' + ASSETS + "boule-" + n + '.webp" alt="">';
       }).join("") +
       "</span></span>" +
-      '<span class="dj-access-enter">Entrer ›</span>';
+      '<span class="dj-access-enter">' + (locked ? "🔒 Verrouillé" : "Entrer ›") + "</span>";
     btn.addEventListener("click", openModule);
     if (dexWrap && dexWrap.parentNode === body) body.insertBefore(btn, dexWrap);
     else body.appendChild(btn);
@@ -383,6 +392,14 @@
     const sec0 = $id("screen-dojo-aventure"); if (sec0) sec0.scrollTop = 0; // le jeu s'ouvre toujours tout en haut
     loadState();
     syncTeam(false);
+    if (!S.unlocked) {
+      // Aventure verrouillée : elle se débloque au premier passage
+      // à la salle de sport réelle (le MJ pose unlocked + les
+      // points de bienvenue, voir les règles du guetteur).
+      showScreenSafe("dojo-aventure");
+      renderTitle();
+      return;
+    }
     if (!S.seenIntro) {
       showScreenSafe("dojo-aventure");
       playScene(ASSETS + "scene-ouverture.webp", SCENE_OUVERTURE, function () {
@@ -427,7 +444,12 @@
     $id("dj-view-combat").classList.add("hidden");
     const act = $id("dj-title-actions");
     let h = "";
-    if (S.sagaDone) {
+    if (!S.unlocked) {
+      h = '<div class="dj-done-note">🔒 <b>L\'Aventure du Dojo est verrouillée.</b><br><br>' +
+        "Elle se débloque après ton premier passage à la salle de sport, dans la vraie vie : " +
+        "pointe ta séance à la Pointeuse (bouton <b>Effort</b>), et l'Aventure se débloquera " +
+        "<b>dans les 30 minutes qui suivent</b> — avec <b>2 points d'exploration de bienvenue</b> pour commencer.</div>";
+    } else if (S.sagaDone) {
       h = '<div class="dj-done-note">Les sept Boules ont été réunies. Courrousinge vit au village, et le dojo ouvre à l\'aube.<br>Le mur des sceaux et le journal gardent la mémoire des épreuves.</div>';
     } else if (S.run) {
       h = '<button type="button" class="dj-btn dj-btn-main" id="dj-btn-continue">Continuer l\'épreuve ' + S.run.dojo + "</button>" +
@@ -455,6 +477,7 @@
 
   /* ── Démarrage d'une épreuve ─────────────────────────────────── */
   function startRun() {
+    if (!S.unlocked) { say("L'Aventure est verrouillée : elle se débloque dans les 30 minutes après ta première séance de sport pointée (bouton Effort)."); return; }
     const n = nextDojoNumber();
     if (n > 7) { say("Toutes les épreuves sont accomplies."); return; }
     const team = teamResidents();

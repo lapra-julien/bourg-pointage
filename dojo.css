@@ -28,6 +28,15 @@
   border-radius: 999px; padding: 9px 14px; font-size: 15px;
   box-shadow: 0 2px 0 #8A6A14;
 }
+/* Bouton verrouillé (avant le premier passage à la salle de sport) */
+.dj-access-locked {
+  filter: grayscale(0.7) brightness(0.8);
+  border-color: #8A8F98;
+}
+.dj-access-locked .dj-access-sub { color: #C8CBD1; }
+.dj-access-locked .dj-access-enter {
+  background: #7A7F87; color: #F2F2F0; box-shadow: 0 2px 0 #4C5057;
+}
 .dj-boule { width: 26px; height: 26px; filter: grayscale(0.85) brightness(0.42); opacity: 0.85; }
 .dj-boule.lit { filter: none; opacity: 1; }
 .dj-boules { display: flex; gap: 3px; align-items: center; }
