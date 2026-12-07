@@ -3808,9 +3808,11 @@ function bindRevisionMastery(root, rerender) {
 /* ── Nombre de cartes de la séance (validé par le joueur,
    2026-12-07, trois versions) : avant de lancer, l'appli
    demande combien de cartes réviser, par paliers de dix
-   (10, 20, 30…), dans la limite des cartes disponibles APRÈS
-   le filtre des maîtrisées ci-dessus ; « Toutes » = le pool
-   entier (comportement historique, choix par défaut). La
+   (10, 20, 30, 40, 50 — plafonnés à 50 par correction du
+   joueur du même jour), dans la limite des cartes
+   disponibles APRÈS le filtre des maîtrisées ci-dessus ;
+   « Toutes » = le pool entier (comportement historique,
+   choix par défaut). La
    séance pioche ce nombre de cartes dans la file pondérée
    habituelle. Pendant la séance, le fonctionnement existant
    s'applique tel quel : une carte réussie (déclarée en mode
@@ -3828,7 +3830,10 @@ function revisionCountHTML(avail) {
   if (avail <= 10) return ""; // aucun choix utile : la séance prend tout
   const sel = revisionEffectiveCount(avail);
   let chips = "";
-  for (let n = 10; n < avail; n += 10) chips += `<button class="rev-count-chip${sel === n ? " active" : ""}" data-revcount="${n}">${n}</button>`;
+  // Paliers plafonnés à 50 (correction du joueur, 2026-12-07 :
+  // personne ne fait plus de cartes que ça en une session) —
+  // au-delà, seul le choix explicite « Toutes » reste proposé.
+  for (let n = 10; n < avail && n <= 50; n += 10) chips += `<button class="rev-count-chip${sel === n ? " active" : ""}" data-revcount="${n}">${n}</button>`;
   chips += `<button class="rev-count-chip${sel === avail ? " active" : ""}" data-revcount="all">Toutes (${avail})</button>`;
   return `<div class="rev-count-block">
     <p class="rev-count-label">Combien de cartes réviser ?</p>
