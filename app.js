@@ -1025,7 +1025,18 @@ async function loadMJFromSupabase() {
     // candidateIds, createdAt } posé par le guetteur quand un type
     // dépasse 5 résidents — NORMALISÉ (objet valide ou null) ;
     // absent ou invalide = null, aucune carte sur l'accueil.
-    pendingReserveChoice: normPendingReserveChoice(core.pendingReserveChoice, clean(residents))
+    pendingReserveChoice: normPendingReserveChoice(core.pendingReserveChoice, clean(residents)),
+    // ÉVOLUTIONS PAR BOUTON (demande du joueur, 2026-12-08) :
+    // game_state.data.evolutionPrep = { [residentId]: paquet } écrit
+    // par le MJ EN AMONT, dès qu'un résident est prêt pour un jalon
+    // (ou prêt sauf sa condition d'espèce, la quête faisant le reste) :
+    // nouvelle espèce/dex, 2ᵉ compétence, nouveau caractère public,
+    // scène d'évolution complète, baisses de relations pré-tirées.
+    // Quand TOUTES les conditions du jalon sont vertes côté appli ET
+    // que le paquet existe, la fiche affiche un bouton qui applique
+    // l'évolution IMMÉDIATEMENT au toucher (voir applyEvolution).
+    // Absent ou invalide = null, aucun bouton (comportement historique).
+    evolutionPrep: (core.evolutionPrep && typeof core.evolutionPrep === "object" && !Array.isArray(core.evolutionPrep)) ? core.evolutionPrep : null
   };
 }
 /* ── Mention de synchro (correctif validé par le joueur, 2026-12-01) ──
@@ -1759,6 +1770,19 @@ function renderAparteAlert() {
 function markMissionClaimed(mid) {
   if (!Array.isArray(P.claimedMissions)) P.claimedMissions = [];
   if (!P.claimedMissions.includes(mid)) P.claimedMissions.push(mid);
+  /* RETOUR DE QUÊTE D'ÉVOLUTION (demande du joueur, 2026-12-08) :
+     récupérer la récompense d'une quête d'évolution fait revenir le
+     Pokémon concerné ÉVOLUÉ — l'évolution préparée par le MJ
+     s'applique dans la foulée, scène comprise (applyEvolution).
+     Tous les chemins de récupération passent par ici. En cas
+     d'échec, le bouton de la fiche et le MJ prennent le relais. */
+  const m = MJ && (MJ.missions || []).find(x => x.id === mid);
+  if (m && m.evolutionQuest && m.questFor) {
+    const qr = residentById(m.questFor);
+    if (qr && evolutionPrepFor(qr, jalonDone(qr, 1) ? 2 : 1)) {
+      setTimeout(() => { applyEvolution(m.questFor, { viaQuest: true }); }, 350);
+    }
+  }
 }
 /* Récompenses MIXTES Potins + Baies (décision du joueur, 2026-12-02) :
    une mission peut porter rewardBaies (optionnel, défaut 0) en plus
@@ -7526,15 +7550,131 @@ function jalonChecklistHTML(r) {
     else { condOk = false; condLine = `<p class="jalon-line">… Manque : ${cond.label}</p>`; }
   }
   const ready = mOk && rOk && condOk;
+  /* BOUTON D'ÉVOLUTION (demande du joueur, 2026-12-08) : conditions
+     toutes vertes + paquet de préparation MJ présent pour CE jalon
+     → le bouton remplace la ligne « Prêt ! » : un toucher applique
+     l'évolution tout de suite (applyEvolution). Conditions vertes
+     sans paquet : le MJ prépare encore (personnalité, scène…) — la
+     ligne l'annonce sans promettre de délai. */
+  const prep = ready ? evolutionPrepFor(r, step2 ? 2 : 1) : null;
+  let readyHTML = "";
+  if (ready && prep) {
+    readyHTML = `<button type="button" class="jalon-evolve-btn" data-evolve="${r.id}">${prep.consecration ? "✨ Célébrer sa consécration" : `✨ Faire évoluer en ${prep.newSpecies || "nouvelle forme"} !`}</button>`;
+  } else if (ready) {
+    readyHTML = `<p class="jalon-ready">✨ Prêt ! Okuba prépare la cérémonie… le bouton d'évolution apparaîtra ici dès que tout sera en place.</p>`;
+  }
   return `<div class="jalon-box">
     <p class="jalon-title">${icon("clipboard")} ${jalonTexte || (step2 ? "Jalon 2 — Apogée" : "Jalon 1 — Maîtrise")}</p>
     <p class="jalon-line ${lvl >= 3 ? "ok" : ""}">${lvl >= 3 ? "✓" : "…"} Compétence : niv. ${lvl}</p>
     <p class="jalon-line ${mOk ? "ok" : ""}">${mOk ? "✓" : "…"} ${xpLine}</p>
     <p class="jalon-line ${rOk ? "ok" : ""}">${rOk ? "✓" : "…"} Résidence : ${res === null ? "—" : res}/${rTarget} jours</p>
     ${condLine}
-    ${ready ? `<p class="jalon-ready">✨ Prêt ! Le jalon se déclenchera en surprise à la Maison Commune.</p>` : ""}
+    ${readyHTML}
   </div>`;
 }
+
+/* ── ÉVOLUTION PAR BOUTON / AU RETOUR DE QUÊTE (demande du joueur,
+   2026-12-08) ─────────────────────────────────────────────────────
+   Le MJ prépare chaque évolution EN AMONT dans
+   game_state.data.evolutionPrep (voir loadMJFromSupabase) : dès
+   qu'un résident est prêt pour un jalon — ou prêt SAUF sa condition
+   d'espèce, auquel cas sa quête d'évolution est publiée au même
+   moment — le paquet complet attend : nouvelle espèce et dex, 2ᵉ
+   compétence (jalon 1) ou Expertise (jalon 2), nouveau caractère
+   public, texte du jalon suivant, scène d'évolution rédigée,
+   baisses de relations pré-tirées (appliquées par le MJ après coup,
+   via l'input « evolution_appliquee »). Les planches de marche des
+   formes possibles sont branchées sur le site bien avant (parc
+   HGSS Gén. 1–3 publié), donc tout s'affiche dès l'évolution.
+   Déclenchement :
+   - SANS quête : bouton sur la fiche (Registre et modale, via
+     jalonChecklistHTML) dès que toutes les conditions sont vertes ;
+   - AVEC quête : le Pokémon REVIENT DE QUÊTE ÉVOLUÉ — la
+     récupération de la récompense de sa quête d'évolution applique
+     l'évolution dans la foulée (voir markMissionClaimed) et la
+     scène se joue ; le bouton de la fiche reste en filet si
+     l'application automatique a échoué (le MJ rattrape aussi). */
+function evolutionPrepFor(r, jalon) {
+  if (!r || !MJ || !MJ.evolutionPrep) return null;
+  const prep = MJ.evolutionPrep[r.id];
+  if (!prep || typeof prep !== "object" || prep.jalon !== jalon) return null;
+  if (!prep.consecration && !(prep.newDex >= 1 && prep.newSpecies)) return null;
+  return prep;
+}
+let evolutionApplying = false;
+async function applyEvolution(rid, opts = {}) {
+  if (evolutionApplying) return false;
+  const r = residentById(rid);
+  if (!r) return false;
+  const jalon = jalonDone(r, 1) ? 2 : 1;
+  const prep = evolutionPrepFor(r, jalon);
+  if (!prep) return false;
+  if (!SB_ON) { toast("📴 Évolution impossible hors ligne — réessaie une fois reconnecté."); return false; }
+  evolutionApplying = true;
+  try {
+    // Fiche FRAÎCHE depuis la base (le _ord d'ordre d'affichage, absent
+    // de l'état en mémoire, doit être préservé tel quel).
+    const rows = await (await sbFetch(`residents?id=eq.${encodeURIComponent(rid)}&select=data`)).json();
+    if (!rows.length || !rows[0].data) throw new Error("fiche introuvable");
+    const d = Object.assign({}, rows[0].data);
+    const parc = Object.assign({}, d.parcours || {});
+    if (jalon === 1) { d.jalon1 = true; d.jalon1At = todayStr(); parc.xpJalon1 = parc.xp || 0; }
+    if (jalon === 2) { d.jalon2 = true; d.jalon2At = todayStr(); }
+    if (!prep.consecration) {
+      d.dex = prep.newDex; d.species = prep.newSpecies; d.name = prep.newSpecies;
+    }
+    if (prep.skill2) d.skill2 = prep.skill2;
+    if (prep.expertiseSkill) d.expertise = prep.expertiseSkill;
+    if (typeof prep.caracterePublic === "string" && prep.caracterePublic) d.caracterePublic = prep.caracterePublic;
+    if (typeof prep.evoApartesBase === "number") d.evoApartesBase = prep.evoApartesBase;
+    if (typeof prep.nextJalonTexte === "string" && prep.nextJalonTexte) d.jalonTexte = prep.nextJalonTexte;
+    d.parcours = parc;
+    await sbFetch(`residents?id=eq.${encodeURIComponent(rid)}`, {
+      method: "PATCH",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ data: d })
+    });
+    // État en mémoire aligné sur la fiche écrite (sans _ord, comme
+    // partout dans MJ.residents).
+    const local = Object.assign({}, d); delete local._ord;
+    const ix = MJ.residents.findIndex(x => x.id === rid);
+    if (ix >= 0) MJ.residents[ix] = local; else MJ.residents.push(local);
+    // Pokédex : la nouvelle forme est rencontrée dès l'évolution.
+    if (!prep.consecration && prep.newDex && !P.pokedexSeen.includes(prep.newDex)) P.pokedexSeen.push(prep.newDex);
+    // Scène d'évolution (rédigée par le MJ dans le paquet) : déposée
+    // dans les scènes libres, jouée tout de suite si aucune scène
+    // n'est déjà ouverte, sinon elle attend sur l'accueil.
+    let sceneId = null;
+    if (prep.scene && prep.scene.id && Array.isArray((prep.scene.script || {}).lines)) {
+      if (!(P.readyScenes || []).some(s => s && s.id === prep.scene.id)) {
+        P.readyScenes.push({
+          id: prep.scene.id, title: prep.scene.title || "Évolution",
+          kindLabel: prep.scene.kindLabel || "Évolution",
+          script: prep.scene.script, readyAt: new Date().toISOString(), watched: false
+        });
+      }
+      sceneId = prep.scene.id;
+    }
+    save();
+    logInput("evolution_appliquee", { residentId: rid, jalon, newDex: prep.consecration ? r.dex : prep.newDex, viaQuest: !!opts.viaQuest });
+    toast(prep.consecration
+      ? `✨ ${local.name} a reçu sa consécration !`
+      : `✨ ${r.name} a évolué en ${prep.newSpecies} !`, 5200);
+    renderVillagePanels();
+    if (sceneId && !(typeof sceneOverlayOpen === "function" && sceneOverlayOpen())) playScene(sceneId);
+    return true;
+  } catch (e) {
+    toast("⚠️ L'évolution n'a pas pu s'appliquer — Okuba réessaiera. (Le bouton reste là.)");
+    return false;
+  } finally { evolutionApplying = false; }
+}
+/* Bouton de la fiche : délégation unique (la fiche vit dans le
+   Registre ET dans la modale openFiche, même HTML partagé). */
+document.addEventListener("click", e => {
+  const btn = e.target && e.target.closest ? e.target.closest("[data-evolve]") : null;
+  if (!btn) return;
+  applyEvolution(btn.getAttribute("data-evolve"), { playScene: true });
+});
 
 function renderVillagePanels() { refreshBuildingStates(); renderRegistre(); updateAttentionArrow(); }
 function renderRegistre() {

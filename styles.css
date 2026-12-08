@@ -1691,6 +1691,17 @@ img{image-rendering:auto}
 .jalon-line{font-size:.85rem;color:var(--texte-doux);margin:3px 0;line-height:1.4}
 .jalon-line.ok{color:var(--sauge-fonce);font-weight:700}
 .jalon-ready{font-weight:800;color:var(--dore-fonce);font-size:.9rem;margin-top:5px;line-height:1.4}
+/* Bouton d'évolution de la fiche (demande du joueur, 2026-12-08) :
+   identité VIOLETTE de la famille Évolution (Bible Graphique),
+   bien visible, toute la largeur de la boîte de jalon. */
+.jalon-evolve-btn{
+  display:block;width:100%;margin-top:8px;padding:12px 10px;cursor:pointer;
+  font:inherit;font-weight:900;font-size:1rem;color:#fff;text-align:center;
+  background:linear-gradient(180deg,#8E6CC8,#6D4FA8);
+  border:3px solid #4E3578;border-radius:12px;
+  box-shadow:0 3px 0 #4E3578,0 0 0 3px rgba(142,108,200,.25);
+}
+.jalon-evolve-btn:active{transform:translateY(2px);box-shadow:0 1px 0 #4E3578}
 /* Examen JLPT de la Bibliothèque. */
 .exam-card .exam-note{font-size:.85rem;color:var(--texte-doux);line-height:1.45;margin-top:6px}
 .exam-progress-line{display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:.85rem;color:var(--nuit)}
