@@ -7599,6 +7599,12 @@ function evolutionPrepFor(r, jalon) {
   const prep = MJ.evolutionPrep[r.id];
   if (!prep || typeof prep !== "object" || prep.jalon !== jalon) return null;
   if (!prep.consecration && !(prep.newDex >= 1 && prep.newSpecies)) return null;
+  /* evoApartesBase OBLIGATOIRE pour une vraie évolution (correction du
+     2026-12-08) : sans base numérique, le paquet est INCOMPLET — le
+     nouveau caractère se révélerait dès l'évolution au lieu de rester
+     « Inconnu » jusqu'à 4 nouveaux apartés. Le bouton ne s'affiche
+     pas et la fiche retombe sur « Okuba prépare la cérémonie… ». */
+  if (!prep.consecration && typeof prep.evoApartesBase !== "number") return null;
   return prep;
 }
 let evolutionApplying = false;
@@ -7626,7 +7632,17 @@ async function applyEvolution(rid, opts = {}) {
     if (prep.skill2) d.skill2 = prep.skill2;
     if (prep.expertiseSkill) d.expertise = prep.expertiseSkill;
     if (typeof prep.caracterePublic === "string" && prep.caracterePublic) d.caracterePublic = prep.caracterePublic;
-    if (typeof prep.evoApartesBase === "number") d.evoApartesBase = prep.evoApartesBase;
+    /* Base de révélation recalculée EN DIRECT au moment de l'évolution
+       (correction du 2026-12-08) : la valeur du paquet, posée à la
+       préparation, peut être dépassée si des apartés ont été vécus
+       entre-temps — c'est le compteur de l'instant même qui fait foi.
+       Une consécration (sans changement d'espèce ni de personnalité)
+       ne touche jamais la base. */
+    if (!prep.consecration) {
+      const baseLive = (typeof apartesVusPar === "function") ? apartesVusPar(rid) : NaN;
+      if (Number.isFinite(baseLive)) d.evoApartesBase = baseLive;
+      else if (typeof prep.evoApartesBase === "number") d.evoApartesBase = prep.evoApartesBase;
+    }
     if (typeof prep.nextJalonTexte === "string" && prep.nextJalonTexte) d.jalonTexte = prep.nextJalonTexte;
     d.parcours = parc;
     await sbFetch(`residents?id=eq.${encodeURIComponent(rid)}`, {
