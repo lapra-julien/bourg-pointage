@@ -10929,29 +10929,29 @@ function trophyDefs(set) {
   const defs = [];
   const add = (id, fam, label, seuil, val, reward) => defs.push({ id: `s${set}-${id}`, set, fam, label, seuil, val, reward });
   // — Collection (Baies) — paliers totaux : fractions du Set 1 (10/25/50/80/120 sur 160)
-  for (const [s, r] of trophyPaliers(M.total, [0.0625, 0.15625, 0.3125, 0.5, 0.75], [10, 15, 25, 35, 50])) add(`col-total-${s}`, "Collection", `${s} cartes dans ta collection`, s, M.owned, { baies: r });
+  for (const [s, r] of trophyPaliers(M.total, [0.0625, 0.15625, 0.3125, 0.5, 0.75], [5, 7, 12, 17, 25])) add(`col-total-${s}`, "Collection", `${s} cartes dans ta collection`, s, M.owned, { baies: r });
   // Paliers par catégorie : fractions propres à chaque catégorie dans le Set 1 (vocabulaire /70, grammaire /50, kanji /40)
   const colCatFrac = { vocabulaire: [15 / 70, 35 / 70, 55 / 70], grammaire: [10 / 50, 25 / 50, 40 / 50], kanji: [10 / 40, 20 / 40, 30 / 40] };
-  for (const cat of TROPHY_CATS) for (const [s, r] of trophyPaliers(M.cats[cat].all.length, colCatFrac[cat], [10, 20, 30])) add(`col-${cat}-${s}`, "Collection", `${s} cartes ${TROPHY_CAT_LABEL[cat]} en collection`, s, M.cats[cat].owned.length, { baies: r });
-  for (const cat of TROPHY_CATS) { const tot = M.cats[cat].all.length; if (tot) add(`col-${cat}-complet`, "Collection", `Catégorie ${TROPHY_CAT_LABEL[cat]} complète (${tot} cartes)`, tot, M.cats[cat].owned.length, { potins: 75, baies: 40 }); }
-  if (M.total) add("col-set-complet", "Collection", `Set complet — les ${M.total} cartes en collection`, M.total, M.owned, { potins: 150, baies: 80, freeBooster: 1 });
+  for (const cat of TROPHY_CATS) for (const [s, r] of trophyPaliers(M.cats[cat].all.length, colCatFrac[cat], [5, 10, 15])) add(`col-${cat}-${s}`, "Collection", `${s} cartes ${TROPHY_CAT_LABEL[cat]} en collection`, s, M.cats[cat].owned.length, { baies: r });
+  for (const cat of TROPHY_CATS) { const tot = M.cats[cat].all.length; if (tot) add(`col-${cat}-complet`, "Collection", `Catégorie ${TROPHY_CAT_LABEL[cat]} complète (${tot} cartes)`, tot, M.cats[cat].owned.length, { potins: 37, baies: 20 }); }
+  if (M.total) add("col-set-complet", "Collection", `Set complet — les ${M.total} cartes en collection`, M.total, M.owned, { potins: 75, baies: 40, freeBooster: 1 });
   // — Maîtrise (Potins) — paliers totaux : 1 fixe, puis fractions du Set 1 (5/15/40/80 sur 160)
-  for (const [s, rw] of [[1, { potins: 10 }], ...trophyPaliers(M.total, [5 / 160, 15 / 160, 40 / 160, 80 / 160], [{ potins: 20 }, { potins: 35 }, { potins: 55, baies: 15 }, { potins: 80, baies: 25 }]).filter(([s]) => s > 1)]) add(`mas-total-${s}`, "Maîtrise", `${s} carte${s > 1 ? "s" : ""} maîtrisée${s > 1 ? "s" : ""}`, s, M.mastered, rw);
+  for (const [s, rw] of [[1, { potins: 5 }], ...trophyPaliers(M.total, [5 / 160, 15 / 160, 40 / 160, 80 / 160], [{ potins: 10 }, { potins: 17 }, { potins: 27, baies: 7 }, { potins: 40, baies: 12 }]).filter(([s]) => s > 1)]) add(`mas-total-${s}`, "Maîtrise", `${s} carte${s > 1 ? "s" : ""} maîtrisée${s > 1 ? "s" : ""}`, s, M.mastered, rw);
   for (const cat of TROPHY_CATS) {
     const tot = M.cats[cat].all.length;
-    if (tot) add(`mas-${cat}-10`, "Maîtrise", `10 cartes ${TROPHY_CAT_LABEL[cat]} maîtrisées`, Math.min(10, tot), M.cats[cat].mastered.length, { potins: 30 });
-    if (tot) add(`mas-${cat}-complet`, "Maîtrise", `Catégorie ${TROPHY_CAT_LABEL[cat]} entièrement maîtrisée (${tot} cartes)`, tot, M.cats[cat].mastered.length, { potins: 60, baies: 20 });
+    if (tot) add(`mas-${cat}-10`, "Maîtrise", `10 cartes ${TROPHY_CAT_LABEL[cat]} maîtrisées`, Math.min(10, tot), M.cats[cat].mastered.length, { potins: 15 });
+    if (tot) add(`mas-${cat}-complet`, "Maîtrise", `Catégorie ${TROPHY_CAT_LABEL[cat]} entièrement maîtrisée (${tot} cartes)`, tot, M.cats[cat].mastered.length, { potins: 30, baies: 10 });
   }
-  if (M.total) add("mas-set-complet", "Maîtrise", `Set complet — les ${M.total} cartes maîtrisées`, M.total, M.mastered, { potins: 300, freeAparte: 1, titre: true });
+  if (M.total) add("mas-set-complet", "Maîtrise", `Set complet — les ${M.total} cartes maîtrisées`, M.total, M.mastered, { potins: 150, freeAparte: 1, titre: true });
   // — Spéciaux — légendaires et keigo : paliers proportionnels aux totaux RÉELS du set (Set 1 : 13 légendaires, 12 keigo)
-  for (const [s, rw] of trophyPaliers(M.legTotal, [1 / 13, 5 / 13, 10 / 13, 1], [{ baies: 10 }, { baies: 20 }, { baies: 35 }, { baies: 50, potins: 25 }])) add(`leg-obt-${s}`, "Spéciaux", `${s} carte${s > 1 ? "s" : ""} légendaire${s > 1 ? "s" : ""} obtenue${s > 1 ? "s" : ""}`, s, M.legOwned, rw);
-  for (const [s, rw] of trophyPaliers(M.legTotal, [1 / 13, 3 / 13, 5 / 13, 1], [{ potins: 20 }, { potins: 35 }, { potins: 50 }, { potins: 100, baies: 40 }])) add(`leg-mas-${s}`, "Spéciaux", `${s} carte${s > 1 ? "s" : ""} légendaire${s > 1 ? "s" : ""} maîtrisée${s > 1 ? "s" : ""}`, s, M.legMastered, rw);
-  for (const [s, rw] of trophyPaliers(M.keigoTotal, [1 / 12, 1], [{ baies: 10 }, { baies: 40, potins: 20 }])) add(`keigo-obt-${s}`, "Spéciaux", `${s} carte${s > 1 ? "s" : ""} keigo obtenue${s > 1 ? "s" : ""}`, s, M.keigoOwned, rw);
-  for (const [s, rw] of trophyPaliers(M.keigoTotal, [1 / 12, 5 / 12, 1], [{ potins: 20 }, { potins: 40 }, { potins: 80, baies: 30 }])) add(`keigo-mas-${s}`, "Spéciaux", `${s} carte${s > 1 ? "s" : ""} keigo maîtrisée${s > 1 ? "s" : ""}`, s, M.keigoMastered, rw);
-  for (const cat of TROPHY_CATS) add(`sansfaute-${cat}`, "Spéciaux", `Sans faute ${TROPHY_CAT_LABEL[cat]} — une carte maîtrisée sans l'avoir jamais ratée`, 1, M.sansFaute(cat), { potins: 25 });
+  for (const [s, rw] of trophyPaliers(M.legTotal, [1 / 13, 5 / 13, 10 / 13, 1], [{ baies: 5 }, { baies: 10 }, { baies: 17 }, { baies: 25, potins: 12 }])) add(`leg-obt-${s}`, "Spéciaux", `${s} carte${s > 1 ? "s" : ""} légendaire${s > 1 ? "s" : ""} obtenue${s > 1 ? "s" : ""}`, s, M.legOwned, rw);
+  for (const [s, rw] of trophyPaliers(M.legTotal, [1 / 13, 3 / 13, 5 / 13, 1], [{ potins: 10 }, { potins: 17 }, { potins: 25 }, { potins: 50, baies: 20 }])) add(`leg-mas-${s}`, "Spéciaux", `${s} carte${s > 1 ? "s" : ""} légendaire${s > 1 ? "s" : ""} maîtrisée${s > 1 ? "s" : ""}`, s, M.legMastered, rw);
+  for (const [s, rw] of trophyPaliers(M.keigoTotal, [1 / 12, 1], [{ baies: 5 }, { baies: 20, potins: 10 }])) add(`keigo-obt-${s}`, "Spéciaux", `${s} carte${s > 1 ? "s" : ""} keigo obtenue${s > 1 ? "s" : ""}`, s, M.keigoOwned, rw);
+  for (const [s, rw] of trophyPaliers(M.keigoTotal, [1 / 12, 5 / 12, 1], [{ potins: 10 }, { potins: 20 }, { potins: 40, baies: 15 }])) add(`keigo-mas-${s}`, "Spéciaux", `${s} carte${s > 1 ? "s" : ""} keigo maîtrisée${s > 1 ? "s" : ""}`, s, M.keigoMastered, rw);
+  for (const cat of TROPHY_CATS) add(`sansfaute-${cat}`, "Spéciaux", `Sans faute ${TROPHY_CAT_LABEL[cat]} — une carte maîtrisée sans l'avoir jamais ratée`, 1, M.sansFaute(cat), { potins: 12 });
   if (set === trophySets()[0]) {
-    add("recup-1", "Spéciaux", "Récupération — une carte a regagné sa maîtrise perdue", 1, M.recup, { potins: 15 });
-    add("recup-5", "Spéciaux", "Récupération ×5 — cinq cartes ont regagné leur maîtrise perdue", 5, M.recup, { potins: 40 });
+    add("recup-1", "Spéciaux", "Récupération — une carte a regagné sa maîtrise perdue", 1, M.recup, { potins: 7 });
+    add("recup-5", "Spéciaux", "Récupération ×5 — cinq cartes ont regagné leur maîtrise perdue", 5, M.recup, { potins: 20 });
   }
   return defs;
 }
