@@ -10467,6 +10467,18 @@ function bcCurrentSetComplete() {
   const cards = bcSetCards(set);
   return cards.length > 0 && cards.every(c => owned.has(c.id));
 }
+/* La mission d'ouverture du set SUIVANT est-elle déjà au tableau ?
+   Le MJ ne la publie que lorsque le catalogue du set suivant est
+   prêt en base : tant qu'elle n'existe pas, la boutique ne doit pas
+   prétendre qu'elle attend le joueur à la Maison Commune (message
+   honnête, chantier du 2026-12-13). */
+function bcOpeningMissionReady() {
+  const set = bcCurrentSet();
+  if (set === null || set === undefined) return false;
+  const next = Number(set) + 1;
+  const nextId = `ouverture-set-${next}`;
+  return (MJ && Array.isArray(MJ.missions) ? MJ.missions : []).some(m => missionIsOpening(m) && (String(m.id) === nextId || Number(m.nextSet) === next));
+}
 /* Set affiché au classeur : le set en cours, sinon le dernier set. */
 function bcDisplaySet() {
   const cur = bcCurrentSet();
@@ -10679,7 +10691,7 @@ function renderBoosters() {
       ${BC_PACK_ORDER.map(catId => {
         const remain = bcRemainingIn(catId);
         let btn, note;
-        if (complete) { btn = `<button class="buy-btn bst-buy" data-booster="${catId}" disabled>Collection complète ! 🎉</button>`; note = "Collection complète ! La mission d'ouverture du prochain set t'attend à la Maison Commune."; }
+        if (complete) { btn = `<button class="buy-btn bst-buy" data-booster="${catId}" disabled>Collection complète ! 🎉</button>`; note = bcOpeningMissionReady() ? "Collection complète ! La mission d'ouverture du prochain set t'attend à la Maison Commune." : "Collection complète — bravo ! Le prochain set est en préparation : sa mission d'ouverture apparaîtra au tableau dès qu'il sera prêt."; }
         else if ((P.freeBoosters || 0) > 0) { btn = `<button class="buy-btn bst-buy" data-booster="${catId}">Ouvrir — 🎁 offert</button>`; note = catId === "mixte" ? "Au moins une carte de chaque catégorie." : `Plus que ${remain} carte(s) à découvrir dans cette catégorie.`; }
         else if ((P.baies || 0) < BOOSTER_PRICE) { btn = `<button class="buy-btn bst-buy" data-booster="${catId}" disabled>Il te manque ${BOOSTER_PRICE - (P.baies || 0)} Baies</button>`; note = catId === "mixte" ? "Au moins une carte de chaque catégorie." : `Plus que ${remain} carte(s) à découvrir dans cette catégorie.`; }
         else { btn = `<button class="buy-btn bst-buy" data-booster="${catId}">Ouvrir — ${BOOSTER_PRICE} Baies</button>`; note = catId === "mixte" ? "Au moins une carte de chaque catégorie." : (remain > 0 ? `Plus que ${remain} carte(s) à découvrir dans cette catégorie.` : "Catégorie complétée : ce paquet piochera dans les autres catégories du set."); }
@@ -10699,7 +10711,7 @@ function buyBooster(catId) {
   // un achat (un double-tap ne débite jamais deux fois).
   if (boosterBusy || Date.now() - boosterLastBuyAt < 800) return;
   if (!cardCatalogue()) { toast("🃏 Les boosters arrivent bientôt — le MJ prépare le set."); return; }
-  if (bcCurrentSet() === null || bcCurrentSetComplete()) { toast("🎉 Set terminé ! Tu as toutes les cartes de ce set — le prochain set s'ouvrira par une grande mission à la Maison Commune."); renderBoosters(); return; }
+  if (bcCurrentSet() === null || bcCurrentSetComplete()) { toast(bcOpeningMissionReady() ? "🎉 Set terminé ! Tu as toutes les cartes de ce set — le prochain set s'ouvrira par une grande mission à la Maison Commune." : "🎉 Set terminé ! Tu as toutes les cartes de ce set — le prochain set est en préparation : sa mission d'ouverture apparaîtra bientôt au tableau."); renderBoosters(); return; }
   // Crédit « booster offert » (trophée) : consommé EN PRIORITÉ — prix 0 Baie tant qu'il en reste.
   const useFreeBooster = (typeof P.freeBoosters === "number" ? P.freeBoosters : 0) > 0;
   if (!useFreeBooster && (P.baies || 0) < BOOSTER_PRICE) { toast(`🫐 Il te manque ${BOOSTER_PRICE - (P.baies || 0)} Baies pour ouvrir un booster — elles se gagnent avec ton japonais et tes missions.`); return; }
