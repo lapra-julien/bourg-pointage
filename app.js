@@ -7615,6 +7615,9 @@ async function applyEvolution(rid, opts = {}) {
   const jalon = jalonDone(r, 1) ? 2 : 1;
   const prep = evolutionPrepFor(r, jalon);
   if (!prep) return false;
+  /* Ancien dex capturé AVANT tout changement d'espèce (Pokédex
+     permanent, règle du joueur du 2026-12-13 — voir plus bas). */
+  const oldDex = r.dex;
   if (!SB_ON) { toast("📴 Évolution impossible hors ligne — réessaie une fois reconnecté."); return false; }
   evolutionApplying = true;
   try {
@@ -7655,6 +7658,15 @@ async function applyEvolution(rid, opts = {}) {
     const local = Object.assign({}, d); delete local._ord;
     const ix = MJ.residents.findIndex(x => x.id === rid);
     if (ix >= 0) MJ.residents[ix] = local; else MJ.residents.push(local);
+    /* Pokédex PERMANENT (règle du joueur, 2026-12-13) : une forme
+       débloquée l'est pour toujours. On inscrit donc AUSSI l'ancienne
+       forme (oldDex, capturé avant le changement d'espèce) : sinon,
+       la fiche portant désormais le nouveau dex, l'ancienne forme
+       sortirait des sources du Pokédex (dex des résidents actuels +
+       pokedexSeen) et réapparaîtrait grisée. pokedexSeen est
+       APPEND-ONLY : on n'y retire jamais rien. */
+    if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = [];
+    if (!prep.consecration && oldDex && !P.pokedexSeen.includes(oldDex)) P.pokedexSeen.push(oldDex);
     // Pokédex : la nouvelle forme est rencontrée dès l'évolution.
     if (!prep.consecration && prep.newDex && !P.pokedexSeen.includes(prep.newDex)) P.pokedexSeen.push(prep.newDex);
     // Scène d'évolution (rédigée par le MJ dans le paquet) : déposée
