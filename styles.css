@@ -3021,6 +3021,23 @@ svg.gauge-silhouette{filter:none}
 }
 .home-fete-prep p{margin:0;font-size:.93rem;color:var(--texte)}
 
+/* ── OUVERTURE IMMINENTE (2026-12-15) ──
+   Carte d'accueil « Un lieu se prépare… » + panneau d'Okuba dans le
+   lieu : chantier terminé et récupéré, ouverture en attente du
+   guetteur. Le balai animé donne le côté « vivant » demandé. */
+.home-ouverture-card{
+  background:linear-gradient(180deg,#EAF3FF,#DCEBFB);border:2.5px solid var(--ink);border-radius:12px;
+  box-shadow:0 3px 8px rgba(30,42,68,.12);padding:9px 13px;margin:0 0 12px;
+}
+.home-ouverture-card p{margin:0;font-size:.93rem;color:var(--texte)}
+.ouverture-imminente{text-align:center}
+.ouverture-anim{
+  font-size:1.9rem;margin:0 0 6px;display:inline-block;
+  animation:ouverture-balai 1.5s ease-in-out infinite;transform-origin:70% 90%;
+}
+@keyframes ouverture-balai{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(9deg) translateX(3px)}}
+@media (prefers-reduced-motion: reduce){ .ouverture-anim{animation:none} }
+
 /* ── ANIMATION « CARTE MAÎTRISÉE » (demande du joueur, 2026-12-04) ──
    Étoile dorée qui jaillit au centre de l'overlay + 6 mini-étoiles
    qui s'éparpillent + bandeau. Durée totale : 1 seconde (le joueur a

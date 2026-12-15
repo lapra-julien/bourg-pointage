@@ -1657,6 +1657,7 @@ function renderHome() {
   renderAparteAlert();
   renderFeteCard();
   renderFetePrepNote();
+  renderOuvertureCard(); // OUVERTURE IMMINENTE (2026-12-15) : carte « Un lieu se prépare… » tant qu'un Grand Chantier récupéré attend l'ouverture du guetteur
   renderVisiteCard();
   renderReturnCard();
   renderDepartChoiceCard();
@@ -6879,6 +6880,13 @@ function openLieu(id) {
     actionTitle = "Pièce à aménager";
     const room = MAISON_ROOMS.find(r => r.id === id);
     const auTableau = !!(room && Array.isArray(MJ.missions) && MJ.missions.some(m => m && m.id === room.chantierId));
+    if (ouvertureImminentePour(id)) {
+      // OUVERTURE IMMINENTE (2026-12-15) : le Grand Chantier de cette
+      // pièce est terminé et sa récompense récupérée — panneau
+      // d'attente d'Okuba, sans aucun spoiler sur l'habitant à venir.
+      actionTitle = "Ouverture imminente";
+      action = ouvertureImminenteHTML();
+    } else {
     action = `<div class="lieu-action-card">
       <p>🔒 <strong>${room ? room.nom : nom}</strong> n'est pas encore aménagée. C'est la pièce de l'axe <strong>${room ? room.axisLabel : meta.axis}</strong> : son pointage et ses habitants arriveront avec elle.</p>
       <p>Elle s'ouvrira à la fin de son Grand Chantier — <strong>« ${room ? room.chantierTitre : ""} »</strong> — une mission du tableau de la Maison Commune. Sa durée, son équipe et ses compétences requises sont affichées sur la carte du chantier (elles dépendent du nombre d'axes déjà débloqués et des habitants présents).</p>
@@ -6887,6 +6895,7 @@ function openLieu(id) {
         : `<p>Ce Grand Chantier apparaîtra au tableau quand tu choisiras l'aspect de vie correspondant via le bouton « Améliorer ma qualité de vie » du tableau des missions — c'est toi qui décides de l'ordre des déblocages.</p>`}
       <button class="action-btn" id="lieu-go-missions">Voir le tableau des missions</button>
     </div>`;
+    }
   } else if (meta.axis) {
     // La jauge de l'axe vit désormais dans la CARTE « CHEMIN » en
     // haut de l'écran (lieuGaugeCardHTML, insérée plus bas) — la
@@ -6903,8 +6912,15 @@ function openLieu(id) {
     </div>`
       : `<div class="lieu-slot" id="lieu-axis-slot"></div>`;
   } else {
+    // OUVERTURE IMMINENTE (2026-12-15) : chantier terminé et
+    // récompense récupérée, ouverture pas encore faite par le
+    // guetteur → panneau d'attente d'Okuba (zéro spoiler).
+    if (ouvertureImminentePour(id)) {
+      action = ouvertureImminenteHTML();
+    } else {
     action = `<div class="lieu-action-card"><p>🔨 Ce lieu est <strong>en chantier</strong>. Il s'ouvrira à la fin de son Grand Chantier — choisis l'aspect « Marcher davantage » via le bouton « Améliorer ma qualité de vie » du tableau des missions de la Maison Commune pour le lancer.</p>
     ${id === "moulin" ? `<button class="action-btn" id="lieu-go-missions">Voir le tableau des missions</button>` : ""}</div>`;
+    }
   }
   // Sprite décoratif du lieu (planche Okuba) ; aux Jardins, l'arrosage
   // (06) et le râteau d'automne (22) alternent selon le jour du mois.
@@ -7885,6 +7901,45 @@ function chantierAuTableau() {
     ["dispo", "encours"].includes(missionState(m).status));
 }
 function chantierAspectsRestants() { return CHANTIER_ASPECTS.filter(a => !axisUnlocked(a.axis)); }
+/* ── OUVERTURE IMMINENTE (2026-12-15, décision du joueur) ──────
+   Quand la récompense d'un Grand Chantier est récupérée, l'appli le
+   sait tout de suite (claimedMissions, local) mais l'ouverture
+   réelle (jauge + lieu actif + habitant) n'arrive qu'au passage
+   suivant du guetteur. En attendant, un état d'attente VISIBLE :
+   panneau d'Okuba dans le lieu concerné + petite carte sur
+   l'accueil. ZÉRO SPOILER : ni nom, ni type, ni silhouette de
+   l'habitant à venir — juste le lieu en préparation. Dès que la
+   jauge de l'axe existe (ouverture faite par le guetteur), l'état
+   disparaît tout seul : la détection est purement par les données. */
+const CHANTIER_LIEUX = [
+  { lieu: "moulin",  axis: "electrik", chantierId: "chantier-moulin" },
+  { lieu: "chambre", axis: "spectre",  chantierId: "chantier-chambre" },
+  { lieu: "salon",   axis: "normal",   chantierId: "chantier-salon" },
+  { lieu: "atelier", axis: "sol",      chantierId: "chantier-maison-joueur" },
+  { lieu: "cuisine", axis: "feu",      chantierId: "chantier-cuisine" }
+];
+function ouverturesImminentes() {
+  if (!P || !MJ) return [];
+  const claimed = new Set(Array.isArray(P.claimedMissions) ? P.claimedMissions : []);
+  return CHANTIER_LIEUX.filter(c => !axisUnlocked(c.axis) && claimed.has(c.chantierId));
+}
+function ouvertureImminentePour(lieuId) {
+  return ouverturesImminentes().find(c => c.lieu === lieuId) || null;
+}
+function ouvertureImminenteHTML() {
+  return `<div class="lieu-action-card ouverture-imminente">
+    <p class="ouverture-anim" aria-hidden="true">🧹✨</p>
+    <p>🎉 <strong>Le chantier est terminé !</strong></p>
+    <p>Okuba passe un dernier coup de balai, <strong>l'ouverture est imminente…</strong> Encore un tout petit moment de patience : ce lieu ouvrira dès que tout sera prêt, avec quelqu'un de nouveau à rencontrer.</p>
+  </div>`;
+}
+function renderOuvertureCard() {
+  const box = $("#home-ouverture-card"); if (!box || !P) return;
+  if (ouverturesImminentes().length) {
+    box.innerHTML = `<p>🛠️ <strong>Un lieu se prépare…</strong> Okuba passe un dernier coup de balai, l'ouverture est imminente.</p>`;
+    box.classList.remove("hidden");
+  } else { box.classList.add("hidden"); box.innerHTML = ""; }
+}
 /* ── GRANDS CHANTIERS — « PAS MAINTENANT » (2026-12-06, demande
    du joueur) ───────────────────────────────────────────────────
    Sur la carte d'un Grand Chantier DISPONIBLE (jamais lancé), un
