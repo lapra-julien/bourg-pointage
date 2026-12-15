@@ -2521,7 +2521,7 @@ function renderProgression() {
   if (axisUnlocked("combat")) parts.push(progSportHTML(entries));
   if (axisUnlocked("plante")) parts.push(progAlimHTML(entries));
   if (axisUnlocked("eau")) parts.push(progEauHTML(entries));
-  if (axisUnlocked("electrik")) parts.push(progFutureAxisHTML(entries, "electrik", "⚡ Marche du jour (Électrik)", 5, v => v + " pt" + (v > 1 ? "s" : "")));
+  if (axisUnlocked("electrik")) parts.push(progFutureAxisHTML(entries, "electrik", "⚡ Marche du jour (Électrik)", 4, v => v + " pt" + (v > 1 ? "s" : "")));
   if (axisUnlocked("spectre")) parts.push(progFutureAxisHTML(entries, "spectre", "🛏️ Sommeil (Spectre)", 3, v => v + " pt" + (v > 1 ? "s" : "")));
   if (axisUnlocked("sol")) parts.push(progFutureAxisHTML(entries, "sol", "🔨 Efforts maison (Sol)", 10, v => v + " pts"));
   if (axisUnlocked("normal")) { parts.push(progFutureAxisHTML(entries, "contacts", "💌 Contacts retrouvés (Normal)", 2, v => v + " contact" + (v > 1 ? "s" : ""))); parts.push(progEnergieHTML(entries)); }
@@ -4887,7 +4887,7 @@ $("#btn-study-none").addEventListener("click", () => { recordPsyPointage({ aucun
    manifeste, jamais de ré-application). Sol : aucun point à
    l'entrée, jugement MJ à la clôture sur la somme des efforts.
    Feu : aucun panneau (voir l'écran de la cuisine). */
-const PAS_TRANCHES = { moins3000: "Petite journée (< 3 000 pas)", "3000-6000": "Journée normale (3 000–6 000 pas)", "6000-10000": "Bonne marche (6 000–10 000 pas)", plus10000: "Grosse journée (> 10 000 pas)" };
+const PAS_TRANCHES = { moins10000: "Petite journée (< 10 000 pas)", "10000-15000": "Journée normale (10 000–15 000 pas)", "15000-20000": "Bonne marche (15 000–20 000 pas)", plus20000: "Grosse journée (20 000 pas et plus)" };
 const SOMMEIL_TRANCHES = { moins6: "Nuit courte (< 6 h)", "6-7": "Nuit correcte (6–7 h)", "7-8": "Bonne nuit (7–8 h)", plus8: "Nuit de champion (> 8 h)" };
 const SOL_EFFORTS = { "grand-rangement": "Grand rangement", "grand-tri": "Grand tri", "recurage": "Récurage en profondeur", "oublies": "Les oubliés", "reparation": "Réparation / bricolage", "reorganisation": "Réorganisation", "gros-dossier": "Gros dossier réglé", "enorme-chantier": "Énorme chantier" };
 const ENERGIE_LABELS = ["", "Au plus bas", "Bas", "Moyen", "Bien", "Au top"];
@@ -4929,17 +4929,19 @@ function renderFutureCards() {
   $$("#energie-row .chip").forEach(b => b.classList.toggle("selected", +b.dataset.energie === en));
 }
 /* ÉLECTRIK — « Marche du jour » : 1 toucher, 1×/jour, échelle de pas
-   validée (1/2/3/5). Le stamp porte les points (pts) pour que
-   l'écran de progression du jour courant les relise. */
+   resserrée par le joueur le 2026-12-15 (0/2/3/4 : les premiers points
+   à 10 000 pas). Le stamp est posé MÊME à 0 point : une petite journée
+   déclarée vaut pointage et contact d'axe. Le stamp porte les points
+   (pts) pour que l'écran de progression du jour courant les relise. */
 $$("#pas-grid .futur-btn").forEach(b => b.addEventListener("click", () => {
   if (!axisUnlocked("electrik") || axisStamp("electrik")) return;
   const pts = +b.dataset.points;
-  addGauge("electrik", pts, "Marche du jour");
+  if (pts > 0) addGauge("electrik", pts, "Marche du jour");
   addPotins(2, null); P.dayLog.push({ date: todayStr(), label: `Marche du jour — ${PAS_TRANCHES[b.dataset.pas]}`, potins: 2 });
   logInput("marche", { pas: b.dataset.pas, points: pts, potins: 2 });
   stampAxis("electrik", "Marche du jour", { pts });
   save(); renderDayLog(); renderSaisieLocks();
-  toast(`⚡ ${PAS_TRANCHES[b.dataset.pas]} — +${pts} point${pts > 1 ? "s" : ""} Électrik. Le moulin ronronne.`);
+  toast(pts > 0 ? `⚡ ${PAS_TRANCHES[b.dataset.pas]} — +${pts} point${pts > 1 ? "s" : ""} Électrik. Le moulin ronronne.` : `⚡ ${PAS_TRANCHES[b.dataset.pas]} — journée comptée, sans point Électrik. Le moulin attendra une plus grande balade.`);
 }));
 /* SPECTRE — « Nuit dernière » : 1 toucher le matin, échelle de durées
    validée (0/1/2/3). Le stamp est posé MÊME à 0 point : une nuit
