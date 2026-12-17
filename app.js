@@ -793,11 +793,18 @@ async function syncPlayerFromMJ() {
        adopté contient déjà un Grand Chantier au tableau (disponible
        ou en cours) : le choix est alors soldé, le champ disparaît.
        Un chantier TERMINÉ resté au catalogue ne solde pas un choix
-       nouveau (le joueur peut re-choisir pour les axes restants). */
+       nouveau (le joueur peut re-choisir pour les axes restants).
+       CORRECTIF (2026-12-17) : le choix est AUSSI soldé quand son
+       axe est déjà débloqué (jauge présente dans l'état adopté) —
+       cas du choix « Marcher davantage » émis le 2026-12-15 à
+       09:36, entre la récupération du chantier-moulin et le
+       traitement du déblocage Électrik : sans ce cas, le choix
+       restait affiché « en préparation » pour toujours. */
     if (prevChantierChoice) {
       const published = (MJ.missions || []).some(m => m && m.type === "chantier" &&
         ["dispo", "encours"].includes(((P.missions || {})[m.id] || {}).status || "dispo"));
-      if (published) { if (P.chantierChoice && P.chantierChoice.id === prevChantierChoice.id) P.chantierChoice = null; }
+      const axeDebloque = !!(prevChantierChoice.axis && axisUnlocked(prevChantierChoice.axis));
+      if (published || axeDebloque) { if (P.chantierChoice && P.chantierChoice.id === prevChantierChoice.id) P.chantierChoice = null; }
       else if (!P.chantierChoice || P.chantierChoice.id !== prevChantierChoice.id) P.chantierChoice = prevChantierChoice;
     }
     /* Filet « chantiers retirés » (« Pas maintenant », 2026-12-06) :
@@ -8033,7 +8040,7 @@ function retirerChantier(mid) {
 function chantierChoiceStripHTML() {
   if (chantierAuTableau()) return "";
   const restants = chantierAspectsRestants();
-  if (P.chantierChoice && P.chantierChoice.axis) {
+  if (P.chantierChoice && P.chantierChoice.axis && !axisUnlocked(P.chantierChoice.axis)) {
     const a = CHANTIER_ASPECTS.find(x => x.axis === P.chantierChoice.axis);
     return `<div class="chantier-choice-strip">
       <h4 class="reserve-title">🌱 Ton Grand Chantier est en préparation</h4>
@@ -8052,6 +8059,9 @@ function chantierChoiceStripHTML() {
    chantier_choix + P.chantierChoice), la fenêtre se ferme et le
    tableau affiche l'état « en préparation ». */
 function openChantierChoice() {
+  // Choix périmé (axe déjà débloqué, correctif du 2026-12-17) :
+  // soldé sur place, il ne bloque pas la fenêtre des aspects restants.
+  if (P.chantierChoice && P.chantierChoice.axis && axisUnlocked(P.chantierChoice.axis)) { P.chantierChoice = null; save(); }
   if (chantierAuTableau() || P.chantierChoice) return;
   const list = $("#chantier-aspects");
   if (!list) return;
