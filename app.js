@@ -11801,6 +11801,30 @@ function feteResidentCount() {
 function fetePrice() {
   return FETE_PRICE_PER_RESIDENT * feteResidentCount();
 }
+/* PAIEMENT AU CHOIX (demande du joueur, 2026-12-18) : la Fête se
+   paie, au choix du joueur au moment de la commande, TOUT en Potins,
+   TOUT en Baies, ou MOITIÉ-MOITIÉ. TAUX DE CONVERSION : 1 Baie =
+   1 Potin — aucun taux n'existait dans l'économie du jeu ; le prix
+   nominal par habitant est donc le même dans les deux monnaies
+   (50 par habitant), ce qui rend le moitié-moitié exact (le total,
+   50 × N, est toujours pair). Le champ `price` figé dans la demande
+   reste le TOTAL en équivalent Potins (le MJ le lit comme avant) ;
+   le détail réel du paiement voyage dans `payMode`, `paidPotins`
+   et `paidBaies`. Les soldes sont vérifiés dans la ou les devises
+   choisies avant tout débit : refus propre, rien n'est prélevé. */
+let fetePayMode = "potins";
+function fetePaySplit(mode) {
+  const total = fetePrice();
+  if (mode === "baies") return { total, potins: 0, baies: total };
+  if (mode === "mixte") { const p = Math.ceil(total / 2); return { total, potins: p, baies: total - p }; }
+  return { total, potins: total, baies: 0 };
+}
+function fetePayParts(split) {
+  const parts = [];
+  if (split.potins > 0) parts.push(`${split.potins} Potins`);
+  if (split.baies > 0) parts.push(`${split.baies} Baies`);
+  return parts.join(" + ");
+}
 function fetePrete() {
   return (P.readyFetes || []).find(f => f && !f.watched) || null;
 }
@@ -11822,20 +11846,28 @@ function renderShopFete() {
   if (P.feteRequest) {
     box.innerHTML = `<div class="aparte-card fete-card">
       <h4>🎉 Fête du village</h4>
-      <p class="res-meta">Commandée le ${new Date(P.feteRequest.requestedAt).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })} · ${P.feteRequest.price === 0 ? "Échangé contre un bon de fête gratuite" : `${P.feteRequest.price} ${icon("potins")} payés`}</p>
+      <p class="res-meta">Commandée le ${new Date(P.feteRequest.requestedAt).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })} · ${P.feteRequest.price === 0 ? "Échangé contre un bon de fête gratuite" : `${(typeof P.feteRequest.paidPotins === "number" || typeof P.feteRequest.paidBaies === "number") ? fetePayParts({ potins: P.feteRequest.paidPotins || 0, baies: P.feteRequest.paidBaies || 0 }) : `${P.feteRequest.price} Potins`} payés`}</p>
       <span class="scene-badge pending">${icon("hourglass")} En préparation chez le MJ — jamais prête le jour même : il lui faut le temps de tout préparer</span>
       <button class="buy-btn" id="btn-fete-wait">Fête en préparation…</button>
     </div>`;
     box.querySelector("#btn-fete-wait").addEventListener("click", () => toast("⏳ Le MJ prépare ta Fête de son côté — la scène, les photos, l'invité surprise… Tu seras prévenu quand elle sera prête, et le bouton « Démarrer la fête » apparaîtra sur l'accueil.", 5200));
     return;
   }
+  const split = fetePaySplit(fetePayMode);
   box.innerHTML = `<div class="aparte-card fete-card">
     <h4>🎉 Fête du village</h4>
     <p class="res-meta">Une grande fête pour TOUT le village : tous les habitants, Okuba… et un <strong>invité surprise</strong> choisi par le MJ. Scène en montage, photo de groupe et photos volées pour ta Galerie, titres honorifiques pour les habitants — et peut-être des amitiés qui se resserrent.</p>
     <p class="res-meta">${icon("hourglass")} Le MJ la prépare de son côté : elle n'est <strong>jamais prête le jour de la commande</strong> (au plus tôt le lendemain).</p>
-    <p class="res-meta">Tarif : ${FETE_PRICE_PER_RESIDENT} Potins par habitant — ${feteResidentCount()} habitant(s) au village = <strong>${fetePrice()} Potins</strong>.</p>
-    <button class="buy-btn" id="btn-fete-buy">Commander la Fête — ${fetePrice()} Potins</button>
+    <p class="res-meta">Tarif : ${FETE_PRICE_PER_RESIDENT} par habitant — ${feteResidentCount()} habitant(s) au village = <strong>${fetePrice()}</strong>, payable au choix en Potins, en Baies ou moitié-moitié (1 Baie = 1 Potin).</p>
+    <div class="fete-pay-modes" role="group" aria-label="Mode de paiement de la Fête">
+      <button class="fete-pay-mode${fetePayMode === "potins" ? " sel" : ""}" data-fete-pay="potins">Tout en Potins</button>
+      <button class="fete-pay-mode${fetePayMode === "mixte" ? " sel" : ""}" data-fete-pay="mixte">Moitié-moitié</button>
+      <button class="fete-pay-mode${fetePayMode === "baies" ? " sel" : ""}" data-fete-pay="baies">Tout en Baies</button>
+    </div>
+    <p class="res-meta">Paiement choisi : <strong>${fetePayParts(split)}</strong> · Tes soldes : ${P.potins || 0} Potins · ${P.baies || 0} Baies</p>
+    <button class="buy-btn" id="btn-fete-buy">Commander la Fête — ${fetePayParts(split)}</button>
   </div>`;
+  box.querySelectorAll("[data-fete-pay]").forEach(btn => btn.addEventListener("click", () => { fetePayMode = btn.dataset.fetePay; renderShopFete(); }));
   box.querySelector("#btn-fete-buy").addEventListener("click", requestFete);
 }
 /* Achat de la Fête : débit immédiat du prix par habitant (50 Potins
@@ -11847,14 +11879,25 @@ function renderShopFete() {
 function requestFete() {
   if (fetePrete()) { toast("🎉 Ta Fête est déjà prête — elle t'attend sur l'accueil !"); return; }
   if (P.feteRequest) { toast("⏳ Ta Fête est déjà en préparation chez le MJ — encore un peu de patience."); return; }
-  const price = fetePrice();
-  if (P.potins < price) { toast(`🪙 Il te manque ${price - P.potins} Potins pour commander la Fête du village. Les missions et la salle sont tes amies…`); return; }
-  P.potins -= price;
+  const split = fetePaySplit(fetePayMode);
+  const manqueP = Math.max(0, split.potins - (P.potins || 0));
+  const manqueB = Math.max(0, split.baies - (P.baies || 0));
+  if (manqueP > 0 || manqueB > 0) {
+    const manques = [];
+    if (manqueP > 0) manques.push(`${manqueP} Potins`);
+    if (manqueB > 0) manques.push(`${manqueB} Baies`);
+    toast(`🪙 Il te manque ${manques.join(" et ")} pour commander la Fête du village avec ce mode de paiement. Les missions, la salle et ton japonais sont tes amis…`);
+    return;
+  }
+  P.potins -= split.potins;
+  if (split.baies > 0) P.baies = (P.baies || 0) - split.baies;
+  const price = split.total;
   P.feteRequest = {
     id: "fete-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
-    requestedAt: new Date().toISOString(), gameDate: todayStr(), price
+    requestedAt: new Date().toISOString(), gameDate: todayStr(), price,
+    payMode: fetePayMode, paidPotins: split.potins, paidBaies: split.baies
   };
-  logInput("fete_request", { id: P.feteRequest.id, requestedAt: P.feteRequest.requestedAt, gameDate: P.feteRequest.gameDate, price });
+  logInput("fete_request", { id: P.feteRequest.id, requestedAt: P.feteRequest.requestedAt, gameDate: P.feteRequest.gameDate, price, payMode: fetePayMode, paidPotins: split.potins, paidBaies: split.baies });
   save(); renderBandeau(); renderShop(); renderHome();
   toast("🎉 Commande transmise à Okuba ! Le MJ prépare ta Fête du village de son côté — jamais prête le jour même. Le bouton « Démarrer la fête » apparaîtra sur l'accueil quand tout sera prêt.", 6000);
 }

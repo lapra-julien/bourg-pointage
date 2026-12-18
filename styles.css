@@ -2764,6 +2764,10 @@ svg.gauge-silhouette{filter:none}
    (--nuit) — la base .home-aparte-card pose un texte clair sur
    fond rouge foncé, illisible sur le dégradé clair de la Fête. */
 .fete-card{border:2px solid #C9A227;background:linear-gradient(180deg,#FFFDF4,#FBF3DC)}
+/* Choix du mode de paiement de la Fête (2026-12-18) : trois boutons bascule, l'actif en doré plein */
+.fete-pay-modes{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 4px}
+.fete-pay-mode{flex:1 1 30%;padding:8px 6px;border-radius:10px;border:2px solid #C9A227;background:#FFFDF4;color:var(--nuit);font-weight:700;cursor:pointer}
+.fete-pay-mode.sel{background:#C9A227;color:#FFFDF4}
 .home-fete-card{border:2px solid #C9A227;background:linear-gradient(90deg,#FFFDF4,#F7EBC8);color:var(--nuit)}
 .fete-ribbon{background:#C9A227}
 /* ── VISITES SURPRISE (2026-12-03) ──
