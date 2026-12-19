@@ -1893,10 +1893,12 @@ img{image-rendering:auto}
   background:rgba(30,42,68,.06);border:1.5px solid rgba(32,36,46,.18);border-radius:5px;
   display:flex;align-items:flex-end;overflow:hidden;
 }
-.prog-bar-fill{display:block;width:100%;border-radius:3px 3px 0 0}
+.prog-bar-fill{display:block;width:100%;border-radius:3px 3px 0 0;background:linear-gradient(180deg,var(--sauge),var(--sauge-fonce))}
 .prog-bars-psy .prog-bar-fill{background:linear-gradient(180deg,var(--psy),var(--psy-fonce))}
 .prog-bars-exam .prog-bar-fill{background:linear-gradient(180deg,var(--dore-clair),var(--dore))}
 .prog-bars-prot .prog-bar-fill{background:linear-gradient(180deg,var(--sauge),var(--sauge-fonce))}
+.prog-bars-future .prog-bar-fill{background:linear-gradient(180deg,var(--dore-clair),var(--dore-fonce))}
+.prog-bars-energie .prog-bar-fill{background:linear-gradient(180deg,var(--eau),var(--eau-fonce))}
 .prog-bar-thr{position:absolute;left:0;right:0;border-top:2.5px dashed var(--terre-fonce);z-index:2}
 .prog-bar-day{font-size:.6rem;color:var(--texte-doux)}
 /* Courbe des pesées */
