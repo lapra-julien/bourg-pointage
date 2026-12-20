@@ -1449,6 +1449,20 @@ img{image-rendering:auto}
    (classe .okuba-bubble), simplement au-dessus d'elle en z-order
    si les deux devaient coexister brièvement. */
 .relation-bubble{z-index:5}
+/* Icône « fiche » sur la bulle du Pokémon qui parle (demande du
+   joueur, 2026-12-20) : la fiche ne s'ouvre plus toute seule après
+   la bulle — on la demande en touchant cette petite pastille, posée
+   en miroir de la plaque de nom. La bulle elle-même est en
+   pointer-events:none : la pastille réactive le toucher pour elle. */
+.bubble-fiche-btn{
+  pointer-events:auto;cursor:pointer;
+  position:absolute;top:-13px;right:10px;width:28px;height:28px;
+  display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(180deg,#FFFFFF,var(--ds-paper) 60%,#EFEAD6);color:var(--ink);
+  border:var(--ds-frame);border-radius:50%;padding:0;
+  box-shadow:0 0 0 2px var(--ds-paper), 0 2px 5px rgba(0,0,0,.3);
+}
+.bubble-fiche-btn:active{transform:scale(.92)}
 
 /* ── Pièce des résidents (2026-12-04) ─────────────────────────
    Fenêtre-diorama en bas des écrans de lieu à axe : l'intérieur
