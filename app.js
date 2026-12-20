@@ -146,7 +146,7 @@ function defaultPlayer() {
     watched: [],           // {scriptId, title, date}
     pendingApartes: [],    // demandes d'aparté en attente du MJ : {id, offerId, firstId, secondId, tier, title, requestedAt}
     readyApartes: [],      // apartés livrés (stock immédiat ou écrits par le MJ) : {id, requestId?, title, firstId, secondId, tier, script, readyAt, watched}
-    feteRequest: null,     // FÊTE DU VILLAGE (2026-12-03) — demande de Fête en préparation chez le MJ : {id, requestedAt, gameDate, price} posé par l'appli à l'achat (prix par habitant débité : 50 Potins × résidents présents) ; le MJ le lit dans player_state/player_inputs (kind fete_request) et l'efface en livrant la Fête dans readyFetes ; filet d'adoption dans syncPlayerFromMJ (une demande locale non livrée n'est jamais perdue)
+    feteRequest: null,     // FÊTE DU VILLAGE (2026-12-03) — demande de Fête en préparation chez le MJ : {id, requestedAt, gameDate, price} posé par l'appli à l'achat (prix par habitant débité : 50 Potins × résidents présents, plafond 600) ; le MJ le lit dans player_state/player_inputs (kind fete_request) et l'efface en livrant la Fête dans readyFetes ; filet d'adoption dans syncPlayerFromMJ (une demande locale non livrée n'est jamais perdue)
     chantierChoice: null,  // GRANDS CHANTIERS — CHOIX DU JOUEUR (2026-12-03, refonte) : {id, axis, requestedAt, gameDate} posé par l'appli quand le joueur choisit un aspect de vie dans la fenêtre « Améliorer ma qualité de vie » (input kind chantier_choix) ; le guetteur publie alors le Grand Chantier de l'axe choisi au tableau (difficulté crescendo selon le rang de déblocage) ; filet d'adoption dans syncPlayerFromMJ : le choix survit tant qu'aucun Grand Chantier n'est au tableau (dispo/en cours), il est soldé dès qu'un chantier paraît.
     chantiersRetires: [],  // GRANDS CHANTIERS — « PAS MAINTENANT » (2026-12-06, demande du joueur) : chantiers NON lancés renvoyés dans la liste par le joueur : [{id, axis}] ; champ propre au joueur, le MJ ne l'écrit jamais ; filet d'adoption par UNION par id dans syncPlayerFromMJ ; les missions chantier listées ici sont FILTRÉES du catalogue local (appliquerRetraitsChantiers) tant qu'elles ne sont ni en cours ni récupérées — la carte disparaît, la bande de choix réapparaît ; re-choisir l'aspect d'un axe lève le retrait de cet axe (chooseChantierAspect). Aucun coût, aucune pénalité, autant de fois qu'on veut.
     reserveChoiceSent: null, // DÉPART / PLAFOND 5 PAR TYPE (2026-12-03, refonte) — filet anti-réémission du choix de départ : { axis, residentId, at } posé par l'appli quand elle émet l'input reserve_choice ; tant qu'il est présent pour l'axe du choix en attente, l'appli ne réémet pas. Filet d'adoption dans syncPlayerFromMJ : une réponse MJ qui SOLDE le choix (pendingReserveChoice disparu) l'efface ; une réponse qui le CONTREDIT (choix toujours en attente sur le même axe) le conserve.
@@ -5707,18 +5707,25 @@ function relationPhraseFor(clickedId, dateStr) {
   const raw = pool[h % pool.length];
   return { targetId, level, text: raw.split("XXX").join(target.name) };
 }
-let relationBubbleTimer = null, relationSeqBusy = false;
-/* Séquence au clic sur un marcheur : bulle 3 s, puis la fiche.
-   Un clic pendant la séquence est ignoré (choix le plus simple :
-   pas d'empilement, pas de redémarrage). */
+let relationBubbleTimer = null, relationSeqBusy = false, relationBubbleId = null;
+/* Séquence au clic sur un marcheur (demande du joueur, refonte du
+   2026-12-20) : la bulle s'affiche 5 s puis s'efface TOUTE SEULE —
+   la fiche ne s'ouvre PLUS automatiquement (le joueur aime lire les
+   bulles et trouvait la fenêtre imposée à chaque clic plus gênante
+   qu'utile). Pour consulter le profil : la petite icône « fiche »
+   posée sur la bulle du Pokémon qui parle — un toucher dessus ouvre
+   sa fiche. Un clic pendant la bulle est ignoré (pas d'empilement). */
 function onWalkerClick(w) {
   if (relationSeqBusy) return;
   const info = relationPhraseFor(w.id);
   const b = $("#relation-bubble");
   if (!info || !b) { openFiche(w.id); return; }
   relationSeqBusy = true;
+  relationBubbleId = w.id;
   $("#relation-bubble-name").textContent = w.name;
   $("#relation-bubble-text").textContent = info.text;
+  const btn = $("#relation-bubble-fiche");
+  if (btn) btn.onclick = e => { e.stopPropagation(); e.preventDefault(); clearTimeout(relationBubbleTimer); b.classList.add("hidden"); relationSeqBusy = false; openFiche(w.id); };
   const g = walkerGeom(w);
   b.style.left = (g.cx / (COLS * TILE) * 100) + "%";
   b.style.top = ((g.y0 - 8) / (ROWS * TILE) * 100) + "%";
@@ -5728,8 +5735,7 @@ function onWalkerClick(w) {
   relationBubbleTimer = setTimeout(() => {
     b.classList.add("hidden");
     relationSeqBusy = false;
-    openFiche(w.id);
-  }, 3000);
+  }, 5000);
 }
 /* ── Bâtiments cliquables de la scène (demande du joueur, 2026-12-01 :
    retour aux bâtiments cliquables, le village vertical étant devenu
@@ -6774,7 +6780,9 @@ function stepRoom(ts) {
 /* Clic sur un marcheur de la pièce : LA bulle de relation de
    l'overworld — même fonction (relationPhraseFor, déterministe
    par jour + Pokémon + cible), même boîte DS, même séquence
-   (bulle 3 s, puis la fiche). La réplique est donc strictement la
+   (bulle 5 s qui s'efface seule ; la fiche s'ouvre uniquement via
+   la petite icône « fiche » de la bulle — refonte du 2026-12-20,
+   voir onWalkerClick). La réplique est donc strictement la
    même au village et dans la pièce, toute la journée. La bulle
    vit dans une couche qui déborde au-dessus de la bande (le clip
    du diorama ne peut pas la rogner) et passe par fitVillageBubble,
@@ -6788,6 +6796,8 @@ function onRoomWalkerClick(rw) {
   roomBubbleBusy = true;
   b.querySelector(".okuba-bubble-name").textContent = rw.name;
   b.querySelector("p").textContent = info.text;
+  const rbtn = b.querySelector(".bubble-fiche-btn");
+  if (rbtn) rbtn.onclick = e => { e.stopPropagation(); e.preventDefault(); clearTimeout(roomBubbleTimer); b.classList.add("hidden"); roomBubbleBusy = false; openFiche(rw.id); };
   const layerH = ROOM_STRIP_H + ROOM_BUBBLE_EXT;
   const t = (rw.y - A.cfg.yMin) / Math.max(1, A.cfg.yMax - A.cfg.yMin);
   const sizePx = rw.base * (0.86 + 0.16 * t) * 0.82; // hauteur visible du sprite (le frame HGSS a des marges)
@@ -6797,7 +6807,7 @@ function onRoomWalkerClick(rw) {
   b.classList.remove("hidden");
   fitVillageBubble(b, ((ROOM_BUBBLE_EXT + feetPx + 12) / layerH * 100)); // jamais rognée : bascule sous le sprite si la place manque au-dessus
   clearTimeout(roomBubbleTimer);
-  roomBubbleTimer = setTimeout(() => { b.classList.add("hidden"); roomBubbleBusy = false; openFiche(rw.id); }, 3000);
+  roomBubbleTimer = setTimeout(() => { b.classList.add("hidden"); roomBubbleBusy = false; }, 5000);
 }
 /* Monte la pièce en dernier élément de l'écran de lieu (juste
    au-dessus du « Retour au village » statique). Conditions, toutes
@@ -6827,7 +6837,7 @@ function mountRoomStrip(lieuId, roomLocked) {
     return rw;
   });
   const layer = document.createElement("div"); layer.className = "room-bubble-layer";
-  layer.innerHTML = `<div class="okuba-bubble relation-bubble room-bubble hidden" role="status"><span class="okuba-bubble-name"></span><p></p></div>`;
+  layer.innerHTML = `<div class="okuba-bubble relation-bubble room-bubble hidden" role="status"><span class="okuba-bubble-name"></span><p></p><button type="button" class="bubble-fiche-btn" aria-label="Voir la fiche du Pokémon"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-3.9 0-8 2-8 5v1h16v-1c0-3-4.1-5-8-5z"/></svg></button></div>`;
   strip.appendChild(layer);
   body.appendChild(strip);
   const reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -11846,6 +11856,7 @@ $("#btn-reroll").addEventListener("click", () => {
    souvenirs (rejouable) et la carte redevient achetable. Une seule
    Fête à la fois : en préparation OU prête non visionnée. */
 const FETE_PRICE_PER_RESIDENT = 50;
+const FETE_PRICE_CAP = 600;
 /* PRIX DE LA FÊTE (décision du joueur, 2026-12-04 — REMPLACE les
    200 Potins fixes du 2026-12-03) : 50 Potins PAR RÉSIDENT PRÉSENT
    au moment de l'achat. Motivation : les revenus de missions
@@ -11854,12 +11865,17 @@ const FETE_PRICE_PER_RESIDENT = 50;
    résidents, il vaut toujours 200 Potins). Comptage = celui du
    reste de l'appli : statut « resident » dans MJ.residents — les
    « parti » ne comptent jamais. Le bon de fête gratuite (visite
-   surprise) reste à prix 0 : il ne passe PAS par ce calcul. */
+   surprise) reste à prix 0 : il ne passe PAS par ce calcul.
+   PLAFOND (décision du joueur, 2026-12-20) : le total ne dépasse
+   JAMAIS 600 — à 17 résidents, le calcul par habitant donnait 850,
+   plus que les soldes du joueur. Le tarif par habitant reste
+   visible sous le plafond (atteint à 12 résidents) ; au-delà, le
+   prix est figé à 600 quel que soit le nombre de résidents. */
 function feteResidentCount() {
   return ((MJ && MJ.residents) || []).filter(r => r.status === "resident").length;
 }
 function fetePrice() {
-  return FETE_PRICE_PER_RESIDENT * feteResidentCount();
+  return Math.min(FETE_PRICE_PER_RESIDENT * feteResidentCount(), FETE_PRICE_CAP);
 }
 /* PAIEMENT AU CHOIX (demande du joueur, 2026-12-18) : la Fête se
    paie, au choix du joueur au moment de la commande, TOUT en Potins,
@@ -11918,7 +11934,7 @@ function renderShopFete() {
     <h4>🎉 Fête du village</h4>
     <p class="res-meta">Une grande fête pour TOUT le village : tous les habitants, Okuba… et un <strong>invité surprise</strong> choisi par le MJ. Scène en montage, photo de groupe et photos volées pour ta Galerie, titres honorifiques pour les habitants — et peut-être des amitiés qui se resserrent.</p>
     <p class="res-meta">${icon("hourglass")} Le MJ la prépare de son côté : elle n'est <strong>jamais prête le jour de la commande</strong> (au plus tôt le lendemain).</p>
-    <p class="res-meta">Tarif : ${FETE_PRICE_PER_RESIDENT} par habitant — ${feteResidentCount()} habitant(s) au village = <strong>${fetePrice()}</strong>, payable au choix en Potins, en Baies ou moitié-moitié (1 Baie = 1 Potin).</p>
+    <p class="res-meta">Tarif : ${FETE_PRICE_PER_RESIDENT} par habitant, plafond ${FETE_PRICE_CAP} — ${feteResidentCount()} habitant(s) au village = <strong>${fetePrice()}</strong>, payable au choix en Potins, en Baies ou moitié-moitié (1 Baie = 1 Potin).</p>
     <div class="fete-pay-modes" role="group" aria-label="Mode de paiement de la Fête">
       <button class="fete-pay-mode${fetePayMode === "potins" ? " sel" : ""}" data-fete-pay="potins">Tout en Potins</button>
       <button class="fete-pay-mode${fetePayMode === "mixte" ? " sel" : ""}" data-fete-pay="mixte">Moitié-moitié</button>
