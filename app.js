@@ -1680,6 +1680,7 @@ function renderHome() {
   renderReturnCard();
   renderDepartChoiceCard();
   renderDepartureCard();
+  renderArrivalSoonCard(); // JAUGE PLEINE (demande du joueur, 2026-12-20) : bandeau persistant « Un nouveau Pokémon va arriver » tant qu'une arrivée est en attente
   renderArrivalCard();
   renderSceneCard(); // SCÈNES LIBRES (2026-12-06) : carte des scènes déposées non regardées (intro, tutoriel…)
   renderBilanFocus(); // pas de carte bilan sur l'accueil : le signal est le stand sur la place (2026-12-05)
@@ -9392,6 +9393,54 @@ function playDeparture(id) {
    l'accueil, 2026-12-06 — rejeu depuis les Archives seulement). */
 function arrivalPrete() {
   return (P.readyArrivals || []).find(a => a && !a.watched && !readyEntryArchived(a)) || null;
+}
+/* ── JAUGE PLEINE — BANDEAU PERSISTANT D'ACCUEIL (demande du joueur,
+   2026-12-20) : dès qu'une jauge d'axe est pleine, l'accueil annonce
+   qu'un nouveau Pokémon va arriver, et le message RESTE affiché tant
+   que l'arrivée n'a pas eu lieu. Deux cas couverts :
+   (a) franchissement côté appli : addGauge a déjà soustrait le seuil
+       et posé arrivalsPending > 0 — l'arrivée attend le guetteur ;
+   (b) points crédités par le MJ (jugements) : la jauge lue dans
+       l'état partagé est encore >= au seuil.
+   Le bandeau disparaît tout seul quand l'arrivée est effective :
+   arrivalsPending repasse à 0 (fusion du guetteur à l'arrivée) et la
+   jauge retombe sous le seuil ; si la scène d'accueil est déjà là,
+   c'est la carte « Un nouvel habitant est arrivé ! » qui prend le
+   relais (le bandeau se masque pour ne pas faire doublon).
+   Message volontairement GÉNÉRIQUE : aucun axe, aucune espèce,
+   aucun indice sur l'arrivant. ── */
+function jaugePleineEnAttente() {
+  if (!P || !MJ || !MJ.gauges) return false;
+  if ((P.arrivalsPending || 0) > 0) return true;
+  for (const axis of Object.keys(MJ.gauges)) {
+    const g = MJ.gauges[axis];
+    if (g && typeof g.seuil === "number" && typeof (P.gauges || {})[axis] === "number" && P.gauges[axis] >= g.seuil) return true;
+  }
+  return false;
+}
+function ensureArrivalSoonContainer() {
+  let el = $("#home-arrival-soon-card");
+  if (el) return el;
+  el = document.createElement("div");
+  el.id = "home-arrival-soon-card";
+  el.className = "home-aparte-card home-arrival-soon-card hidden";
+  el.setAttribute("aria-label", "Arrivée prochaine au village");
+  const anchor = $("#home-arrival-card") || $("#home-departure-card") || $("#home-visite-card") || $("#home-return-card") || $("#home-reserve-card");
+  if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(el, anchor);
+  else { const home = $("#screen-home"); if (home) home.appendChild(el); }
+  return el;
+}
+function renderArrivalSoonCard() {
+  if (!P || !MJ) return;
+  const card = ensureArrivalSoonContainer();
+  if (jaugePleineEnAttente() && !arrivalPrete()) {
+    card.innerHTML = `
+    <span class="aa-emoji">✨</span>
+    <span class="aa-text"><strong>Un nouveau Pokémon va arriver !</strong><small>Une jauge du village est pleine — le nouvel habitant est en route. Le MJ annoncera son arrivée très bientôt.</small></span>`;
+    card.classList.remove("hidden");
+    return;
+  }
+  card.classList.add("hidden"); card.innerHTML = "";
 }
 function ensureArrivalContainer() {
   let el = $("#home-arrival-card");
