@@ -1133,6 +1133,12 @@ img{image-rendering:auto}
 .home-aparte-card .aa-text strong{font-family:var(--font-jeu);font-weight:400;font-size:1.15rem;letter-spacing:.4px}
 .home-aparte-card .aa-text small{opacity:.88;font-size:.86rem;font-style:italic}
 .home-aparte-card .aa-btn{flex:none;background:linear-gradient(180deg,var(--dore-clair),var(--dore));color:var(--nuit-fonce)}
+/* Bandeau « jauge pleine » de l'accueil (2026-12-20) : anticipation
+   dorée, distincte de la carte d'arrivée effective (rouge bordeaux) —
+   même gabarit .home-aparte-card, teinte propre. */
+.home-arrival-soon-card{
+  background:linear-gradient(150deg,#9A7418,#7C5A0E 55%,#5E440A);color:#FFF6DE;
+}
 
 /* ── Encart « Missions en cours » de l'accueil (2026-12-01) ──
    Même famille que les cartes d'accueil (aa-emoji / aa-text),
