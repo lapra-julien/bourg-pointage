@@ -835,7 +835,7 @@ async function syncPlayerFromMJ() {
        restait affiché « en préparation » pour toujours. */
     if (prevChantierChoice) {
       const published = (MJ.missions || []).some(m => m && m.type === "chantier" &&
-        ["dispo", "encours"].includes(((P.missions || {})[m.id] || {}).status || "dispo"));
+        ["dispo", "encours"].includes(missionState(m).status));
       const axeDebloque = !!(prevChantierChoice.axis && axisUnlocked(prevChantierChoice.axis));
       if (published || axeDebloque) { if (P.chantierChoice && P.chantierChoice.id === prevChantierChoice.id) P.chantierChoice = null; }
       else if (!P.chantierChoice || P.chantierChoice.id !== prevChantierChoice.id) P.chantierChoice = prevChantierChoice;
@@ -8143,7 +8143,22 @@ $("#btn-close-chantier").addEventListener("click", closeChantierChoice);
 $("#chantier-overlay").addEventListener("click", e => { if (e.target.id === "chantier-overlay") closeChantierChoice(); });
 $("#missions-overlay").addEventListener("click", e => { if (e.target.id === "missions-overlay") $("#missions-overlay").classList.add("hidden"); });
 
-function missionState(m) { return P.missions[m.id] || { status: "dispo" }; }
+/* État d'une mission du catalogue. CORRECTIF (2026-12-21, règle du
+   joueur : « un Grand Chantier donné ne peut être complété qu'une
+   seule fois ») : si la récompense a été récupérée (claimedMissions,
+   cumul durable jamais purgé), la mission est TERMINÉE pour toujours,
+   même quand son instance de P.missions a été purgée (purge des
+   détails anciens) — sans ce garde-fou, les Grands Chantiers déjà
+   terminés (chantier-chambre, chantier-moulin) réapparaissaient
+   « disponibles » au tableau dès que leur instance disparaissait.
+   Vaut pour toute mission récupérée : chantier, ouverture de set,
+   quête d'évolution, mission ordinaire. */
+function missionState(m) {
+  const st = P.missions[m.id];
+  if (st) return st;
+  if ((P.claimedMissions || []).includes(m.id)) return { status: "terminee" };
+  return { status: "dispo" };
+}
 function renderMissions() {
   const cats = { dispo: [], encours: [], terminee: [] };
   const quests = [];
