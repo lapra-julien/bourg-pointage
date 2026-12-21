@@ -177,26 +177,25 @@ function defaultPlayer() {
   };
 }
 /* SAUVEGARDE LOCALE TOLÉRANTE AU QUOTA (correctif du 2026-12-21,
-   bug « le bouton de lancement ne répond pas ») : l'état complet
-   dépasse le plafond du localStorage (≈5 Mo, dont ≈3,5 Mo de
-   photos de Galerie en dataURL) — setItem levait alors une
-   exception qui tuait l'action en cours (lancement de mission
-   enregistré dans le journal mais jamais appliqué : ni affichage,
-   ni message). Désormais : (1) l'écriture locale est protégée —
-   si elle échoue, on retente avec une copie ALLÉGÉE (les photos
-   de la Galerie y sont vidées de leur image, tout le reste est
-   conservé) ; (2) la synchronisation Supabase part DANS TOUS LES
-   CAS : la base reste la source complète, les photos reviennent
-   par la synchronisation. Aucune action ne doit plus jamais
-   mourir sur une sauvegarde locale. */
+   v2 du même jour) : l'état complet dépasse le plafond du
+   localStorage (≈5 Mo, dont ≈3,5 Mo de photos de Galerie en
+   dataURL) — setItem levait alors une exception qui tuait
+   l'action en cours (lancement de mission journalisé mais jamais
+   appliqué : ni affichage, ni message).
+   v1 (écarter les photos de la copie locale) a été RETIRÉE le
+   jour même : au redémarrage, l'état local allégé devenait la
+   source poussée vers la base et vidait les photos côté serveur.
+   v2 : si l'écriture locale échoue, la copie locale est SUPPRIMÉE
+   — au prochain démarrage, l'appli repart « fraîche » et ADOPTE
+   l'état complet de la base (filet du 2026-12-01 : un état frais
+   n'impose jamais son état vierge). L'état en mémoire n'est
+   JAMAIS allégé, et la synchronisation part dans tous les cas :
+   aucune action ne meurt plus sur une sauvegarde locale, et
+   aucune copie tronquée ne peut plus remonter vers la base. */
 function save() {
   try { localStorage.setItem(LS_KEY, JSON.stringify(P)); }
   catch (e) {
-    try {
-      const slim = JSON.parse(JSON.stringify(P));
-      if (Array.isArray(slim.gallery)) slim.gallery = slim.gallery.map(g => (g && typeof g === "object") ? { ...g, img: "" } : g);
-      localStorage.setItem(LS_KEY, JSON.stringify(slim));
-    } catch (e2) { /* stockage local indisponible : la synchro Supabase ci-dessous reste le filet */ }
+    try { localStorage.removeItem(LS_KEY); } catch (e2) { /* stockage local indisponible : la synchro Supabase ci-dessous reste le filet */ }
   }
   scheduleSbSync();
 }
