@@ -1463,6 +1463,24 @@ img{image-rendering:auto}
   box-shadow:0 0 0 2px var(--ds-paper), 0 2px 5px rgba(0,0,0,.3);
 }
 .bubble-fiche-btn:active{transform:scale(.92)}
+/* Pastille « fiche » en mode ÉVOLUTION (demande du joueur,
+   2026-12-22) : quand le résident qui parle a un badge « ! »
+   actif (bouton d'évolution actif — evolutionButtonState, même
+   calcul partagé que le badge), sa pastille fiche passe en rouge
+   plein, LE rouge du badge « ! » lui-même (dégradé #FF7A6B →
+   #D92323, liseré crème), icône crème — l'œil relie d'un coup
+   l'icône « ! » et le bouton où se rendre pour évoluer. Léger
+   pulse discret, coupé sous prefers-reduced-motion. Classe posée
+   à la création de la bulle (paintFicheBtnEvo) et retirée par
+   removeEvoBadge dans la même mise à jour que le badge. */
+.bubble-fiche-btn.fiche-btn-evo{
+  background:radial-gradient(circle at 35% 30%,#FF7A6B,#D92323 70%);
+  color:#FAF5E9;border-color:#FAF5E9;
+  box-shadow:0 0 0 2px #D92323, 0 2px 5px rgba(0,0,0,.3);
+  animation:fiche-evo-pulse 1.1s ease-in-out infinite alternate;
+}
+@keyframes fiche-evo-pulse{from{transform:scale(1)}to{transform:scale(1.14)}}
+@media (prefers-reduced-motion: reduce){ .bubble-fiche-btn.fiche-btn-evo{animation:none} }
 
 /* ── Pièce des résidents (2026-12-04) ─────────────────────────
    Fenêtre-diorama en bas des écrans de lieu à axe : l'intérieur

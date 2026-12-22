@@ -5747,6 +5747,7 @@ function onWalkerClick(w) {
   $("#relation-bubble-name").textContent = w.name;
   $("#relation-bubble-text").textContent = info.text;
   const btn = $("#relation-bubble-fiche");
+  paintFicheBtnEvo(btn, w.id); // pastille rouge si ce résident a un badge « ! » actif (2026-12-22)
   if (btn) btn.onclick = e => { e.stopPropagation(); e.preventDefault(); clearTimeout(relationBubbleTimer); b.classList.add("hidden"); relationSeqBusy = false; openFiche(w.id); };
   const g = walkerGeom(w);
   b.style.left = (g.cx / (COLS * TILE) * 100) + "%";
@@ -6820,6 +6821,8 @@ function onRoomWalkerClick(rw) {
   b.querySelector(".okuba-bubble-name").textContent = rw.name;
   b.querySelector("p").textContent = info.text;
   const rbtn = b.querySelector(".bubble-fiche-btn");
+  b.dataset.rid = rw.id; // pour le retour à la couleur normale par removeEvoBadge (2026-12-22)
+  paintFicheBtnEvo(rbtn, rw.id); // pastille rouge si ce résident a un badge « ! » actif (2026-12-22)
   if (rbtn) rbtn.onclick = e => { e.stopPropagation(); e.preventDefault(); clearTimeout(roomBubbleTimer); b.classList.add("hidden"); roomBubbleBusy = false; openFiche(rw.id); };
   const layerH = ROOM_STRIP_H + ROOM_BUBBLE_EXT;
   const t = (rw.y - A.cfg.yMin) / Math.max(1, A.cfg.yMax - A.cfg.yMin);
@@ -7792,6 +7795,17 @@ async function applyEvolution(rid, opts = {}) {
     const local = Object.assign({}, d); delete local._ord;
     const ix = MJ.residents.findIndex(x => x.id === rid);
     if (ix >= 0) MJ.residents[ix] = local; else MJ.residents.push(local);
+    /* Badge « ! » retiré ICI, synchronement, dans la même mise à
+       jour d'état que l'évolution elle-même et AVANT le dépôt/la
+       lecture de la scène (exigence du joueur, 2026-12-22 : « la
+       visualisation de la scène enlève dans la foulée et
+       instantanément l'icône "!" »). Sans cet appel explicite, le
+       retrait ne survenait qu'à la prochaine image de drawVillage
+       — boucle arrêtée hors de l'écran village — et l'élément
+       pouvait survivre dans le DOM pendant la scène. Voir
+       removeEvoBadge (le chemin retour de quête passe par cette
+       même fonction applyEvolution : il en bénéficie donc aussi). */
+    removeEvoBadge(rid);
     /* Pokédex PERMANENT (règle du joueur, 2026-12-13) : une forme
        débloquée l'est pour toujours. On inscrit donc AUSSI l'ancienne
        forme (oldDex, capturé avant le changement d'espèce) : sinon,
@@ -8903,6 +8917,50 @@ function updateQuizBadge() {
    MJ.evolutionPrep indéfini → garde d'entrée ci-dessous → aucun
    badge (même garde que evolutionPrepFor pour le bouton). */
 const evoBadgeEls = {}; // residentId -> élément DOM du badge « ! » d'évolution
+/* Retrait SYNCHRONE et explicite du badge « ! » d'un habitant
+   (exigence du joueur, 2026-12-22 : « Il faut coder pour que la
+   visualisation de la scène enlève dans la foulée et
+   instantanément l'icône "!" »). Appelé par applyEvolution dès
+   que la fiche est alignée en mémoire, AVANT le dépôt et la
+   lecture de la scène : l'icône disparaît dans la même mise à
+   jour d'état que l'évolution elle-même — aucun état transitoire
+   où la scène se joue avec le badge encore affiché, aucune
+   attente de la prochaine image de drawVillage (boucle arrêtée
+   hors de l'écran village) ni du passage du guetteur. Le chemin
+   retour de quête (markMissionClaimed → applyEvolution) passe
+   par le même retrait. updateEvoBadges reste le filet à chaque
+   image du village. */
+function removeEvoBadge(rid) {
+  const b = evoBadgeEls[rid];
+  if (b) { b.remove(); delete evoBadgeEls[rid]; }
+  /* Boutons « fiche » des bulles OUVERTES de ce résident : retour
+     à la couleur normale dans la MÊME mise à jour (la pastille
+     rouge « évolution » n'a plus de raison d'être une fois
+     l'évolution appliquée — voir paintFicheBtnEvo). */
+  if (typeof relationBubbleId !== "undefined" && relationBubbleId === rid) {
+    const fb = $("#relation-bubble-fiche");
+    if (fb) fb.classList.remove("fiche-btn-evo");
+  }
+  const rb = document.querySelector(".room-bubble");
+  if (rb && rb.dataset && rb.dataset.rid === rid) {
+    const rfb = rb.querySelector(".bubble-fiche-btn");
+    if (rfb) rfb.classList.remove("fiche-btn-evo");
+  }
+}
+/* Couleur de la pastille « fiche » d'une bulle (demande du
+   joueur, 2026-12-22) : quand le résident qui parle a un badge
+   « ! » actif, la pastille passe en rouge plein (classe
+   fiche-btn-evo, voir styles.css) — on sait d'un coup d'œil où
+   se rendre pour l'évolution. MÊME calcul partagé que le badge
+   et le bouton d'évolution : evolutionButtonState, aucune
+   logique parallèle. Posée à la CRÉATION de chaque bulle
+   (village et pièces des lieux) ; retirée par removeEvoBadge
+   dans la même mise à jour que le retrait du badge. */
+function paintFicheBtnEvo(btn, rid) {
+  if (!btn) return;
+  const r = residentById(rid);
+  btn.classList.toggle("fiche-btn-evo", !!(r && typeof evolutionButtonState === "function" && evolutionButtonState(r)));
+}
 function updateEvoBadges() {
   const prep = (MJ && MJ.evolutionPrep && typeof MJ.evolutionPrep === "object" && !Array.isArray(MJ.evolutionPrep)) ? MJ.evolutionPrep : null;
   const shown = new Set();
