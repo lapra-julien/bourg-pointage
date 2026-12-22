@@ -6250,7 +6250,7 @@ function drawVillage() {
   drawList.sort((a, b) => a.y - b.y);
   for (const item of drawList) item.draw();
   updateQuizBadge(); // badge « ! » du quiz d'Okuba : suit le marcheur, visible seulement si un quiz est prêt
-  updateEvoBadges(); // badge « ! » d'évolution : suit chaque habitant prêt à évoluer (paquet dans MJ.evolutionPrep)
+  updateEvoBadges(); // badge « ! » d'évolution : suit chaque habitant dont le bouton d'évolution est actif (evolutionButtonState)
 }
 const WALK_SPEED = .032; // tuiles par image (~1,9 tuile/s à 60 i/s)
 /* Choix d'une nouvelle destination pour un habitant : un nœud de
@@ -7586,18 +7586,14 @@ function residenceDays(r) {
 const jalonDone = (r, n) => !!(r && (r["jalon" + n] === true || !!r["jalon" + n + "At"] || r["jalon" + n + "Done"] === true ||
   (typeof r.jalon === "number" && r.jalon >= n) || (Array.isArray(r.jalons) && r.jalons.length >= n)));
 const questForResident = rid => (MJ.missions || []).find(m => m.evolutionQuest && m.questFor === rid) || null;
-function jalonChecklistHTML(r) {
-  /* CLARTÉ DES JALONS (2026-12-03, demande du joueur) : si le MJ a posé
-     `jalonTexte` sur la fiche (texte en langage clair de ce que le
-     PROCHAIN jalon apportera à CE Pokémon — évolution en <espèce> et/ou
-     2e compétence / Expertise, « consécration » quand l'espèce ne
-     change pas), il devient l'INTITULÉ de la boîte ; sinon, repli sur
-     les intitulés génériques « Jalon 1 — Maîtrise » / « Jalon 2 — Apogée ». */
-  const jalonTexte = (r && typeof r.jalonTexte === "string" && r.jalonTexte.trim()) ? r.jalonTexte.trim() : null;
-  if (jalonDone(r, 2)) return `<div class="jalon-box">
-    <p class="jalon-title">${icon("sun-stone")} ${jalonTexte || "Apogée atteinte"}</p>
-    <p class="jalon-line ok">✓ Expertise acquise — ses deux jalons de vie sont accomplis.</p>
-  </div>`;
+/* État des conditions du jalon courant d'un résident — SOURCE DE
+   VÉRITÉ PARTAGÉE entre la boîte de jalon de la fiche
+   (jalonChecklistHTML, qui en affiche le détail ligne par ligne)
+   et evolutionButtonState (qui décide si le bouton d'évolution
+   est actif, donc si le badge « ! » du village s'affiche).
+   Toute modification des conditions se fait ICI, une seule fois :
+   les deux consommateurs suivent automatiquement. */
+function jalonConditionsState(r) {
   const parc = parcoursOf(r);
   const step2 = jalonDone(r, 1);
   const mTarget = step2 ? 13 : 5, rTarget = step2 ? 21 : 7;
@@ -7653,6 +7649,21 @@ function jalonChecklistHTML(r) {
     else { condOk = false; condLine = `<p class="jalon-line">… Manque : ${cond.label}</p>`; }
   }
   const ready = mOk && rOk && condOk;
+  return { parc, step2, lvl, xpLine, mOk, res, rTarget, rOk, condLine, condOk, ready };
+}
+function jalonChecklistHTML(r) {
+  /* CLARTÉ DES JALONS (2026-12-03, demande du joueur) : si le MJ a posé
+     `jalonTexte` sur la fiche (texte en langage clair de ce que le
+     PROCHAIN jalon apportera à CE Pokémon — évolution en <espèce> et/ou
+     2e compétence / Expertise, « consécration » quand l'espèce ne
+     change pas), il devient l'INTITULÉ de la boîte ; sinon, repli sur
+     les intitulés génériques « Jalon 1 — Maîtrise » / « Jalon 2 — Apogée ». */
+  const jalonTexte = (r && typeof r.jalonTexte === "string" && r.jalonTexte.trim()) ? r.jalonTexte.trim() : null;
+  if (jalonDone(r, 2)) return `<div class="jalon-box">
+    <p class="jalon-title">${icon("sun-stone")} ${jalonTexte || "Apogée atteinte"}</p>
+    <p class="jalon-line ok">✓ Expertise acquise — ses deux jalons de vie sont accomplis.</p>
+  </div>`;
+  const { step2, lvl, xpLine, mOk, res, rTarget, rOk, condLine, ready } = jalonConditionsState(r);
   /* BOUTON D'ÉVOLUTION (demande du joueur, 2026-12-08) : conditions
      toutes vertes + paquet de préparation MJ présent pour CE jalon
      → le bouton remplace la ligne « Prêt ! » : un toucher applique
@@ -7674,6 +7685,26 @@ function jalonChecklistHTML(r) {
     ${condLine}
     ${readyHTML}
   </div>`;
+}
+
+/* RÈGLE DU JOUEUR (2026-12-22) : le badge « ! » au-dessus d'un
+   résident dans le village ne s'affiche QUE lorsque tout est en
+   place et qu'il ne reste qu'à appuyer sur le bouton de la fiche
+   — évolution immédiatement déclenchable, AUCUNE condition en
+   attente (pas de quête à faire, pas de pierre à obtenir). Le
+   badge est donc aligné sur l'état du BOUTON, jamais sur la
+   simple existence d'un paquet dans MJ.evolutionPrep : le MJ pose
+   aussi des paquets « prêt SAUF condition » (quête d'évolution en
+   cours), pour lesquels le bouton reste inactif — et le badge
+   doit rester absent. Source de vérité unique : ce helper, qui
+   reprend exactement les conditions de la boîte de jalon
+   (jalonConditionsState + paquet valide via evolutionPrepFor),
+   de sorte que badge et bouton ne peuvent plus diverger. */
+function evolutionButtonState(r) {
+  if (!r || jalonDone(r, 2)) return false;
+  const s = jalonConditionsState(r);
+  if (!s.ready) return false;
+  return !!evolutionPrepFor(r, s.step2 ? 2 : 1);
 }
 
 /* ── ÉVOLUTION PAR BOUTON / AU RETOUR DE QUÊTE (demande du joueur,
@@ -8861,14 +8892,16 @@ function updateQuizBadge() {
    même cadre (.village-frame) et positionné en % de la scène,
    exactement comme updateQuizBadge, à chaque image du village
    (appelé par drawVillage juste après updateQuizBadge).
-   Condition d'affichage, et seulement celle-là : le paquet
-   d'évolution du résident attend dans MJ.evolutionPrep — posé par
-   le MJ dès qu'un jalon est prêt, ou prêt sauf sa condition
-   d'espèce (quête d'évolution en cours) ; dans les deux cas le
-   joueur doit le voir d'un coup d'œil dans le village. Aucun
-   paquet → aucun badge. Repli state.json : evolutionPrep y est
-   absent → MJ.evolutionPrep indéfini → aucun badge (même garde
-   que evolutionPrepFor pour le bouton de la fiche). */
+   Condition d'affichage (règle du joueur, 2026-12-22) : le badge
+   est aligné sur l'état du BOUTON d'évolution de la fiche —
+   evolutionButtonState(r) doit être vrai, c'est-à-dire conditions
+   du jalon TOUTES remplies ET paquet valide présent. Un paquet
+   « prêt SAUF condition » (quête d'évolution encore à accomplir)
+   ne donne donc PAS de badge : il n'apparaît qu'au moment où le
+   bouton devient actif (quête terminée comprise). Aucun paquet →
+   aucun badge. Repli state.json : evolutionPrep y est absent →
+   MJ.evolutionPrep indéfini → garde d'entrée ci-dessous → aucun
+   badge (même garde que evolutionPrepFor pour le bouton). */
 const evoBadgeEls = {}; // residentId -> élément DOM du badge « ! » d'évolution
 function updateEvoBadges() {
   const prep = (MJ && MJ.evolutionPrep && typeof MJ.evolutionPrep === "object" && !Array.isArray(MJ.evolutionPrep)) ? MJ.evolutionPrep : null;
@@ -8878,7 +8911,8 @@ function updateEvoBadges() {
     if (frame) {
       const now = performance.now();
       for (const w of walkers) {
-        if (!prep[w.id]) continue;
+        const r = residentById(w.id);
+        if (!r || !evolutionButtonState(r)) continue;
         shown.add(w.id);
         let b = evoBadgeEls[w.id];
         if (!b) {
