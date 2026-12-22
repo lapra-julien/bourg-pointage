@@ -6250,6 +6250,7 @@ function drawVillage() {
   drawList.sort((a, b) => a.y - b.y);
   for (const item of drawList) item.draw();
   updateQuizBadge(); // badge « ! » du quiz d'Okuba : suit le marcheur, visible seulement si un quiz est prêt
+  updateEvoBadges(); // badge « ! » d'évolution : suit chaque habitant prêt à évoluer (paquet dans MJ.evolutionPrep)
 }
 const WALK_SPEED = .032; // tuiles par image (~1,9 tuile/s à 60 i/s)
 /* Choix d'une nouvelle destination pour un habitant : un nœud de
@@ -8817,6 +8818,61 @@ function updateQuizBadge() {
   b.style.left = (cx / (COLS * TILE) * 100) + "%";
   b.style.top = (top / (ROWS * TILE) * 100) + "%";
   b.classList.remove("hidden");
+}
+
+/* Badge « ! » d'évolution au-dessus des habitants prêts à évoluer
+   (demande du joueur, 2026-12-22) : MÊME badge que celui du quiz
+   d'Okuba — même classe CSS (.okuba-quiz-badge : pastille rouge de
+   34 px, bordure crème, rebond quiz-bounce, pointer-events: none) —
+   mais un élément par habitant concerné, créé à la demande dans le
+   même cadre (.village-frame) et positionné en % de la scène,
+   exactement comme updateQuizBadge, à chaque image du village
+   (appelé par drawVillage juste après updateQuizBadge).
+   Condition d'affichage, et seulement celle-là : le paquet
+   d'évolution du résident attend dans MJ.evolutionPrep — posé par
+   le MJ dès qu'un jalon est prêt, ou prêt sauf sa condition
+   d'espèce (quête d'évolution en cours) ; dans les deux cas le
+   joueur doit le voir d'un coup d'œil dans le village. Aucun
+   paquet → aucun badge. Repli state.json : evolutionPrep y est
+   absent → MJ.evolutionPrep indéfini → aucun badge (même garde
+   que evolutionPrepFor pour le bouton de la fiche). */
+const evoBadgeEls = {}; // residentId -> élément DOM du badge « ! » d'évolution
+function updateEvoBadges() {
+  const prep = (MJ && MJ.evolutionPrep && typeof MJ.evolutionPrep === "object" && !Array.isArray(MJ.evolutionPrep)) ? MJ.evolutionPrep : null;
+  const shown = new Set();
+  if (prep) {
+    const frame = document.querySelector(".village-frame");
+    if (frame) {
+      const now = performance.now();
+      for (const w of walkers) {
+        if (!prep[w.id]) continue;
+        shown.add(w.id);
+        let b = evoBadgeEls[w.id];
+        if (!b) {
+          b = document.createElement("div");
+          b.className = "okuba-quiz-badge evo-badge";
+          b.setAttribute("aria-hidden", "true");
+          b.textContent = "!";
+          frame.appendChild(b);
+          evoBadgeEls[w.id] = b;
+        }
+        const cx = w.x * TILE + TILE / 2;
+        // TYPE VOL : le badge suit le sprite en altitude (même lift
+        // que le dessin du marcheur dans drawVillage) ; au sol,
+        // lift = 0 et la formule est celle du badge d'Okuba.
+        const lift = w.flying ? 36 + Math.sin(now / 320 + w.y) * 5 : 0;
+        const top = w.y * TILE + TILE / 2 - VILLAGE_SPRITE - 46 - lift;
+        b.style.left = (cx / (COLS * TILE) * 100) + "%";
+        b.style.top = (top / (ROWS * TILE) * 100) + "%";
+      }
+    }
+  }
+  // Badges des habitants qui ne sont plus concernés (évolution
+  // appliquée et paquet consommé, parti en mission, rentré à
+  // l'intérieur, repli sans paquet…) : éléments retirés du cadre.
+  for (const id of Object.keys(evoBadgeEls)) {
+    if (!shown.has(id)) { evoBadgeEls[id].remove(); delete evoBadgeEls[id]; }
+  }
 }
 
 /* ── Modale du quiz : machine à étapes ──
