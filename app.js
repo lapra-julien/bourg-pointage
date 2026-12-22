@@ -3424,9 +3424,21 @@ function cardQuestionHTML(q) {
   }
   const card = bcCardById(q.cardId);
   if (!card) return "";
+  /* FILET « PHRASE SANS PHRASE » (signalements du joueur, 2026-12-05
+     et 2026-12-22) : une question dir « phrase » SANS champ sentence
+     (défaut de génération : l'intitulé promet une phrase qui n'existe
+     pas dans les données) ne doit JAMAIS s'afficher cassée — avant ce
+     filet, cardQuestionHTML rendait "" et l'appelant retombait sur
+     l'intitulé seul, sans notion ni phrase : question injouable.
+     Désormais, elle est DÉGRADÉE en question « sens » (recto de la
+     carte visible, choix de sens inchangés) : toujours jouable,
+     jamais un écran impossible. Le contrôle à la génération reste
+     la première ligne de défense ; ceci est le filet côté appli,
+     valable pour l'examen ET le quiz (même fonction de rendu). */
+  const effDir = (q.dir === "phrase" && !q.sentence) ? "sens" : q.dir;
   let faces = "";
-  if (q.dir === "sens") faces = `<div class="q-face">${cardRectoHTML(card)}</div>`;
-  else if (q.dir === "lecture") {
+  if (effDir === "sens") faces = `<div class="q-face">${cardRectoHTML(card)}</div>`;
+  else if (effDir === "lecture") {
     /* Carte « lecture == notion » (grammaire) : la direction est
        inapplicable — la notion affichée donnerait la lecture, qui
        EST la réponse. "" → les appelants (renderExam, renderQuiz)
@@ -3437,8 +3449,8 @@ function cardQuestionHTML(q) {
     if (bcReadingRevealsNotion(card)) return "";
     faces = `<div class="q-face">${cardRectoHTML(card, { blurReading: true })}</div>`;
   }
-  else if (q.dir === "mot") faces = `<div class="q-face">${cardVersoHTML(card, { blurNotion: true, blurReading: true, blurExemple: true })}</div>`;
-  else if (q.dir === "kanji") {
+  else if (effDir === "mot") faces = `<div class="q-face">${cardVersoHTML(card, { blurNotion: true, blurReading: true, blurExemple: true })}</div>`;
+  else if (effDir === "kanji") {
     /* La lecture fait partie de l'énoncé prévu (visible des deux
        faces) — SAUF si elle révèle la notion (lecture == notion,
        grammaire) : elle est alors floutée AUSSI, recto et verso,
@@ -3446,12 +3458,12 @@ function cardQuestionHTML(q) {
     const blurR = bcReadingRevealsNotion(card);
     faces = `<div class="q-face">${cardRectoHTML(card, { blurNotion: true, blurReading: blurR })}</div><div class="q-face">${cardVersoHTML(card, { blurNotion: true, blurReading: blurR, blurExemple: true })}</div>`;
   }
-  else if (q.dir === "phrase") {
+  else if (effDir === "phrase") {
     if (!q.sentence) return "";
     const sentence = String(q.sentence).replace(/＿+|□+|▢+/g, `<span class="q-blank">？？？</span>`);
     faces = `<div class="q-sentence">${sentence}</div><div class="q-face">${cardRectoHTML(card, { blurNotion: true, blurReading: true })}</div>`;
   } else return "";
-  return `<div class="q-card-wrap">${faces}</div><p class="q-dir-label">${Q_DIR_LABEL[q.dir]}</p>`;
+  return `<div class="q-card-wrap">${faces}</div><p class="q-dir-label">${Q_DIR_LABEL[effDir]}</p>`;
 }
 /* Libellé d'une question dans le CORRIGÉ (la notion y est visible,
    c'est pédagogique) : texte historique pour l'ancien format,
