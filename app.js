@@ -7527,7 +7527,26 @@ const JALON_CONDITIONS = {
   mystherbe: { j1: null,                                           j2: { type: "pierre",        label: "Pierre Plante ou Pierre Soleil" } },
   stari:     { j1: { type: "pierre", label: "Pierre Eau" },         j2: null },
   tarsal:    { j1: null,                                           j2: { type: "embranchement", label: "Choix à l'évolution finale" } },
-  leveinard: { j1: { type: "bonheur", label: "Bonheur" },          j2: null }
+  leveinard: { j1: { type: "bonheur", label: "Bonheur" },          j2: null },
+  /* Complétée le 2026-12-22 : la table ne contenait que les 5
+     résidents d'origine — les 12 autres tombaient sur le repli
+     bloquant de jalonChecklistHTML et n'avaient JAMAIS de bouton
+     d'évolution (voir le filet durable dans jalonChecklistHTML). */
+  abra:      { j1: null,                                           j2: { type: "echange",       label: "Cérémonie du Partenaire" } },
+  fantominus:{ j1: null,                                           j2: { type: "echange",       label: "Cérémonie du Partenaire" } },
+  bulbizarre:{ j1: null,                                           j2: null },
+  kicklee:   { j1: null,                                           j2: null },
+  magicarpe: { j1: null,                                           j2: null },
+  chetiflor: { j1: null,                                           j2: { type: "pierre",        label: "Pierre Plante" } },
+  soporifik: { j1: null,                                           j2: null },
+  ferosinge: { j1: null,                                           j2: null },
+  tygnon:    { j1: null,                                           j2: null },
+  ramoloss:  { j1: null,                                           j2: null },
+  wattouat:  { j1: null,                                           j2: null },
+  saquedeneu:{ j1: null,                                           j2: null },
+  /* « spectrum » est l'id en base du résident Feuforêve (dex 200) —
+     ne pas confondre avec l'espèce Spectrum (dex 93). */
+  spectrum:  { j1: { type: "pierre", label: "Pierre Nuit" },        j2: null }
 };
 function parcoursOf(r) {
   const p = (r && r.parcours) || {};
@@ -7602,8 +7621,22 @@ function jalonChecklistHTML(r) {
   const cond = table ? table["j" + (step2 ? 2 : 1)] : undefined;
   let condLine = "", condOk = true;
   if (cond === undefined) {
-    condOk = false;
-    condLine = `<p class="jalon-line">… Condition : selon l'espèce</p>`;
+    /* FILET DURABLE (2026-12-22) : résident absent de JALON_CONDITIONS.
+       Incident : la table ne contenait que les 5 résidents d'origine ;
+       pour les 12 autres, cond valait undefined → condOk = false →
+       ready = false → le bouton d'évolution ne s'affichait JAMAIS,
+       même avec un paquet evolutionPrep prêt (Bulbizarre, Abra,
+       Fantominus et Kicklee bloqués alors qu'ils étaient prêts).
+       Un futur résident absent de la table ne doit plus jamais être
+       bloqué silencieusement : s'il a une quête d'évolution, on
+       applique la même logique que la branche pierre/échange
+       ci-dessous ; sinon, aucune condition ne le retient. */
+    const q = questForResident(r.id);
+    const qst = q ? missionState(q).status : null;
+    if (qst === "terminee") condLine = `<p class="jalon-line ok">✓ Condition d'espèce — quête accomplie</p>`;
+    else if (qst === "encours") { condOk = false; condLine = `<p class="jalon-line">… Condition d'espèce — quête en cours</p>`; }
+    else if (qst === "dispo") { condOk = false; condLine = `<p class="jalon-line">… Manque : condition d'espèce → quête au tableau des missions</p>`; }
+    else condLine = `<p class="jalon-line ok">✓ Aucune condition</p>`;
   } else if (cond === null) {
     condLine = `<p class="jalon-line ok">✓ Aucune condition</p>`;
   } else if (cond.type === "bonheur") {
