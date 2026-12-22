@@ -7626,21 +7626,39 @@ function jalonConditionsState(r) {
   const parc = parcoursOf(r);
   const step2 = jalonDone(r, 1);
   const mTarget = step2 ? 13 : 5, rTarget = step2 ? 21 : 7;
-  /* XP (2026-12-03, seuils Méthode 3 relevés à 20:41) : si la fiche
-     porte parcours.xp, le niveau vient des seuils XP (10 / 50) SANS
-     jamais redescendre sous le niveau stocké (acquis conservés) ;
-     la progression affichée est l'XP. Sans champ xp (vieille fiche),
-     repli sur l'ancien compteur de missions. Maîtrise : 50 XP exigés
-     en pratique ; Apogée : +80 XP après la Maîtrise (base
-     parcours.xpJalon1 posée par le MJ). */
+  /* CONDITION DE COMPÉTENCE DES JALONS (décision du joueur,
+     2026-12-22, précisée à 12h59) : aux DEUX jalons s'ajoute la
+     condition de compétence « au moins UNE compétence au niveau
+     3 » — pas forcément celle de naissance. C'est le SEUL
+     changement de fond : la condition d'XP historique est
+     CONSERVÉE telle quelle (jalon 1 : 50 XP ; jalon 2 : +80 XP
+     gagnés après la Maîtrise, base parcours.xpJalon1 posée par
+     le MJ) — ready exige skillOk ET xpOk (voir plus bas).
+     bestLvl = meilleur niveau entre :
+     - la compétence de naissance, par la dérivation historique
+       (XP 2026-12-03, seuils Méthode 3 : niveau par les seuils XP
+       10/50 sur l'XP totale — avant le jalon 1, l'XP totale EST
+       celle de la naissance — SANS jamais redescendre sous le
+       niveau stocké skillLevel, acquis conservés ; sans champ xp
+       (vieille fiche), repli sur l'ancien compteur de missions) ;
+     - la 2e compétence, si elle existe : skill2Level tenu par le
+       MJ depuis le 2026-12-22 (repli 1 quand skill2 existe). */
   const hasXp = !!(r && r.parcours && typeof r.parcours.xp === "number");
   const lvl = hasXp ? Math.max(parc.xp >= 50 ? 3 : parc.xp >= 10 ? 2 : 1, (r && r.skillLevel) || 1) : skillLevelFromMissions(parc.missions);
+  const skill2Lvl = r && r.skill2 ? (r.skill2Level || 1) : 0;
+  const bestLvl = Math.max(lvl, skill2Lvl);
+  const skillOk = bestLvl >= 3;
+  const skillLine = `Au moins une compétence : niv. ${bestLvl}/3`;
+  /* Condition d'XP : INCHANGÉE par la décision du 2026-12-22
+     (l'ancien « mOk » des jalons, renommé xpOk pour coexister
+     avec skillOk ; mOk reste exposé comme alias de xpOk). */
+  let xpOk, xpLine;
+  if (hasXp && !step2) { xpOk = parc.xp >= 50; xpLine = `Expérience : ${parc.xp}/50 XP`; }
+  else if (hasXp && step2 && typeof (r.parcours || {}).xpJalon1 === "number") { const since = Math.max(0, parc.xp - r.parcours.xpJalon1); xpOk = since >= 80; xpLine = `Expérience depuis la Maîtrise : ${since}/80 XP`; }
+  else if (hasXp) { xpOk = parc.missions >= mTarget; xpLine = `Expérience : ${parc.xp} XP`; }
+  else { xpOk = parc.missions >= mTarget; xpLine = `Missions : ${parc.missions}/${mTarget}`; }
+  const mOk = xpOk;
   const res = residenceDays(r);
-  let mOk, xpLine;
-  if (hasXp && !step2) { mOk = parc.xp >= 50; xpLine = `Expérience : ${parc.xp}/50 XP`; }
-  else if (hasXp && step2 && typeof (r.parcours || {}).xpJalon1 === "number") { const since = Math.max(0, parc.xp - r.parcours.xpJalon1); mOk = since >= 80; xpLine = `Expérience depuis la Maîtrise : ${since}/80 XP`; }
-  else if (hasXp) { mOk = parc.missions >= mTarget; xpLine = `Expérience : ${parc.xp} XP`; }
-  else { mOk = parc.missions >= mTarget; xpLine = `Missions : ${parc.missions}/${mTarget}`; }
   const rOk = res !== null && res >= rTarget;
   const table = JALON_CONDITIONS[r.id];
   const cond = table ? table["j" + (step2 ? 2 : 1)] : undefined;
@@ -7677,8 +7695,8 @@ function jalonConditionsState(r) {
     else if (qst === "dispo") { condOk = false; condLine = `<p class="jalon-line">… Manque : ${cond.label} → quête au tableau des missions</p>`; }
     else { condOk = false; condLine = `<p class="jalon-line">… Manque : ${cond.label}</p>`; }
   }
-  const ready = mOk && rOk && condOk;
-  return { parc, step2, lvl, xpLine, mOk, res, rTarget, rOk, condLine, condOk, ready };
+  const ready = skillOk && xpOk && rOk && condOk;
+  return { parc, step2, lvl, bestLvl, skillLine, skillOk, xpLine, xpOk, mOk, res, rTarget, rOk, condLine, condOk, ready };
 }
 function jalonChecklistHTML(r) {
   /* CLARTÉ DES JALONS (2026-12-03, demande du joueur) : si le MJ a posé
@@ -7692,7 +7710,7 @@ function jalonChecklistHTML(r) {
     <p class="jalon-title">${icon("sun-stone")} ${jalonTexte || "Apogée atteinte"}</p>
     <p class="jalon-line ok">✓ Expertise acquise — ses deux jalons de vie sont accomplis.</p>
   </div>`;
-  const { step2, lvl, xpLine, mOk, res, rTarget, rOk, condLine, ready } = jalonConditionsState(r);
+  const { step2, skillLine, skillOk, xpLine, xpOk, res, rTarget, rOk, condLine, ready } = jalonConditionsState(r);
   /* BOUTON D'ÉVOLUTION (demande du joueur, 2026-12-08) : conditions
      toutes vertes + paquet de préparation MJ présent pour CE jalon
      → le bouton remplace la ligne « Prêt ! » : un toucher applique
@@ -7708,8 +7726,8 @@ function jalonChecklistHTML(r) {
   }
   return `<div class="jalon-box">
     <p class="jalon-title">${icon("clipboard")} ${jalonTexte || (step2 ? "Jalon 2 — Apogée" : "Jalon 1 — Maîtrise")}</p>
-    <p class="jalon-line ${lvl >= 3 ? "ok" : ""}">${lvl >= 3 ? "✓" : "…"} Compétence : niv. ${lvl}</p>
-    <p class="jalon-line ${mOk ? "ok" : ""}">${mOk ? "✓" : "…"} ${xpLine}</p>
+    <p class="jalon-line ${skillOk ? "ok" : ""}">${skillOk ? "✓" : "…"} ${skillLine}</p>
+    <p class="jalon-line ${xpOk ? "ok" : ""}">${xpOk ? "✓" : "…"} ${xpLine}</p>
     <p class="jalon-line ${rOk ? "ok" : ""}">${rOk ? "✓" : "…"} Résidence : ${res === null ? "—" : res}/${rTarget} jours</p>
     ${condLine}
     ${readyHTML}
