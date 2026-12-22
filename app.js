@@ -6352,7 +6352,9 @@ function walkerAt(cx, cy) {
 }
 /* ── Bloc d'informations PARTAGÉ des fiches d'habitant (2026-12-02) ──
    UNE seule source pour les lignes d'information d'un habitant —
-   N°, Espèce, Type, Compétence, Caractère (révélé via
+   N°, Espèce, Type, Compétence(s) (naissance + 2ᵉ compétence du
+   jalon 1, marqueur ★ Expertise du jalon 2 — voir ficheSkillRowHTML),
+   Caractère (révélé via
    caractereRevele(), sinon « Inconnu ») et la checklist de jalon —
    utilisée par la fiche du Registre (renderRegistre) ET par la
    modale ouverte depuis la carte (openFiche) : les deux fiches sont
@@ -6360,12 +6362,36 @@ function walkerAt(cx, cy) {
    l'en-tête (sprite, nom, statut, note d'arrivée) et la note
    d'arrivée en pied de fiche Registre restent propres à chaque
    surface. */
+/* Ligne « Compétence » d'une fiche (2026-12-22) : nom de la
+   compétence, jauge de niveau, et — si c'est ELLE qui détient
+   l'Expertise gagnée au jalon 2 (champ `expertise` de la fiche =
+   nom de la compétence) — le marqueur « ★ Expertise ». Règle du
+   joueur (2026-12-22) : « Si il y a un vrai gain il faut qu'il
+   soit visible sur la fiche de perso » — avant ce correctif, la
+   fiche ne montrait QUE la compétence de naissance : la 2ᵉ
+   compétence (gain du jalon 1) et l'Expertise (gain du jalon 2)
+   existaient en données et comptaient en mission, mais le joueur
+   ne les voyait nulle part. */
+function ficheSkillRowHTML(label, name, lvl, isExpertise) {
+  const n = Math.max(0, Math.min(3, lvl || 1));
+  return `<p class="fiche-row"><span class="fiche-label">${label}</span><span><strong>${name}</strong> <span class="skill-dots">${"●".repeat(n)}${"○".repeat(3 - n)}</span> niv. ${n}/3${isExpertise ? ` <span class="expertise-tag">★ Expertise</span>` : ""}</span></p>`;
+}
 function ficheInfoHTML(r) {
+  /* Niveau de la 2ᵉ compétence : AUCUN suivi dédié n'existe sur
+     les fiches réelles (pas de champ skill2Level, pas de compteur
+     XP par compétence — seul parcours.xp total est tenu, constaté
+     en base le 2026-12-22 sur les 6 fiches portant un skill2).
+     Le niveau affiché est donc celui du barème MJ au moment du
+     gain : une compétence nouvellement détenue démarre au
+     niveau 1 (0 XP dans son compteur, seuils 10/50 XP ensuite) ;
+     si le MJ pose un jour un champ skill2Level, il est lu ici. */
+  const lvl2 = r.skill2Level || 1;
   return `
       <p class="fiche-row"><span class="fiche-label">N°</span><span>${String(r.dex).padStart(3, "0")}</span></p>
       <p class="fiche-row"><span class="fiche-label">Espèce</span><span>${r.species}</span></p>
       <p class="fiche-row"><span class="fiche-label">Type</span><span>${axisIcon(r.axis, "ti-sm")} ${(MJ.gauges[r.axis] || {}).label || r.axis} · ${(MJ.gauges[r.axis] || {}).lieu || ""}</span></p>
-      <p class="fiche-row"><span class="fiche-label">Compétence</span><span><strong>${r.skill}</strong> <span class="skill-dots">${"●".repeat(r.skillLevel)}${"○".repeat(3 - r.skillLevel)}</span> niv. ${r.skillLevel}/3</span></p>
+      ${ficheSkillRowHTML("Compétence", r.skill, r.skillLevel, !!(r.expertise && r.expertise === r.skill))}
+      ${r.skill2 ? ficheSkillRowHTML("2ᵉ compétence", r.skill2, lvl2, !!(r.expertise && r.expertise === r.skill2)) : ""}
       <p class="fiche-row"><span class="fiche-label">Caractère</span><span>${caractereRevele(r) ? r.caracterePublic : "Inconnu"}</span></p>
       ${r.feteTitle && r.feteTitle.title ? `<p class="fiche-row"><span class="fiche-label">Titre de fête</span><span>🎉 ${r.feteTitle.title}</span></p>` : ""}
       ${jalonChecklistHTML(r)}`;
@@ -6553,7 +6579,7 @@ function lieuPresenceHTML(id) {
   let items = [];
   if (id === "pointeuse") items = [{ name: "Okuba", sub: "le gardien", img: OKUBA_WALKER_SPRITE }];
   else if (ax) items = MJ.residents.filter(r => r.axis === ax && residentStatus(r.id) === "resident")
-    .map(r => ({ name: r.name, sub: r.skill || "", img: villageSprite(r.dex) }));
+    .map(r => ({ name: r.name, sub: residentSkills(r).join(" · "), img: villageSprite(r.dex) }));
   else {
     const b = BUILDINGS.find(x => x.id === id);
     if (b) items = walkers.filter(w => w.x >= b.x - 1 && w.x <= b.x + b.w + 1 && w.y >= b.y - 1 && w.y <= b.y + b.h + 1)
