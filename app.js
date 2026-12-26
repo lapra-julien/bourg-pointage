@@ -5621,8 +5621,9 @@ async function showOkubaBubble() {
    façon BD au-dessus de lui pendant 3 secondes : un commentaire sur
    un AUTRE résident — sa « cible du jour ». La bulle se ferme toute
    seule, puis la fiche de stats s'ouvre (comportement historique du
-   clic). Pendant la séquence, les autres clics sur les marcheurs
-   sont ignorés (pas d'empilement de bulles).
+   clic). Historique : pendant la séquence, les autres clics étaient
+   ignorés — SUPPRIMÉ le 2026-12-26 (demande du joueur) : un clic sur
+   un autre marcheur remplace la bulle en cours (voir onWalkerClick).
    CIBLE DU JOUR : unique par journée de jeu et par Pokémon,
    déterministe (hash FNV-1a — le même que les costumes d'Okuba —
    de « relations:<date de jeu>:<id du cliqué> »), choisie parmi les
@@ -5741,26 +5742,30 @@ function relationPhraseFor(clickedId, dateStr) {
   const raw = pool[h % pool.length];
   return { targetId, level, text: raw.split("XXX").join(target.name) };
 }
-let relationBubbleTimer = null, relationSeqBusy = false, relationBubbleId = null;
+let relationBubbleTimer = null, relationBubbleId = null;
 /* Séquence au clic sur un marcheur (demande du joueur, refonte du
    2026-12-20) : la bulle s'affiche 5 s puis s'efface TOUTE SEULE —
    la fiche ne s'ouvre PLUS automatiquement (le joueur aime lire les
    bulles et trouvait la fenêtre imposée à chaque clic plus gênante
    qu'utile). Pour consulter le profil : la petite icône « fiche »
    posée sur la bulle du Pokémon qui parle — un toucher dessus ouvre
-   sa fiche. Un clic pendant la bulle est ignoré (pas d'empilement). */
+   sa fiche. Correctif du 2026-12-26 (demande du joueur) : AUCUN
+   verrou pendant la bulle — cliquer un autre Pokémon ferme la bulle
+   en cours et ouvre instantanément la sienne (contenu et cible
+   remplacés, minuteur de 5 s relancé à zéro). La bulle elle-même
+   est en pointer-events:none (styles.css, .okuba-bubble) : seule la
+   pastille « fiche » capte le toucher, aucun clic n'est intercepté
+   au-dessus des sprites. */
 function onWalkerClick(w) {
-  if (relationSeqBusy) return;
   const info = relationPhraseFor(w.id);
   const b = $("#relation-bubble");
   if (!info || !b) { openFiche(w.id); return; }
-  relationSeqBusy = true;
   relationBubbleId = w.id;
   $("#relation-bubble-name").textContent = w.name;
   $("#relation-bubble-text").textContent = info.text;
   const btn = $("#relation-bubble-fiche");
   paintFicheBtnEvo(btn, w.id); // pastille rouge si ce résident a un badge « ! » actif (2026-12-22)
-  if (btn) btn.onclick = e => { e.stopPropagation(); e.preventDefault(); clearTimeout(relationBubbleTimer); b.classList.add("hidden"); relationSeqBusy = false; openFiche(w.id); };
+  if (btn) btn.onclick = e => { e.stopPropagation(); e.preventDefault(); clearTimeout(relationBubbleTimer); b.classList.add("hidden"); openFiche(w.id); };
   const g = walkerGeom(w);
   b.style.left = (g.cx / (COLS * TILE) * 100) + "%";
   b.style.top = ((g.y0 - 8) / (ROWS * TILE) * 100) + "%";
@@ -5769,7 +5774,6 @@ function onWalkerClick(w) {
   clearTimeout(relationBubbleTimer);
   relationBubbleTimer = setTimeout(() => {
     b.classList.add("hidden");
-    relationSeqBusy = false;
   }, 5000);
 }
 /* ── Bâtiments cliquables de la scène (demande du joueur, 2026-12-01 :
