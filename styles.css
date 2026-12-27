@@ -1317,20 +1317,26 @@ img{image-rendering:auto}
   position:absolute;inset:0;z-index:0;
   background:url("assets/bilan/bureau-institut.webp") center/cover no-repeat #241D33;
 }
-/* Chip DONNÉES du Bilan hebdomadaire (forme validée — APERCU-2) :
-   pastille façon rapport Sleep en bas à droite du plateau, posée
-   par les lignes « donnees » du lecteur ; reste visible jusqu'à
-   la prochaine ligne « donnees ». */
+/* Chip DONNÉES du Bilan hebdomadaire (forme validée — APERCU-2,
+   REPOSITIONNÉE le 2026-12-28, bug signalé par le joueur : en bas
+   à droite à bottom:25%, la bande était masquée par la boîte de
+   dialogue dès qu'une réplique était longue — la boîte grandit
+   vers le haut et recouvrait la bande, qui recouvrait à son tour
+   le début du texte) : la bande vit désormais EN HAUT du plateau,
+   centrée sous le rideau, en carte multiligne qui s'enroule sur
+   plusieurs lignes si besoin — jamais au-dessus de la boîte de
+   dialogue, donc jamais chevauchée par elle. */
 .ap-data{
-  position:absolute;right:12px;bottom:25%;z-index:5;pointer-events:none;
-  display:flex;align-items:center;gap:7px;max-width:78%;
+  position:absolute;left:50%;transform:translateX(-50%);top:58px;z-index:5;pointer-events:none;
+  display:flex;align-items:flex-start;gap:8px;width:min(92%,560px);max-width:92%;
   background:linear-gradient(180deg,#FFFFFF,#F1EAF9);
-  border:2.5px solid #8E7CC3;border-radius:999px;
+  border:2.5px solid #8E7CC3;border-radius:16px;
   box-shadow:0 6px 16px rgba(10,8,30,.45);
-  padding:6px 13px 6px 10px;
-  font-family:var(--font-jeu);font-size:.86rem;color:#3D2C66;
+  padding:10px 14px;
+  font-family:var(--font-jeu);font-size:.86rem;color:#3D2C66;line-height:1.5;
 }
-.ap-data-ico{font-size:.95rem}
+.ap-data-items{flex:1;min-width:0;overflow-wrap:break-word}
+.ap-data-ico{font-size:.95rem;line-height:1.5}
 .ap-data.hidden{display:none}
 .aparte-stage .vn-text{font-size:1.12rem;line-height:1.6}
 /* Note de relation (2026-12-03) : dernier panneau d'un aparté dont la
