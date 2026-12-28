@@ -145,7 +145,8 @@ function defaultPlayer() {
     aparteDay: { date: null, count: 0 }, // CHAMP DORMANT (2026-12-03 au soir) — ancien compteur des « prix progressifs » des apartés, ABOLI par la décision « prix fixes » du joueur : il n'est plus ni lu ni écrit pour tarifer (les prix sont fixes 25/40/65/95) ; il reste dans l'état pour compatibilité des anciens instantanés, et son filet d'adoption historique est conservé tel quel
     watched: [],           // {scriptId, title, date}
     pendingApartes: [],    // demandes d'aparté en attente du MJ : {id, offerId, firstId, secondId, tier, title, requestedAt}
-    readyApartes: [],      // apartés livrés (stock immédiat ou écrits par le MJ) : {id, requestId?, title, firstId, secondId, tier, script, readyAt, watched}
+    readyApartes: [],      // apartés livrés (stock immédiat ou écrits par le MJ) : {id, requestId?, title, firstId, secondId, tier, script, readyAt, watched} — script.choix optionnel (2026-12-28) : {texte, options:[{id, label, lignes, relationChange?, fil?}]} = choix du joueur en pleine scène, branches écrites par le MJ ; l'appli journalise aparte_choix et pose choixFait sur l'entrée
+    filsActifs: [],        // FILS DURABLES DES APARTÉS (2026-12-28, décision du joueur) — fils nés d'un aparté (promesse, dette, objet confié, secret, pari, rendez-vous) suivis par le MJ : {id, type, duo:[idA,idB], resume, creeLe, statut:"actif"|"resolu", resolution?, resoluLe?} ; écrits par le MJ SEUL (fusion), l'appli ne fait que les afficher (fin de scène + section « Fils en cours » des Archives) ; filet d'adoption : l'état adopté fait foi (aucune écriture locale)
     feteRequest: null,     // FÊTE DU VILLAGE (2026-12-03) — demande de Fête en préparation chez le MJ : {id, requestedAt, gameDate, price} posé par l'appli à l'achat (prix par habitant débité : 50 Potins × résidents présents, plafond 600) ; le MJ le lit dans player_state/player_inputs (kind fete_request) et l'efface en livrant la Fête dans readyFetes ; filet d'adoption dans syncPlayerFromMJ (une demande locale non livrée n'est jamais perdue)
     chantierChoice: null,  // GRANDS CHANTIERS — CHOIX DU JOUEUR (2026-12-03, refonte) : {id, axis, requestedAt, gameDate} posé par l'appli quand le joueur choisit un aspect de vie dans la fenêtre « Améliorer ma qualité de vie » (input kind chantier_choix) ; le guetteur publie alors le Grand Chantier de l'axe choisi au tableau (difficulté crescendo selon le rang de déblocage) ; filet d'adoption dans syncPlayerFromMJ : le choix survit tant qu'aucun Grand Chantier n'est au tableau (dispo/en cours), il est soldé dès qu'un chantier paraît.
     chantiersRetires: [],  // GRANDS CHANTIERS — « PAS MAINTENANT » (2026-12-06, demande du joueur) : chantiers NON lancés renvoyés dans la liste par le joueur : [{id, axis}] ; champ propre au joueur, le MJ ne l'écrit jamais ; filet d'adoption par UNION par id dans syncPlayerFromMJ ; les missions chantier listées ici sont FILTRÉES du catalogue local (appliquerRetraitsChantiers) tant qu'elles ne sont ni en cours ni récupérées — la carte disparaît, la bande de choix réapparaît ; re-choisir l'aspect d'un axe lève le retrait de cet axe (chooseChantierAspect). Aucun coût, aucune pénalité, autant de fois qu'on veut.
@@ -200,7 +201,7 @@ function save() {
   scheduleSbSync();
 }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!("feteRequest" in P)) P.feteRequest = null; if (!("chantierChoice" in P)) P.chantierChoice = null; P.chantiersRetires = normChantiersRetires(P.chantiersRetires); if (!("reserveChoiceSent" in P)) P.reserveChoiceSent = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!Array.isArray(P.readyFetes)) P.readyFetes = []; if (!Array.isArray(P.fetesDeleted)) P.fetesDeleted = []; if (!Array.isArray(P.readyVisites)) P.readyVisites = []; if (!Array.isArray(P.readyDepartures)) P.readyDepartures = []; if (!Array.isArray(P.readyArrivals)) P.readyArrivals = []; if (!Array.isArray(P.readyBilans)) P.readyBilans = []; if (!Array.isArray(P.readyScenes)) P.readyScenes = []; if (!Array.isArray(P.mailboxLetters)) P.mailboxLetters = []; if (!Array.isArray(P.feteVouchers)) P.feteVouchers = []; if (!Array.isArray(P.meals)) P.meals = []; if (!Array.isArray(P.mealsDeleted)) P.mealsDeleted = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null }; P.quiz = { nextAt: P.quiz.nextAt || null }; /* RÉSERVE SUPPRIMÉE (2026-12-05) : reserve/reserveDeleted d'un ancien état sont écartés — la prochaine sauvegarde les efface de la base */ if (!("shopSelection" in P)) P.shopSelection = null; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); P.poidsCibleKg = normPoidsCible(P.poidsCibleKg); if (typeof P.poidsCibleKgAt !== "string" || !P.poidsCibleKgAt) P.poidsCibleKgAt = null; P.dojoProteinesMode = normDojoProteinesMode(P.dojoProteinesMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; P.aparteDay = normAparteDay(P.aparteDay); return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.filsActifs)) P.filsActifs = []; if (!("feteRequest" in P)) P.feteRequest = null; if (!("chantierChoice" in P)) P.chantierChoice = null; P.chantiersRetires = normChantiersRetires(P.chantiersRetires); if (!("reserveChoiceSent" in P)) P.reserveChoiceSent = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!Array.isArray(P.readyFetes)) P.readyFetes = []; if (!Array.isArray(P.fetesDeleted)) P.fetesDeleted = []; if (!Array.isArray(P.readyVisites)) P.readyVisites = []; if (!Array.isArray(P.readyDepartures)) P.readyDepartures = []; if (!Array.isArray(P.readyArrivals)) P.readyArrivals = []; if (!Array.isArray(P.readyBilans)) P.readyBilans = []; if (!Array.isArray(P.readyScenes)) P.readyScenes = []; if (!Array.isArray(P.mailboxLetters)) P.mailboxLetters = []; if (!Array.isArray(P.feteVouchers)) P.feteVouchers = []; if (!Array.isArray(P.meals)) P.meals = []; if (!Array.isArray(P.mealsDeleted)) P.mealsDeleted = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null }; P.quiz = { nextAt: P.quiz.nextAt || null }; /* RÉSERVE SUPPRIMÉE (2026-12-05) : reserve/reserveDeleted d'un ancien état sont écartés — la prochaine sauvegarde les efface de la base */ if (!("shopSelection" in P)) P.shopSelection = null; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); P.poidsCibleKg = normPoidsCible(P.poidsCibleKg); if (typeof P.poidsCibleKgAt !== "string" || !P.poidsCibleKgAt) P.poidsCibleKgAt = null; P.dojoProteinesMode = normDojoProteinesMode(P.dojoProteinesMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; P.aparteDay = normAparteDay(P.aparteDay); return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -469,6 +470,7 @@ async function syncPlayerFromMJ() {
     if (typeof P.mjRevision !== "number") P.mjRevision = remoteRev;
     if (!Array.isArray(P.pendingApartes)) P.pendingApartes = [];
     if (!Array.isArray(P.readyApartes)) P.readyApartes = [];
+    if (!Array.isArray(P.filsActifs)) P.filsActifs = [];
     if (!("feteRequest" in P)) P.feteRequest = null; if (!("chantierChoice" in P)) P.chantierChoice = null; if (!("reserveChoiceSent" in P)) P.reserveChoiceSent = null;
     P.chantiersRetires = normChantiersRetires(P.chantiersRetires);
     if (!Array.isArray(P.readyFetes)) P.readyFetes = [];
@@ -796,7 +798,13 @@ async function syncPlayerFromMJ() {
       if (!satisfied) P.pendingApartes.push(lp);
     }
     for (const lr of prevReady) {
-      if (!P.readyApartes.some(r => r.id === lr.id)) P.readyApartes.push(lr);
+      const rr = P.readyApartes.find(r => r.id === lr.id);
+      if (!rr) P.readyApartes.push(lr);
+      /* Choix en pleine scène (2026-12-28) : le choixFait posé par
+         l'appli sur l'entrée (branche choisie à la première lecture)
+         ne se perd jamais par adoption — même patron que les
+         réponses du questionnaire de bilan. */
+      else if (lr.choixFait && !rr.choixFait) rr.choixFait = lr.choixFait;
     }
     /* Filet « Fête du village » (2026-12-03) : même esprit que le
        filet des demandes d'aparté. (1) Une Fête livrée purement
@@ -12458,6 +12466,15 @@ function renderSouvenirs() {
      data-replay → replayAparte → playBilan). Les entrées watched
      des bilans sont EXCLUES du flux générique ci-dessous pour ne
      pas apparaître deux fois. */
+  /* FILS EN COURS (apartés, 2026-12-28) : section dédiée des
+     Archives — les fils durables nés des apartés (promesse, dette,
+     objet confié, secret, pari, rendez-vous), écrits par le MJ
+     seul dans P.filsActifs : actifs d'abord, puis les résolus
+     récents avec leur résolution. Aucun bouton : un fil se vit
+     dans les scènes, il ne se déclenche pas à la main. */
+  const filsTous = (P.filsActifs || []).filter(f => f && f.id && typeof f.resume === "string" && f.resume);
+  const filsOuverts = filsTous.filter(f => f.statut !== "resolu");
+  const filsResolus = filsTous.filter(f => f.statut === "resolu");
   const bilansNew = (P.readyBilans || []).filter(b => b && !b.watched && !readyEntryArchived(b));
   const bilansWatched = (P.watched || []).filter(w => w && w.bilan);
   const watchedFlow = (P.watched || []).filter(w => !(w && w.bilan));
@@ -12486,8 +12503,19 @@ function renderSouvenirs() {
       ${bilanAnswersHTML((P.readyBilans || []).find(b => b && b.id === w.scriptId))}
       ${souvenirArchived(w) ? `<span class="souv-archived">🗄 Bilan archivé — seul le souvenir reste</span>` : `<button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button>`}
     </div>`).join("")}` : ""}
+    ${filsTous.length ? `<h4 class="shop-section-title">🧵 Fils en cours</h4>
+    ${filsOuverts.map(f => `<div class="aparte-card fil-card">
+      <span class="event-ribbon fil-ribbon">🧵 Fil en cours</span>
+      <h4>${f.resume}</h4>
+      <p class="res-meta">${f.duo && f.duo.length === 2 ? duoNames(f.duo[0], f.duo[1]) + " · " : ""}${f.creeLe ? `né le ${new Date(f.creeLe).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}` : ""}</p>
+    </div>`).join("")}
+    ${filsResolus.map(f => `<div class="aparte-card fil-card fil-resolu">
+      <span class="event-ribbon fil-ribbon fil-ribbon-resolu">🧵 Fil résolu</span>
+      <h4>${f.resume}</h4>
+      <p class="res-meta">${f.duo && f.duo.length === 2 ? duoNames(f.duo[0], f.duo[1]) + " · " : ""}${f.resolution ? `${f.resolution}` : "Fil arrivé à son terme."}</p>
+    </div>`).join("")}` : ""}
     ${watchedFlow.length ? watchedFlow.map(w => { const duo = souvenirDuo(w); return `<div class="aparte-card">${w.fete ? `<span class="event-ribbon fete-ribbon">🎉 Fête du village</span>` : ""}${w.visite ? `<span class="event-ribbon visite-ribbon">🚪 Visite surprise</span>` : ""}${w.arrivee ? `<span class="event-ribbon arrivee-ribbon">🌱 Arrivée au village</span>` : ""}${w.scene ? `<span class="event-ribbon scene-ribbon">🎬 Scène</span>` : ""}${w.depart ? `<span class="event-ribbon depart-ribbon">🔄 Échange au village</span>` : ""}<h4>« ${w.title} »</h4><p class="res-meta">${duo ? `<span class="souv-duo">${duo.map(id => { const r = residentById(id); return r ? `<img class="souv-duo-img" src="${villageSprite(r.dex)}" alt="${r.name}">` : ""; }).join("")}<span class="souv-duo-names">${duoNames(duo[0], duo[1])}</span></span> · ` : ""}Vu le ${new Date(w.date).toLocaleDateString("fr-FR", { timeZone: "Asia/Tokyo" })}</p>${souvenirArchived(w) ? `<span class="souv-archived">🗄 Scène archivée — seul le souvenir reste</span>` : `<button class="buy-btn replay" data-replay="${w.scriptId}">↻ Rejouer</button>`}</div>`; }).join("") : ""}
-    ${!watchedFlow.length && !evScenes.length && !bilansNew.length && !bilansWatched.length ? `<p class="empty-note">Rien dans tes Archives pour l'instant. Le Bazar est ouvert, juste à côté.</p>` : ""}`;
+    ${!watchedFlow.length && !evScenes.length && !bilansNew.length && !bilansWatched.length && !filsTous.length ? `<p class="empty-note">Rien dans tes Archives pour l'instant. Le Bazar est ouvert, juste à côté.</p>` : ""}`;
   const bgs = $("#btn-go-galerie-souv"); if (bgs) bgs.addEventListener("click", () => showScreen("galerie"));
   $$("#vpanel-souvenirs [data-replay]").forEach(b => b.addEventListener("click", () => replayAparte(b.dataset.replay)));
   $$("#vpanel-souvenirs [data-bilan-play]").forEach(b => b.addEventListener("click", () => playBilan(b.dataset.bilanPlay)));
@@ -12751,7 +12779,7 @@ function makePlayer(prefix, onEnd, opts) {
     const entered = [];
     for (let i = 0; i <= idx && i < lines.length; i++) {
       const s = lines[i].speaker;
-      if (s && s !== "narrateur" && s !== "courbe" && s !== "donnees" && !lines[i].photoImg && !entered.includes(s)) entered.push(s);
+      if (s && s !== "narrateur" && s !== "courbe" && s !== "donnees" && s !== "choix" && !lines[i].photoImg && !entered.includes(s)) entered.push(s);
     }
     const cur = (line.speaker && line.speaker !== "narrateur") ? line.speaker : null;
     const anchor = cur || entered[entered.length - 1] || null;
@@ -12781,6 +12809,40 @@ function makePlayer(prefix, onEnd, opts) {
       }
     }
     fitRetreat(plan);
+  }
+  /* CHOIX EN PLEINE SCÈNE (apartés, 2026-12-28, décision du
+     joueur) : une ligne de speaker « choix » (posée par
+     playReadyAparte depuis script.choix) met la scène en pause ;
+     answerChoix journalise le choix (input aparte_choix, une
+     seule fois — le rejeu relit choixFait sans réémettre), pose
+     choixFait sur l'entrée, insère les répliques de la branche
+     choisie juste après le panneau de choix, et AJOUTE en toute
+     fin de scène (après le panneau photo) le message de relation
+     de la branche puis, s'il y en a un, le panneau « Nouveau
+     fil ». Aucun chiffre de relation n'existe côté appli : la
+     branche ne porte que le sens qualitatif (relationChange) et
+     le résumé public du fil ; le delta chiffré vit chez le MJ,
+     qui l'applique à la matrice sur l'input aparte_choix. */
+  function answerChoix(line, opt) {
+    if (!opt) return;
+    if (line.aparteId) {
+      const entry = (P.readyApartes || []).find(r => r && r.id === line.aparteId);
+      if (entry && !entry.choixFait) {
+        entry.choixFait = opt.id;
+        try { logInput("aparte_choix", { aparteId: line.aparteId, optionId: opt.id, at: new Date().toISOString(), gameDate: todayStr() }); } catch (e) {}
+        save();
+      }
+    }
+    const branch = Array.isArray(opt.lignes) ? opt.lignes.filter(l => l && typeof l === "object") : [];
+    if (branch.length) lines.splice(idx + 1, 0, ...branch);
+    const fins = [];
+    const rel = aparteRelationLine({ firstId: line.firstId, secondId: line.secondId, relationChange: opt.relationChange });
+    if (rel) fins.push(rel);
+    if (opt.fil && typeof opt.fil.resume === "string" && opt.fil.resume) fins.push({ speaker: "narrateur", text: "🧵 Nouveau fil : " + opt.fil.resume, filNote: true });
+    if (fins.length) lines.push(...fins);
+    const choixEl = $("#" + prefix + "-choix"); if (choixEl) choixEl.classList.add("hidden");
+    const boxEl = $("#" + prefix + "-box"); if (boxEl) boxEl.classList.remove("choix-mode");
+    idx++; show();
   }
   function show() {
     const line = lines[idx];
@@ -12835,6 +12897,36 @@ function makePlayer(prefix, onEnd, opts) {
       }
       return;
     }
+    /* PANNEAU CHOIX (apartés, 2026-12-28) : la boîte affiche la
+       question et les boutons d'options (conteneur #<prefix>-choix,
+       présent sur le plateau des apartés) ; la scène ne repart que
+       par answerChoix — next() est verrouillé sur cette ligne. */
+    const choixEl = $("#" + prefix + "-choix");
+    if (line.speaker === "choix") {
+      if (photoEl) photoEl.classList.add("hidden");
+      if (chartEl) chartEl.classList.add("hidden");
+      const boxEl = $("#" + prefix + "-box"); if (boxEl) boxEl.classList.add("choix-mode");
+      $("#" + prefix + "-name").textContent = "À toi de choisir";
+      const txtEl = $("#" + prefix + "-text");
+      txtEl.textContent = line.text || "Que fais-tu ?";
+      txtEl.classList.remove("relation-note"); txtEl.classList.remove("fil-note");
+      if (choixEl) {
+        const wrap = choixEl.querySelector(".aparte-choix-choices");
+        if (wrap) {
+          wrap.innerHTML = "";
+          for (const opt of (Array.isArray(line.options) ? line.options : [])) {
+            const b = document.createElement("button");
+            b.type = "button"; b.className = "aparte-choix-btn"; b.textContent = opt.label || opt.id || "Choisir";
+            b.addEventListener("click", e => { e.stopPropagation(); answerChoix(line, opt); });
+            wrap.appendChild(b);
+          }
+        }
+        choixEl.classList.remove("hidden");
+      }
+      return;
+    }
+    if (choixEl) choixEl.classList.add("hidden");
+    { const boxEl = $("#" + prefix + "-box"); if (boxEl) boxEl.classList.remove("choix-mode"); }
     if (line.speaker === "courbe") {
       if (photoEl) photoEl.classList.add("hidden");
       if (chartEl) {
@@ -12866,6 +12958,7 @@ function makePlayer(prefix, onEnd, opts) {
        dont la relation du duo a bougé se rend dans un style distinct
        (classe relation-note, voir styles.css) ; toute autre ligne la retire. */
     $("#" + prefix + "-text").classList.toggle("relation-note", !!line.relationNote);
+    $("#" + prefix + "-text").classList.toggle("fil-note", !!line.filNote);
     const info = speakerArt(line.speaker, line);
     $("#" + prefix + "-name").textContent = line.speaker === "narrateur" ? "· · ·" : (info ? info.name : line.speaker);
     $("#" + prefix + "-text").textContent = line.text;
@@ -12941,13 +13034,13 @@ function makePlayer(prefix, onEnd, opts) {
       idx = 0; shown = { left: null, right: null };
       sides = { ...(pairSides || {}) };
       // attribution auto des côtés : premier locuteur non-narrateur à gauche, deuxième à droite
-      for (const l of lines) if (l.speaker !== "narrateur" && l.speaker !== "courbe" && l.speaker !== "donnees" && !sides[l.speaker]) {
+      for (const l of lines) if (l.speaker !== "narrateur" && l.speaker !== "courbe" && l.speaker !== "donnees" && l.speaker !== "choix" && !sides[l.speaker]) {
         sides[l.speaker] = Object.values(sides).includes("left") ? "right" : "left";
       }
       // Distribution de la scène : 3 locuteurs distincts ou plus
       // (hors narrateur et lignes photo) → staging à trois. Le mode
       // solo (ouverture) n'est jamais concerné.
-      cast = [...new Set(lines.filter(l => l.speaker && l.speaker !== "narrateur" && l.speaker !== "courbe" && l.speaker !== "donnees" && !l.photoImg).map(l => l.speaker))];
+      cast = [...new Set(lines.filter(l => l.speaker && l.speaker !== "narrateur" && l.speaker !== "courbe" && l.speaker !== "donnees" && l.speaker !== "choix" && !l.photoImg).map(l => l.speaker))];
       trio = !solo && cast.length >= 3;
       enteredOnce = new Set(); lastOkubaVn = null; fitSeq = 0;
       artL.classList.remove("enter-left", "enter-right"); artR.classList.remove("enter-left", "enter-right");
@@ -12973,11 +13066,13 @@ function makePlayer(prefix, onEnd, opts) {
       const photoEl0 = $("#" + prefix + "-photo"); if (photoEl0) photoEl0.classList.add("hidden"); // panneau photo refermé à chaque nouvelle lecture
       const chartEl0 = $("#" + prefix + "-chart"); if (chartEl0) chartEl0.classList.add("hidden"); // panneau courbe refermé à chaque nouvelle lecture
       const dataEl0 = $("#" + prefix + "-data"); if (dataEl0) dataEl0.classList.add("hidden"); // chip de données refermé à chaque nouvelle lecture
+      const choixEl0 = $("#" + prefix + "-choix"); if (choixEl0) choixEl0.classList.add("hidden"); // panneau de choix refermé à chaque nouvelle lecture
+      const boxEl0 = $("#" + prefix + "-box"); if (boxEl0) boxEl0.classList.remove("choix-mode");
       const textEl0 = $("#" + prefix + "-text"); if (textEl0) textEl0.classList.remove("relation-note"); // note de relation refermée à chaque nouvelle lecture
       $("#" + (prefix === "vn" ? "vn" : "aparte") + "-overlay").classList.remove("hidden");
       show();
     },
-    next() { idx++; show(); },
+    next() { const cur = lines[idx]; if (cur && cur.speaker === "choix") return; idx++; show(); },
     /* SWIPE DU DIAPORAMA (2026-12-05) : navigation entre photos
        CONSÉCUTIVES seulement. atPhoto dit si le panneau courant est
        un panneau photo ; photoStep ne bouge que si la ligne
@@ -13197,7 +13292,7 @@ const apPlayer = makePlayer("ap", () => {
      plateau occupé et différera toute scène d'événement. */
   if (pendingBilanQuestId) { const qid = pendingBilanQuestId; pendingBilanQuestId = null; startBilanQuest(qid); }
 }, { okubaPoses: true }); // apartés + événements : poses animées, comme l'ouverture (purge du rendu 3D, 2026-12-01)
-function playScriptObject(sc, fallbackTitle, finalLine, header, keepGuest, keepChart) {
+function playScriptObject(sc, fallbackTitle, finalLine, header, keepGuest, keepChart, midLines) {
   if (!keepGuest) sceneGuestArt = null;
   if (!keepChart) sceneChart = null;
   // Set de tenues d'Okuba porté par le script (2026-12-06) :
@@ -13218,6 +13313,11 @@ function playScriptObject(sc, fallbackTitle, finalLine, header, keepGuest, keepC
   // carte de titre du plateau (première « ligne ») — « Aparté » par
   // défaut ; la Fête du village passe son propre en-tête.
   const lines = [{ speaker: "narrateur", text: `${header || "Aparté"} — « ${sc.title || fallbackTitle} »` }, ...sc.lines];
+  /* Lignes insérées AVANT les panneaux finaux (2026-12-28) : le
+     panneau de choix des apartés (ou, au rejeu, les répliques de
+     la branche déjà choisie) se place après le tronc de la scène
+     mais avant le panneau photo et le message de relation. */
+  if (Array.isArray(midLines)) for (const ml of midLines) if (ml) lines.push(ml);
   // Lignes finales optionnelles : une ligne seule (forme historique —
   // photo liée) ou un TABLEAU de lignes ajoutées dans l'ordre donné
   // (apartés livrés : photo PUIS message de relation, 2026-12-03).
@@ -13280,7 +13380,31 @@ function playReadyAparte(id) {
   // aparteGalleryPhoto) ; (2) message de relation (règle du joueur,
   // 2026-12-03) si la relation du duo a bougé pendant l'aparté —
   // voir aparteRelationLine. Aucun des deux → aucun panneau ajouté.
-  const finals = [scenePhotoLine(aparteGalleryPhoto(entry), entry.title), aparteRelationLine(entry)].filter(Boolean);
+  const photoLine = scenePhotoLine(aparteGalleryPhoto(entry), entry.title);
+  /* CHOIX EN PLEINE SCÈNE (2026-12-28, décision du joueur) : si le
+     script porte un choix valide (script.choix.options non vide),
+     le message de relation NE vient plus de l'entrée (le MJ ne le
+     pose pas sur un aparté à choix) mais de la branche choisie.
+     Première lecture : une ligne « choix » est insérée avant les
+     panneaux finaux ; le lecteur la résout par answerChoix.
+     Rejeu (choixFait déjà posé) : la branche choisie est rejouée
+     telle quelle, sans reposer la question ni réémettre l'input,
+     avec son message de relation et son panneau fil en finaux. */
+  const choix = (entry.script && !Array.isArray(entry.script) && entry.script.choix && Array.isArray(entry.script.choix.options) && entry.script.choix.options.length) ? entry.script.choix : null;
+  if (choix) {
+    const deja = choix.options.find(o => o && o.id === entry.choixFait) || null;
+    if (deja) {
+      const fins = [photoLine, aparteRelationLine({ firstId: entry.firstId, secondId: entry.secondId, relationChange: deja.relationChange }),
+        (deja.fil && typeof deja.fil.resume === "string" && deja.fil.resume) ? { speaker: "narrateur", text: "🧵 Nouveau fil : " + deja.fil.resume, filNote: true } : null].filter(Boolean);
+      playScriptObject(entry.script, entry.title, fins, undefined, undefined, undefined, Array.isArray(deja.lignes) ? deja.lignes : []);
+    } else {
+      const choixLine = { speaker: "choix", text: (typeof choix.texte === "string" && choix.texte) ? choix.texte : "Que fais-tu ?", aparteId: entry.id, firstId: entry.firstId, secondId: entry.secondId,
+        options: choix.options.filter(o => o && o.id && o.label).map(o => ({ id: o.id, label: o.label, lignes: Array.isArray(o.lignes) ? o.lignes : [], relationChange: o.relationChange || null, fil: o.fil || null })) };
+      playScriptObject(entry.script, entry.title, [photoLine].filter(Boolean), undefined, undefined, undefined, [choixLine]);
+    }
+    return;
+  }
+  const finals = [photoLine, aparteRelationLine(entry)].filter(Boolean);
   playScriptObject(entry.script, entry.title, finals);
 }
 $("#ap-box").addEventListener("click", () => {

@@ -2886,6 +2886,12 @@ svg.gauge-silhouette{filter:none}
 }
 .bilan-card{border:2px solid var(--psy)}
 .bilan-ribbon{background:var(--psy)}
+/* Fils en cours (Archives, 2026-12-28) : cartes psy douces, les
+   résolus en retrait. */
+.fil-card{border:2px solid #B7A3E3}
+.fil-ribbon{background:#7A5FB5}
+.fil-resolu{opacity:.72}
+.fil-ribbon-resolu{background:#9A8BB5}
 /* ── QUESTIONNAIRE DE FIN DE BILAN (2026-12-05) ──
    Dans le lecteur : les choix vivent DANS la boîte de dialogue
    (même cadre DS que les scènes), en boutons tactiles pleine
@@ -2914,6 +2920,28 @@ svg.gauge-silhouette{filter:none}
   color:#8A7FA8;background:none;border:none;text-decoration:underline;
   text-underline-offset:3px;cursor:pointer;padding:6px 14px;
 }
+/* ── CHOIX EN PLEINE SCÈNE DES APARTÉS (2026-12-28, décision du
+   joueur) ── Même famille visuelle que le questionnaire de bilan
+   (boutons dans la boîte DS), accent DORÉ pour le distinguer du
+   lavande de l'Institut : les options sont des phrases d'action,
+   empilées pleine largeur. En mode choix, la flèche ▼ disparaît
+   et la boîte perd son curseur d'avancement : on ne repart que
+   par un bouton. */
+.vn-box.choix-mode{cursor:default}
+.vn-box.choix-mode .vn-next{display:none}
+.aparte-choix{margin-top:12px}
+.aparte-choix-choices{display:grid;grid-template-columns:1fr;gap:9px}
+.aparte-choix-btn{
+  font:inherit;font-weight:700;font-size:1rem;color:#5A4310;cursor:pointer;text-align:left;
+  background:linear-gradient(180deg,#FFFFFF,#FBF3D9);
+  border:2.5px solid var(--dore);border-radius:12px;padding:12px 14px;min-height:52px;
+  box-shadow:0 3px 0 var(--dore-fonce),0 5px 10px rgba(90,67,16,.18);
+}
+.aparte-choix-btn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--dore-fonce)}
+.aparte-choix.hidden{display:none}
+/* Panneau « Nouveau fil » de fin d'aparté (2026-12-28) : message du
+   système comme la note de relation, teinte psy pour le distinguer. */
+.vn-text.fil-note{font-style:italic;color:#5B4396;letter-spacing:.2px}
 /* Réponses affichées au Carnet de santé (Archives) : une ligne
    simple par question, libellé court en lavande. */
 .bilan-answers{
