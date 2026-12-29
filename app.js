@@ -7722,6 +7722,10 @@ function jalonConditionsState(r) {
      CONSERVÉE telle quelle (jalon 1 : 50 XP ; jalon 2 : +80 XP
      gagnés après la Maîtrise, base parcours.xpJalon1 posée par
      le MJ) — ready exige skillOk ET xpOk (voir plus bas).
+     ⚠ REMPLACÉ POUR LE JALON 2 le 2026-12-29 (décision du
+     joueur) : l'Apogée exige désormais TOUTES les compétences
+     au niveau 3 (naissance ET 2ᵉ) — voir le bloc skillOk plus
+     bas. Le jalon 1 reste à « au moins une ».
      bestLvl = meilleur niveau entre :
      - la compétence de naissance, par la dérivation historique
        (XP 2026-12-03, seuils Méthode 3 : niveau par les seuils XP
@@ -7735,8 +7739,18 @@ function jalonConditionsState(r) {
   const lvl = hasXp ? Math.max(parc.xp >= 50 ? 3 : parc.xp >= 10 ? 2 : 1, (r && r.skillLevel) || 1) : skillLevelFromMissions(parc.missions);
   const skill2Lvl = r && r.skill2 ? (r.skill2Level || 1) : 0;
   const bestLvl = Math.max(lvl, skill2Lvl);
-  const skillOk = bestLvl >= 3;
-  const skillLine = `Au moins une compétence : niv. ${bestLvl}/3`;
+  /* APOGÉE — TOUTES LES COMPÉTENCES NIV. 3 (décision du joueur,
+     2026-12-29) : au jalon 2, la condition de compétence devient
+     « compétence de naissance ET 2ᵉ compétence au niveau 3 ».
+     Le jalon 1 garde la règle du 2026-12-22 (« au moins une »). */
+  let skillOk, skillLine;
+  if (step2) {
+    skillOk = lvl >= 3 && skill2Lvl >= 3;
+    skillLine = `Toutes les compétences niv. 3 — ${r.skill || "naissance"} : niv. ${lvl}/3 · ${r.skill2 || "2ᵉ"} : niv. ${skill2Lvl}/3`;
+  } else {
+    skillOk = bestLvl >= 3;
+    skillLine = `Au moins une compétence : niv. ${bestLvl}/3`;
+  }
   /* Condition d'XP : INCHANGÉE par la décision du 2026-12-22
      (l'ancien « mOk » des jalons, renommé xpOk pour coexister
      avec skillOk ; mOk reste exposé comme alias de xpOk). */
