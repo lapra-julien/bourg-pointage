@@ -129,7 +129,7 @@ function defaultPlayer() {
     dojoProteinesMode: "perte", // BOUTON DOJO PROTÉINES (décision du joueur n°31, 2026-12-06) — "perte" (défaut) ou "masse" ; ne change QUE le ratio du seuil de protéines quotidien : perte = 1,3 g/kg, masse = 1,8 g/kg, appliqués au poids le plus récent du weightLog (voir proteinesSeuil). Petit contrôle discret en bas de l'écran du Dojo. Le guetteur lit ce champ pour juger le point Combat-protéines (voir INFRA, entrée du 2026-12-06).
     cardStats: {},         // MAÎTRISE PAR CARTE (2026-12-02) — champ propre au joueur, le MJ ne l'écrit jamais : id de carte -> { seen, ok, ko, streak, dirs:[directions réussies dans la série], mastered, fragile, everMastered, lostMastery } ; alimenté EN DIRECT par la révision libre, l'examen et le quiz (voir recordCardResult) ; filet d'adoption dans syncPlayerFromMJ (l'entrée la plus avancée gagne, par carte)
     trophies: { sets: {} }, // TROPHÉES PAR SET (2026-12-02, validés par le joueur ; structure PAR SET depuis le passage de set) — champ propre au joueur : { sets: { [set]: { unlocked: { [trophyId]: dateISO } } } } ; l'ancien format plat { unlocked: {...} } (les trophées du Set 1) est MIGRÉ sous le set 1 par normTrophies() ; déblocage + crédit de récompense UNE seule fois par checkTrophies() ; filet d'adoption par UNION PAR SET dans syncPlayerFromMJ (un trophée débloqué ne se reperd ni ne se recrédite jamais)
-    freeBoosters: 0,       // boosters OFFERTS en attente (récompense du trophée « Set complet — collection ») : consommés EN PRIORITÉ à l'achat d'un booster (prix 0 Baie) ; filet d'adoption : le maximum gagne
+    freeBoosters: 0,       // boosters OFFERTS en attente (récompense du trophée « Set complet — collection ») : consommés EN PRIORITÉ à l'achat d'un booster (prix 0 Baie) ; NON CUMULABLES, plafond global 1 (règle du joueur, 2026-12-29) ; à l'adoption, la valeur de la BASE fait foi (ancien filet « le maximum gagne » supprimé pour ce compteur : il ressuscitait un crédit fantôme)
     freeAparte25: 0,       // apartés OFFERTS au palier 25 en attente (récompense du trophée « Set complet — maîtrise ») : consommés à la demande d'un aparté de palier 25 (aucun débit de Potins) ; filet d'adoption : le maximum gagne
     trophyRecoveries: 0,   // RÉCUPÉRATIONS de maîtrise (trophées spéciaux) : nombre de cartes redevenues maîtrisées après avoir PERDU leur maîtrise (suivi par carte via cardStats[].lostMastery, compté ici au regain) ; filet d'adoption : le maximum gagne
     tickets: [],           // TICKETS DE CAISSE REPAS (2026-12-02) — l'appli ajoute { id, at, status:"pending" } à l'envoi (voir sendMealTicket) ; le MJ complète ensuite l'entrée EN PLACE : status "done" + result { items:[{name,kcal,prot}], totalKcal, totalProt, estimated, note } ou status "unreadable" (+ note) ; filet d'adoption : union par id, l'entrée distante fait foi pour les ids partagés (c'est elle qui porte le résultat)
@@ -629,11 +629,13 @@ async function syncPlayerFromMJ() {
        vrai déblocage) ; un trophée débloqué ne se reperd jamais et
        sa récompense, créditée au déblocage par checkTrophies, ne
        peut pas être recréditée (le déblocage fait foi, pas le
-       solde). Crédits offerts (freeBoosters / freeAparte25) et
-       compteur de récupérations : le MAXIMUM gagne, comme les
-       compteurs de la collection — une adoption basée sur un
-       instantané antérieur à un gain ne fait jamais reculer un
-       crédit ni le compteur. */
+       solde). Crédits offerts (freeAparte25) et compteur de
+       récupérations : le MAXIMUM gagne, comme les compteurs de la
+       collection — une adoption basée sur un instantané antérieur
+       à un gain ne fait jamais reculer un crédit ni le compteur.
+       EXCEPTION freeBoosters depuis le 2026-12-29 (règle du
+       joueur) : plafond global 1 et valeur adoptée faisant foi —
+       voir le bloc d'application ci-dessous. */
     {
       /* Trophées PAR SET (passage de set, 2026-12-02) : les deux
          côtés sont d'abord normalisés par normTrophies (l'ancien
@@ -652,7 +654,17 @@ async function syncPlayerFromMJ() {
         }
       }
       P.trophies = { sets: mergedSets };
-      P.freeBoosters = Math.max(P.freeBoosters || 0, prevFreeBoosters || 0);
+      /* EXCEPTION freeBoosters (règle du joueur, 2026-12-29) : les
+         boosters offerts sont NON CUMULABLES — plafond global de 1,
+         tous types confondus — et la valeur ADOPTÉE (base) fait foi,
+         PAS le maximum. L'ancien filet « le maximum gagne » a
+         ressuscité un crédit fantôme déjà consommé (décembre 2026 :
+         6 boosters « offert » consommés pour 3 gagnés) : un gain
+         légitime est toujours écrit en base (trophée : poussé par
+         l'appli ; visite : crédité par le MJ), donc l'adoption peut
+         faire foi sans perdre de crédit réel. Plafond appliqué ici
+         aussi : jamais plus de 1, même si la base en portait plus. */
+      P.freeBoosters = Math.min(1, Math.max(0, (typeof P.freeBoosters === "number" ? P.freeBoosters : 0)));
       P.freeAparte25 = Math.max(P.freeAparte25 || 0, prevFreeAparte25 || 0);
       P.trophyRecoveries = Math.max(P.trophyRecoveries || 0, prevTrophyRecoveries || 0);
     }
@@ -11470,7 +11482,7 @@ function checkTrophies() {
         const rw = def.reward || {};
         if (rw.potins) P.potins += rw.potins;
         if (rw.baies) P.baies = (typeof P.baies === "number" ? P.baies : 0) + rw.baies;
-        if (rw.freeBooster) P.freeBoosters = (typeof P.freeBoosters === "number" ? P.freeBoosters : 0) + rw.freeBooster;
+        if (rw.freeBooster) P.freeBoosters = Math.min(1, (typeof P.freeBoosters === "number" ? P.freeBoosters : 0) + rw.freeBooster); // plafond global 1 — boosters offerts NON CUMULABLES (règle du joueur, 2026-12-29) : un crédit accordé alors qu'un est déjà détenu n'est pas ajouté
         if (rw.freeAparte) P.freeAparte25 = (typeof P.freeAparte25 === "number" ? P.freeAparte25 : 0) + rw.freeAparte;
         newly.push(def);
       }
