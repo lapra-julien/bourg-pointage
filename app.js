@@ -154,6 +154,7 @@ function defaultPlayer() {
     departAnnounced: null, // DÉPART ANNONCÉ (2026-12-03, amendement joueur) — suivi LOCAL de l'annonce : { axis, residentId, at } posé par l'appli à l'émission du choix de départ (emitDepartChoice, en même temps que le filet reserveChoiceSent) ; il survit au solde du choix en attente côté MJ (réserveChoiceSent, lui, s'efface alors) et ne s'efface que lorsque l'entrée readyDepartures CORRESPONDANTE arrive (departedId apparié — voir le filet d'adoption et renderDepartureCard) : tant qu'il est présent sans scène livrée, l'accueil affiche la carte « Départ annoncé » (état en préparation, aucun bouton de scène). Cas newcomerLeft : l'entrée livrée peut n'avoir AUCUN script (confirmText seul) — l'annonce s'efface pareil et le petit mot s'affiche directement, sans état « annoncé » prolongé.
     readyDepartures: [],   // SCÈNES D'ÉCHANGE / DÉPARTS (2026-12-03) — scènes livrées par le guetteur quand un départ est appliqué : {id, departedId, departedName, arrivedId, arrivedName, newcomerLeft, confirmText, script:{lines:[...]}, readyAt, watched} — l'appli ne pose que le drapeau watched ; filet d'adoption par union par id, watched local prioritaire (même patron que readyVisites).
     readyArrivals: [],     // SCÈNES D'INTRODUCTION DES ARRIVÉES (2026-12-05, demande du joueur) — chaque arrivée (jauge ou ambassadeur de Grand Chantier) s'accompagne d'une scène d'accueil livrée par le guetteur : {id, residentId, residentName, axis, title, script:{title, lines, pair}, readyAt, watched} — l'appli ne pose que le drapeau watched ; carte d'accueil « Un nouvel habitant est arrivé ! » tant qu'une entrée n'est pas watched, rejeu ensuite ; filet d'adoption par union par id, watched local prioritaire (même patron que readyDepartures).
+    readyBranchChoices: [], // SCÈNES DE CHOIX D'EMBRANCHEMENT D'ÉVOLUTION (2026-12-29, décision du joueur) — quand un résident dont l'évolution comporte un embranchement (Ortide → Rafflesia/Joliflor, Tarsal/Kirlia → Gardevoir/Gallame) a dépassé la MOITIÉ des XP requis pour son jalon, le guetteur dépose une petite scène Okuba ↔ le Pokémon : {id, residentId, residentName, jalon, script:{title, lines, pair, choix:{texte, options:[{id, label, evolvesToDex, lignes}]}}, readyAt, watched, choixFait} — à la fin de la scène, le JOUEUR choisit l'embranchement DANS L'APPLI (input branch_choice journalisé, choixFait posé sur l'entrée) ; le MJ prépare ensuite le kit d'évolution avec l'embranchement choisi. Filet d'adoption par union par id, watched et choixFait locaux prioritaires (même patron que readyArrivals).
     readyBilans: [],       // BILANS HEBDOMADAIRES (2026-12-05, validés par le joueur) — rapport « façon Pokémon Sleep » déposé chaque lundi par le guetteur : {id, weekLabel, title, script:{title, lines}, chart:{points:[{d, kg}], startKg}|null, focus:{sante, social}, readyAt, watched} — scène VN d'Élise et Romain (Institut Sommeil & Vie), courbe de poids affichée DANS la scène (speaker « courbe »), panneaux de données persistants (speaker « donnees », items) ; l'appli ne pose que le drapeau watched ; signal = le stand de l'Institut sur la place du village tant qu'un bilan n'est pas regardé (carte d'accueil supprimée le 2026-12-05 au soir), encadré « Focus de la semaine » (focus du plus récent) sur l'accueil, puis Archives « Carnet de santé » ; filet d'adoption par union par id, watched local prioritaire (même patron que readyArrivals). Aucune récompense, jamais.
     readyScenes: [],       // SCÈNES LIBRES (2026-12-06) — scènes déposées par le MJ hors des mécaniques dédiées (scène d'introduction, scène tutoriel, scènes spéciales) : {id, title, kindLabel, script:{title, lines, okubaSet?}, readyAt, watched} — l'appli ne pose que le drapeau watched ; carte d'accueil tant qu'une entrée n'est pas regardée, DISPARUE dès la lecture (épuration de l'accueil, décision du joueur du 2026-12-06), rejeu depuis les Archives (ruban « 🎬 Scène ») ; filet d'adoption par union par id, watched local prioritaire (même patron que readyBilans).
     mailboxLetters: [],    // BOÎTE AUX LETTRES (2026-12-03) — lettres des partis livrées par le guetteur : {id, departId, fromId, fromName, numero (1|2|3), title, text, deliveredAt, read} — l'appli ne pose que le drapeau read ; filet d'adoption par union par id, read local prioritaire.
@@ -201,7 +202,7 @@ function save() {
   scheduleSbSync();
 }
 function loadPlayer() {
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.filsActifs)) P.filsActifs = []; if (!("feteRequest" in P)) P.feteRequest = null; if (!("chantierChoice" in P)) P.chantierChoice = null; P.chantiersRetires = normChantiersRetires(P.chantiersRetires); if (!("reserveChoiceSent" in P)) P.reserveChoiceSent = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!Array.isArray(P.readyFetes)) P.readyFetes = []; if (!Array.isArray(P.fetesDeleted)) P.fetesDeleted = []; if (!Array.isArray(P.readyVisites)) P.readyVisites = []; if (!Array.isArray(P.readyDepartures)) P.readyDepartures = []; if (!Array.isArray(P.readyArrivals)) P.readyArrivals = []; if (!Array.isArray(P.readyBilans)) P.readyBilans = []; if (!Array.isArray(P.readyScenes)) P.readyScenes = []; if (!Array.isArray(P.mailboxLetters)) P.mailboxLetters = []; if (!Array.isArray(P.feteVouchers)) P.feteVouchers = []; if (!Array.isArray(P.meals)) P.meals = []; if (!Array.isArray(P.mealsDeleted)) P.mealsDeleted = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null }; P.quiz = { nextAt: P.quiz.nextAt || null }; /* RÉSERVE SUPPRIMÉE (2026-12-05) : reserve/reserveDeleted d'un ancien état sont écartés — la prochaine sauvegarde les efface de la base */ if (!("shopSelection" in P)) P.shopSelection = null; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); P.poidsCibleKg = normPoidsCible(P.poidsCibleKg); if (typeof P.poidsCibleKgAt !== "string" || !P.poidsCibleKgAt) P.poidsCibleKgAt = null; P.dojoProteinesMode = normDojoProteinesMode(P.dojoProteinesMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; P.aparteDay = normAparteDay(P.aparteDay); return; } } catch (e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) { P = JSON.parse(raw); if (!P.stamps) P.stamps = {}; if (typeof P.mjRevision !== "number") P.mjRevision = 0; if (!Array.isArray(P.pendingApartes)) P.pendingApartes = []; if (!Array.isArray(P.readyApartes)) P.readyApartes = []; if (!Array.isArray(P.filsActifs)) P.filsActifs = []; if (!("feteRequest" in P)) P.feteRequest = null; if (!("chantierChoice" in P)) P.chantierChoice = null; P.chantiersRetires = normChantiersRetires(P.chantiersRetires); if (!("reserveChoiceSent" in P)) P.reserveChoiceSent = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!("departAnnounced" in P)) P.departAnnounced = null; if (!Array.isArray(P.readyFetes)) P.readyFetes = []; if (!Array.isArray(P.fetesDeleted)) P.fetesDeleted = []; if (!Array.isArray(P.readyVisites)) P.readyVisites = []; if (!Array.isArray(P.readyDepartures)) P.readyDepartures = []; if (!Array.isArray(P.readyArrivals)) P.readyArrivals = []; if (!Array.isArray(P.readyBranchChoices)) P.readyBranchChoices = []; if (!Array.isArray(P.readyBilans)) P.readyBilans = []; if (!Array.isArray(P.readyScenes)) P.readyScenes = []; if (!Array.isArray(P.mailboxLetters)) P.mailboxLetters = []; if (!Array.isArray(P.feteVouchers)) P.feteVouchers = []; if (!Array.isArray(P.meals)) P.meals = []; if (!Array.isArray(P.mealsDeleted)) P.mealsDeleted = []; if (!("event" in P)) P.event = null; if (!Array.isArray(P.eventScenes)) P.eventScenes = []; if (!("costumeLines" in P)) P.costumeLines = null; if (!("okubaCostume" in P)) P.okubaCostume = null; if (!("exam" in P)) P.exam = null; if (!Array.isArray(P.examResults)) P.examResults = []; if (!Array.isArray(P.history)) P.history = []; if (!Array.isArray(P.weightLog)) P.weightLog = []; if (!Array.isArray(P.celebratedMissions)) P.celebratedMissions = []; if (!Array.isArray(P.claimedMissions)) P.claimedMissions = []; if (!P.missionStories || typeof P.missionStories !== "object" || Array.isArray(P.missionStories)) P.missionStories = {}; if (!Array.isArray(P.missionStorySeen)) P.missionStorySeen = []; if (!P.quiz || typeof P.quiz !== "object") P.quiz = { nextAt: null }; P.quiz = { nextAt: P.quiz.nextAt || null }; /* RÉSERVE SUPPRIMÉE (2026-12-05) : reserve/reserveDeleted d'un ancien état sont écartés — la prochaine sauvegarde les efface de la base */ if (!("shopSelection" in P)) P.shopSelection = null; if (!P.cards || typeof P.cards !== "object") P.cards = { owned: [], totalDrawn: 0 }; if (!Array.isArray(P.cards.owned)) P.cards.owned = []; if (typeof P.cards.totalDrawn !== "number") P.cards.totalDrawn = P.cards.owned.length; if (!P.cardStats || typeof P.cardStats !== "object" || Array.isArray(P.cardStats)) P.cardStats = {}; if (!Array.isArray(P.tickets)) P.tickets = []; P.trophies = normTrophies(P.trophies); P.pauseMode = normPauseMode(P.pauseMode); P.poidsCibleKg = normPoidsCible(P.poidsCibleKg); if (typeof P.poidsCibleKgAt !== "string" || !P.poidsCibleKgAt) P.poidsCibleKgAt = null; P.dojoProteinesMode = normDojoProteinesMode(P.dojoProteinesMode); if (typeof P.currentSet !== "number" || !Number.isFinite(P.currentSet) || P.currentSet < 1) P.currentSet = 1; if (typeof P.freeBoosters !== "number") P.freeBoosters = 0; if (typeof P.freeAparte25 !== "number") P.freeAparte25 = 0; if (typeof P.trophyRecoveries !== "number") P.trophyRecoveries = 0; if (typeof P.baies !== "number") P.baies = 40; if (!Array.isArray(P.quizPool)) P.quizPool = []; if (!Array.isArray(P.quizConsumed)) P.quizConsumed = []; if (!Array.isArray(P.returnScenes)) P.returnScenes = []; if (!Array.isArray(P.gallery)) P.gallery = []; if (!Array.isArray(P.galleryDeleted)) P.galleryDeleted = []; if (!Array.isArray(P.pokedexSeen)) P.pokedexSeen = []; if (!("gymCountdownStart" in P)) P.gymCountdownStart = null; if (!("lastGymDate" in P)) P.lastGymDate = null; if (!("dayResultsSeen" in P)) P.dayResultsSeen = null; if (!P.eventFinale || typeof P.eventFinale !== "object" || Array.isArray(P.eventFinale)) P.eventFinale = {}; P.eventSeen = normEventSeen(P.eventSeen); if (!P.solEfforts || typeof P.solEfforts !== "object" || Array.isArray(P.solEfforts) || !Array.isArray(P.solEfforts.list)) P.solEfforts = { date: null, list: [] }; if (!P.normalContacts || typeof P.normalContacts !== "object" || Array.isArray(P.normalContacts) || typeof P.normalContacts.count !== "number") P.normalContacts = { date: null, count: 0 }; if (!P.energie || typeof P.energie !== "object" || Array.isArray(P.energie)) P.energie = { date: null, niveau: null }; P.aparteDay = normAparteDay(P.aparteDay); return; } } catch (e) {}
   P = defaultPlayer(); save();
 }
 const residentById = id => MJ.residents.find(r => r.id === id);
@@ -423,6 +424,7 @@ async function syncPlayerFromMJ() {
     const prevReadyVisites = Array.isArray(P && P.readyVisites) ? P.readyVisites : [];
     const prevReadyDepartures = Array.isArray(P && P.readyDepartures) ? P.readyDepartures : [];
     const prevReadyArrivals = Array.isArray(P && P.readyArrivals) ? P.readyArrivals : [];
+    const prevReadyBranchChoices = Array.isArray(P && P.readyBranchChoices) ? P.readyBranchChoices : [];
     const prevReadyBilans = Array.isArray(P && P.readyBilans) ? P.readyBilans : [];
     const prevReadyScenes = Array.isArray(P && P.readyScenes) ? P.readyScenes : [];
     const prevDepartAnnounced = (P && P.departAnnounced && typeof P.departAnnounced === "object") ? P.departAnnounced : null;
@@ -477,6 +479,7 @@ async function syncPlayerFromMJ() {
     if (!Array.isArray(P.readyVisites)) P.readyVisites = [];
     if (!Array.isArray(P.readyDepartures)) P.readyDepartures = [];
     if (!Array.isArray(P.readyArrivals)) P.readyArrivals = [];
+    if (!Array.isArray(P.readyBranchChoices)) P.readyBranchChoices = [];
     if (!Array.isArray(P.readyBilans)) P.readyBilans = []; if (!Array.isArray(P.readyScenes)) P.readyScenes = [];
     if (!Array.isArray(P.mailboxLetters)) P.mailboxLetters = [];
     if (!Array.isArray(P.feteVouchers)) P.feteVouchers = [];
@@ -905,6 +908,22 @@ async function syncPlayerFromMJ() {
       const ra = P.readyArrivals.find(a => a && a.id === la.id);
       if (!ra) P.readyArrivals.push(la);
       else if (la.watched && !ra.watched) ra.watched = true;
+    }
+    /* Filet « Scènes de choix d'embranchement » (2026-12-29) :
+       union par id des scènes livrées — le watched local gagne,
+       et le choixFait local (choix d'embranchement déjà fait dans
+       l'appli, input branch_choice émis) est recopié sur l'entrée
+       adoptée si elle ne l'a pas encore : un choix du joueur ne
+       se perd jamais dans une adoption (même patron que le
+       choixFait des apartés). */
+    for (const lb of prevReadyBranchChoices) {
+      if (!lb || !lb.id) continue;
+      const rb = P.readyBranchChoices.find(b => b && b.id === lb.id);
+      if (!rb) P.readyBranchChoices.push(lb);
+      else {
+        if (lb.watched && !rb.watched) rb.watched = true;
+        if (lb.choixFait && !rb.choixFait) rb.choixFait = lb.choixFait;
+      }
     }
     /* Filet « Bilans hebdomadaires » (2026-12-05) : union par id
        des bilans livrés — le watched local gagne, les entrées
@@ -1725,6 +1744,7 @@ function renderHome() {
   renderArrivalSoonCard(); // JAUGE PLEINE (demande du joueur, 2026-12-20) : bandeau persistant « Un nouveau Pokémon va arriver » tant qu'une arrivée est en attente
   renderArrivalCard();
   renderSceneCard(); // SCÈNES LIBRES (2026-12-06) : carte des scènes déposées non regardées (intro, tutoriel…)
+  renderBranchCard(); // CHOIX D'EMBRANCHEMENT (2026-12-29) : carte des scènes de choix d'évolution non regardées
   renderBilanFocus(); // pas de carte bilan sur l'accueil : le signal est le stand sur la place (2026-12-05)
   renderMailboxCard();
   renderEventBanner();
@@ -9827,6 +9847,69 @@ function playArrival(id) {
   playScriptObject(sc, "Arrivée au village", null, "Arrivée au village");
 }
 
+/* ── SCÈNES DE CHOIX D'EMBRANCHEMENT D'ÉVOLUTION (2026-12-29) ──
+   Décision du joueur : l'embranchement d'une évolution (Ortide →
+   Rafflesia ou Joliflor ; Tarsal/Kirlia → Gardevoir ou Gallame)
+   se choisit DANS L'APPLI, plus en chat. Quand le résident a
+   dépassé la moitié des XP requis pour son jalon, le guetteur
+   dépose une scène dans P.readyBranchChoices : petit dialogue
+   Okuba ↔ le Pokémon, terminé par le panneau de choix du lecteur
+   VN (script.choix, même mécanique que les apartés à choix) ; le
+   choix est journalisé (input branch_choice) et posé en
+   choixFait sur l'entrée — le MJ prépare ensuite le kit
+   d'évolution avec l'embranchement choisi. Carte d'accueil tant
+   que la scène n'est pas regardée ; rejeu depuis les Archives
+   (la branche déjà choisie est rejouée, sans reposer la question
+   ni réémettre l'input). */
+function branchChoicePrete() {
+  return (P.readyBranchChoices || []).find(b => b && !b.watched && !readyEntryArchived(b)) || null;
+}
+function ensureBranchContainer() {
+  let el = $("#home-branch-card");
+  if (el) return el;
+  el = document.createElement("div");
+  el.id = "home-branch-card";
+  el.className = "home-aparte-card home-branch-card hidden";
+  el.setAttribute("aria-label", "Choix d'évolution à faire");
+  const anchor = $("#home-scene-card") || $("#home-arrival-card") || $("#home-visite-card") || $("#home-return-card");
+  if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(el, anchor.nextSibling);
+  else { const home = $("#screen-home"); if (home) home.appendChild(el); }
+  return el;
+}
+function renderBranchCard() {
+  if (!P || !MJ) return;
+  const card = ensureBranchContainer();
+  const b = branchChoicePrete();
+  if (!b) { card.classList.add("hidden"); card.innerHTML = ""; return; }
+  card.innerHTML = `
+    <span class="aa-emoji">🌟</span>
+    <span class="aa-text"><strong>🌟 ${b.residentName || "Un Pokémon"} approche d'une évolution…</strong><small>Okuba voudrait en parler avec ${b.residentName || "lui"} — et ce sera à toi de choisir sa voie.</small></span>
+    <button class="action-btn aa-btn" id="btn-start-branch">Écouter</button>`;
+  card.classList.remove("hidden");
+  card.querySelector("#btn-start-branch").addEventListener("click", () => playBranchChoice(b.id));
+}
+function playBranchChoice(id) {
+  const entry = (P.readyBranchChoices || []).find(b => b && b.id === id);
+  if (!entry) return;
+  if (readyEntryArchived(entry)) { toast("🗄 Cette scène a été archivée — seul son souvenir reste."); return; }
+  currentPlay = { kind: "branch", id };
+  setAparteEventMode(false);
+  const choix = (entry.script && !Array.isArray(entry.script) && entry.script.choix && Array.isArray(entry.script.choix.options) && entry.script.choix.options.length) ? entry.script.choix : null;
+  if (choix) {
+    const deja = choix.options.find(o => o && o.id === entry.choixFait) || null;
+    if (deja) {
+      const fins = [{ speaker: "narrateur", text: `🌟 Choix déjà fait : ${deja.label}. Quand toutes les conditions seront réunies, l'évolution suivra cette voie — Okuba préparera la cérémonie.` }];
+      playScriptObject(entry.script, entry.title || "Choix d'évolution", fins, "Évolution", undefined, undefined, Array.isArray(deja.lignes) ? deja.lignes : []);
+    } else {
+      const choixLine = { speaker: "choix", text: (typeof choix.texte === "string" && choix.texte) ? choix.texte : "Quelle voie choisir ?", branchSceneId: entry.id,
+        options: choix.options.filter(o => o && o.id && o.label).map(o => ({ id: o.id, label: o.label, evolvesToDex: o.evolvesToDex || null, lignes: Array.isArray(o.lignes) ? o.lignes : [] })) };
+      playScriptObject(entry.script, entry.title || "Choix d'évolution", null, "Évolution", undefined, undefined, [choixLine]);
+    }
+    return;
+  }
+  playScriptObject(entry.script, entry.title || "Choix d'évolution", null, "Évolution");
+}
+
 /* ── SCÈNES LIBRES (2026-12-06) ───────────────────────────────
    Mécanisme générique calqué sur readyArrivals/readyBilans pour
    les scènes qui ne relèvent d'aucune mécanique dédiée : scène
@@ -12587,6 +12670,7 @@ function replayAparte(id) {
   else if ((P.readyFetes || []).some(f => f && f.id === id)) playFete(id);
   else if ((P.readyVisites || []).some(v => v && v.id === id)) playVisite(id);
   else if ((P.readyArrivals || []).some(a => a && a.id === id)) playArrival(id);
+  else if ((P.readyBranchChoices || []).some(b => b && b.id === id)) playBranchChoice(id);
   else if ((P.readyBilans || []).some(b => b && b.id === id)) playBilan(id);
   else if ((P.readyScenes || []).some(s => s && s.id === id)) playScene(id);
   else if ((P.readyDepartures || []).some(d => d && d.id === id)) playDeparture(id);
@@ -12870,6 +12954,20 @@ function makePlayer(prefix, onEnd, opts) {
      qui l'applique à la matrice sur l'input aparte_choix. */
   function answerChoix(line, opt) {
     if (!opt) return;
+    if (line.branchSceneId) {
+      /* CHOIX D'EMBRANCHEMENT D'ÉVOLUTION (2026-12-29) : le choix
+         du joueur est journalisé (input branch_choice, une seule
+         fois) et posé sur l'entrée ; le MJ prépare ensuite le kit
+         d'évolution avec l'embranchement choisi. Aucune finale de
+         relation ni de fil pour ces scènes : les répliques de la
+         branche choisie sont insérées par le code commun ci-dessous. */
+      const bEntry = (P.readyBranchChoices || []).find(r => r && r.id === line.branchSceneId);
+      if (bEntry && !bEntry.choixFait) {
+        bEntry.choixFait = opt.id;
+        try { logInput("branch_choice", { branchSceneId: line.branchSceneId, residentId: bEntry.residentId || null, residentName: bEntry.residentName || null, jalon: bEntry.jalon || null, optionId: opt.id, evolvesToDex: opt.evolvesToDex || null, at: new Date().toISOString(), gameDate: todayStr() }); } catch (e) {}
+        save();
+      }
+    }
     if (line.aparteId) {
       const entry = (P.readyApartes || []).find(r => r && r.id === line.aparteId);
       if (entry && !entry.choixFait) {
@@ -13270,6 +13368,17 @@ const apPlayer = makePlayer("ap", () => {
       toast("🌱 Rencontre ajoutée à tes Archives.");
     }
   }
+  if (currentPlay && currentPlay.kind === "branch") {
+    const entry = (P.readyBranchChoices || []).find(b => b && b.id === currentPlay.id);
+    if (entry && !entry.watched) {
+      entry.watched = true;
+      if (!P.watched.some(w => w.scriptId === entry.id)) {
+        P.watched.push({ scriptId: entry.id, title: entry.title || (entry.script && entry.script.title) || "Choix d'évolution", date: new Date().toISOString(), scene: true });
+      }
+      save(); renderHome();
+      toast(entry.choixFait ? "🌟 Choix d'évolution enregistré — il est dans tes Archives." : "🎬 Scène ajoutée à tes Archives.");
+    }
+  }
   if (currentPlay && currentPlay.kind === "bilan") {
     const entry = (P.readyBilans || []).find(b => b && b.id === currentPlay.id);
     if (entry && !entry.watched && currentPlay.firstView && entry.answers == null) {
@@ -13405,6 +13514,8 @@ function souvenirArchived(w) {
   if (rv) return readyEntryArchived(rv); // souvenir de visite : même garde d'archivage
   const ra = (P.readyArrivals || []).find(x => x && x.id === sid);
   if (ra) return readyEntryArchived(ra); // souvenir d'arrivée : même garde d'archivage
+  const rbc = (P.readyBranchChoices || []).find(x => x && x.id === sid);
+  if (rbc) return readyEntryArchived(rbc); // souvenir de choix d'embranchement : même garde d'archivage
   const rb = (P.readyBilans || []).find(x => x && x.id === sid);
   if (rb) return readyEntryArchived(rb); // souvenir de bilan : même garde d'archivage
   const rs = (P.readyScenes || []).find(x => x && x.id === sid);
