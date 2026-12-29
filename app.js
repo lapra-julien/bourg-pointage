@@ -3424,6 +3424,38 @@ function bcReadingRevealsNotion(card) {
   const t = String(card.title || "").trim(), r = String(card.reading || "").trim();
   return !!t && !!r && (r === t || r.includes(t));
 }
+/* FILET « CHOIX EN DOUBLE » (plan validé par le joueur le 2026-12-24
+   après la question 譲歩 s2-200 aux choix dupliqués, feu vert
+   d'application le 2026-12-29) : au rendu — quiz d'Okuba ET examen —
+   les leurres en double sont retirés de la question, en préservant
+   la bonne réponse : son texte ne subsiste qu'à SON index, les
+   copies ailleurs sont retirées, les autres doublons gardent leur
+   première occurrence, et l'index de la réponse est recalculé.
+   La question est nettoyée EN PLACE (même objet que celui du pool
+   ou de l'examen : consommation, clé anti-résurrection et corrigé
+   restent cohérents). Le contrôle à la génération (validateur
+   mécanique bloquant, 2026-12-29) reste la première ligne de
+   défense ; ceci est le filet pour les copies locales anciennes. */
+function dedupeQuestionChoices(q) {
+  if (!q || !Array.isArray(q.choices) || q.choices.length < 2) return q;
+  if (!Number.isInteger(q.answer) || q.answer < 0 || q.answer >= q.choices.length) return q;
+  const answerText = String(q.choices[q.answer] == null ? "" : q.choices[q.answer]).trim();
+  const seen = new Set();
+  const choices = [];
+  let answer = -1;
+  q.choices.forEach((c, i) => {
+    const key = String(c == null ? "" : c).trim();
+    if (i === q.answer) { answer = choices.length; choices.push(c); seen.add(key); return; }
+    if (key === answerText) return; // copie de la bonne réponse : retirée
+    if (seen.has(key)) return;      // leurre en double : retiré
+    seen.add(key);
+    choices.push(c);
+  });
+  if (answer < 0 || choices.length === q.choices.length) return q;
+  q.choices = choices;
+  q.answer = answer;
+  return q;
+}
 function cardQuestionHTML(q) {
   if (!q || !q.cardId || !q.dir) return "";
   if (Q_FREE_DIRS.includes(q.dir)) {
@@ -3560,7 +3592,7 @@ function renderExam() {
   html += examHistoryHTML(today);
   slot.innerHTML = html;
   const start = slot.querySelector("#exam-start-btn");
-  if (start) start.addEventListener("click", () => { examFoldOpen = false; examRun = { idx: 0, answers: [], done: false, score: 0 }; renderExam(); });
+  if (start) start.addEventListener("click", () => { if (ex && Array.isArray(ex.questions)) ex.questions.forEach(dedupeQuestionChoices); examFoldOpen = false; examRun = { idx: 0, answers: [], done: false, score: 0 }; renderExam(); });
   slot.querySelectorAll(".exam-choice").forEach(b => b.addEventListener("click", () => examAnswer(+b.dataset.idx)));
   const foldBtn = slot.querySelector("[data-exam-fold]");
   if (foldBtn) foldBtn.addEventListener("click", () => { examFoldOpen = !examFoldOpen; renderExam(); });
@@ -9077,6 +9109,7 @@ function updateEvoBadges() {
 let quizUI = null;
 function openQuiz() {
   if (!quizReady()) return;
+  dedupeQuestionChoices(P.quizPool[0]); // filet « choix en double » (2026-12-29) : question nettoyée en place avant affichage
   quizUI = { step: "question", question: P.quizPool[0], pair: null, chosen: null, mid: null, doneText: "", lostNote: null };
   $("#quiz-overlay").classList.remove("hidden");
   renderQuiz();
