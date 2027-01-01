@@ -358,6 +358,29 @@ async function pushPlayerState() {
   if (!sbBootSyncDone) return; // règle 1 : la récupération initiale prime — sinon un client frais écrase la base avec son état par défaut
   const rev = typeof P.mjRevision === "number" ? P.mjRevision : 0;
   if (rev < sbSessionRev) return; // règle 3 : jamais de pousse sous la révision connue de la base
+  /* Couche B (2027-01-02, régression du matin même) : le plancher de
+     session ne suffit pas — une session ouverte la veille peut pousser
+     sa copie (549) par-dessus les écritures MJ de la nuit (552) sans
+     avoir relu la base entre-temps. Avant d'écrire, on relit donc la
+     révision RÉELLE de la base : si elle dépasse la révision locale,
+     on adopte d'abord (syncPlayerFromMJ et ses filets d'union
+     préservent les champs du joueur) et on repousse la pousse sur
+     l'état fusionné via scheduleSbSync. Relecture impossible (hors
+     ligne, base injoignable) : on garde l'ancien comportement, le
+     plancher de session fait foi — le joueur n'est jamais bloqué. */
+  try {
+    const res = await sbFetch("player_state?id=eq.joueur&select=data");
+    const rows = await res.json();
+    if (rows.length && rows[0].data) {
+      const remoteRev = typeof rows[0].data.mjRevision === "number" ? rows[0].data.mjRevision : 0;
+      if (remoteRev > sbSessionRev) sbSessionRev = remoteRev;
+      if (remoteRev > rev) {
+        await syncPlayerFromMJ();
+        scheduleSbSync();
+        return;
+      }
+    }
+  } catch (e) { /* base injoignable : pousse sous plancher de session, comme avant */ }
   try {
     await sbFetch("player_state", { method: "POST",
       headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
