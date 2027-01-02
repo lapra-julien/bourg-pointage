@@ -5818,7 +5818,8 @@ function openFilsFor(residentId) {
 }
 function hasOpenFil(residentId) { return openFilsFor(residentId).length > 0; }
 /* Phrases de fil, dites par le Pokémon cliqué à propos de l'AUTRE
-   membre de son fil ouvert le plus récent. Gabarits par TYPE de fil
+   membre d'un de ses fils ouverts (rotation — voir filPhraseFor).
+   Gabarits par TYPE de fil
    (liste fermée des règles MJ) : ils ne disent que ce que l'état
    sait (le type + le partenaire) — aucune circonstance inventée.
    Type inconnu ou partenaire introuvable → null : la phrase de
@@ -5832,15 +5833,29 @@ const FIL_PHRASES = {
   "pari en cours": "Mon pari avec XXX n'est pas encore réglé. On verra bien qui rira le dernier.",
   "rendez-vous à venir": "J'ai un rendez-vous qui m'attend avec XXX. Je m'y prépare."
 };
+/* ROTATION DES PHRASES DE FIL (correction du joueur, 2027-01-02) :
+   un Pokémon ayant PLUSIEURS fils ouverts ne dit pas toujours le
+   plus récent — la phrase ALTERNE d'une ouverture de bulle à
+   l'autre, en parcourant ses fils ouverts du plus récent au plus
+   ancien puis en bouclant. La rotation ne parcourt que les fils
+   « dicibles » (type connu + partenaire présent) : un fil non
+   dicible est sauté en silence, jamais inventé. Compteur en
+   mémoire par résident — il repart à zéro au rechargement de
+   l'appli, ce qui ne change rien à l'alternance en session. */
+const filPhraseRotation = {};
 function filPhraseFor(clickedId) {
-  const fils = openFilsFor(clickedId);
-  if (!fils.length) return null;
-  const fil = fils[0]; // le plus récent
-  const otherId = fil.duo.find(id => id !== clickedId);
-  const other = otherId ? residentById(otherId) : null;
-  const tpl = FIL_PHRASES[fil.type];
-  if (!other || !tpl) return null;
-  return { filId: fil.id, otherId, text: tpl.split("XXX").join(other.name) };
+  const dicibles = [];
+  for (const fil of openFilsFor(clickedId)) {
+    const otherId = fil.duo.find(id => id !== clickedId);
+    const other = otherId ? residentById(otherId) : null;
+    const tpl = FIL_PHRASES[fil.type];
+    if (other && tpl) dicibles.push({ fil, other, tpl });
+  }
+  if (!dicibles.length) return null;
+  const idx = (filPhraseRotation[clickedId] || 0) % dicibles.length;
+  filPhraseRotation[clickedId] = idx + 1;
+  const choix = dicibles[idx];
+  return { filId: choix.fil.id, otherId: choix.other.id, text: choix.tpl.split("XXX").join(choix.other.name) };
 }
 /* Cible du jour d'un résident : déterministe par (date de jeu, id).
    Le paramètre dateStr ne sert qu'aux tests ; en jeu, la journée
