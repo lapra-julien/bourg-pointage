@@ -5819,12 +5819,18 @@ function openFilsFor(residentId) {
 function hasOpenFil(residentId) { return openFilsFor(residentId).length > 0; }
 /* Phrases de fil, dites par le Pokémon cliqué à propos de l'AUTRE
    membre d'un de ses fils ouverts (rotation — voir filPhraseFor).
-   Gabarits par TYPE de fil
-   (liste fermée des règles MJ) : ils ne disent que ce que l'état
-   sait (le type + le partenaire) — aucune circonstance inventée.
-   Type inconnu ou partenaire introuvable → null : la phrase de
-   relation habituelle prend le relais, on ne fabrique rien.
-   « XXX » est remplacé par le nom affiché du partenaire. */
+   SOURCE PRINCIPALE (correction du joueur, 2027-01-02 au soir :
+   « il y a un nombre déjà déterminé de types de fils possibles
+   et ce sera toujours les mêmes ??!??! » — NON : la liste des
+   types est OUVERTE, le MJ crée le type que l'histoire demande) :
+   la phrase PROPRE du fil, écrite par le MJ à sa création dans
+   `clicPhrases` ({ idA: « … », idB: « … » }, une réplique à la
+   première personne par membre, propre à CETTE histoire-là).
+   Les gabarits par type ci-dessous ne servent plus que de REPLI
+   pour les fils créés avant l'existence de clicPhrases ; un fil
+   sans phrase propre et d'un type inconnu des gabarits n'est pas
+   « dicible » : il est sauté, on ne fabrique rien. « XXX » est
+   remplacé par le nom affiché du partenaire. */
 const FIL_PHRASES = {
   "promesse": "Entre XXX et moi, il y a une promesse. Et elle tient toujours.",
   "dette": "Entre XXX et moi, il y a une dette qui n'est toujours pas réglée.",
@@ -5848,14 +5854,17 @@ function filPhraseFor(clickedId) {
   for (const fil of openFilsFor(clickedId)) {
     const otherId = fil.duo.find(id => id !== clickedId);
     const other = otherId ? residentById(otherId) : null;
+    if (!other) continue;
+    const propre = (fil.clicPhrases && typeof fil.clicPhrases[clickedId] === "string" && fil.clicPhrases[clickedId].trim()) ? fil.clicPhrases[clickedId].trim() : null;
+    if (propre) { dicibles.push({ fil, other, text: propre }); continue; }
     const tpl = FIL_PHRASES[fil.type];
-    if (other && tpl) dicibles.push({ fil, other, tpl });
+    if (tpl) dicibles.push({ fil, other, text: tpl.split("XXX").join(other.name) });
   }
   if (!dicibles.length) return null;
   const idx = (filPhraseRotation[clickedId] || 0) % dicibles.length;
   filPhraseRotation[clickedId] = idx + 1;
   const choix = dicibles[idx];
-  return { filId: choix.fil.id, otherId: choix.other.id, text: choix.tpl.split("XXX").join(choix.other.name) };
+  return { filId: choix.fil.id, otherId: choix.other.id, text: choix.text };
 }
 /* Cible du jour d'un résident : déterministe par (date de jeu, id).
    Le paramètre dateStr ne sert qu'aux tests ; en jeu, la journée
