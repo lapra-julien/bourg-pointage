@@ -1128,6 +1128,28 @@
     </div>
   </div>
 
+  <!-- ══════════ SALLE DE CLASSE DE L'EXAMEN (demande du joueur, 2027-01-02) ══════════
+       Pendant l'épreuve, l'examen quitte la modale pour cette scène
+       plein écran : fond de classe jour/nuit selon l'heure du test,
+       Okuba pose les questions (boîte DS), un Pokémon SURVEILLANT
+       différent chaque jour monte la garde — et AUCUNE image de
+       Pokémon ni de carte n'y entre (« ça aide trop »). Rendu par
+       renderExamClassroom (app.js), piloté par renderExam. -->
+  <div id="exam-classroom-overlay" class="vn-overlay hidden">
+    <div class="vn-stage exam-classroom-stage">
+      <div class="vn-bg exam-classroom-bg" id="exam-classroom-bg"></div>
+      <img class="vn-art left" id="exam-classroom-okuba" alt="" src="assets/okuba-vn-classique/okuba-vn-classique-neutre.webp">
+      <img class="vn-art right exam-classroom-sup" id="exam-classroom-sup" alt="">
+      <div class="exam-classroom-progress" id="exam-classroom-progress"></div>
+      <button class="vn-skip" id="btn-close-classroom" type="button">Quitter</button>
+      <div class="exam-classroom-choices" id="exam-classroom-choices"></div>
+      <div class="vn-box">
+        <span class="vn-name">Okuba</span>
+        <div class="vn-text" id="exam-classroom-text"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- ══════════ RÉVISION LIBRE — CHOIX DU MODE (modale, BIBLIOTHÈQUE ÉPURÉE 2026-12-02) ══════════
        Les 5 modes s'y choisissent APRÈS le clic sur la moitié
        Révision ; toucher un mode lance la révision (startRevision). -->

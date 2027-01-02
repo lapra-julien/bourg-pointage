@@ -1764,6 +1764,36 @@ img{image-rendering:auto}
   border-radius:999px;padding:1px 8px;margin-left:5px;vertical-align:2px;
 }
 .exam-progress{height:8px;background:#EFE9D8;border-radius:999px;overflow:hidden;margin:8px 0 4px;border:1.5px solid rgba(32,36,46,.25)}
+/* ── Salle de classe de l'examen (demande du joueur, 2027-01-02) ──
+   Scène plein écran par-dessus la modale d'examen : fond de classe
+   jour/nuit, Okuba à gauche, surveillant du jour à droite (plus
+   petit, au fond de la classe), question dans la boîte DS d'Okuba,
+   choix en boutons papier posés sur la scène. Aucune image de
+   Pokémon ni de carte ici : c'est le principe de l'épreuve. */
+.exam-classroom-bg{background-position:center 32%;background-size:cover;background-color:#2A2118}
+.exam-classroom-stage .vn-art{bottom:24%}
+.exam-classroom-stage .exam-classroom-sup{max-height:42%;max-width:38%;bottom:26%}
+.exam-classroom-progress{
+  position:absolute;top:calc(10px + env(safe-area-inset-top,0px));left:12px;z-index:6;
+  background:linear-gradient(180deg,var(--nuit-clair),var(--nuit-fonce));color:var(--creme);
+  border:var(--ds-frame);border-radius:999px;padding:8px 15px;
+  font-family:var(--font-jeu);font-size:.95rem;letter-spacing:.4px;
+  box-shadow:var(--ds-btn),0 4px 10px rgba(0,0,0,.4);
+}
+.exam-classroom-choices{
+  position:absolute;left:3%;right:3%;z-index:5;
+  bottom:calc(24% + env(safe-area-inset-bottom,0px));
+  display:grid;grid-template-columns:1fr 1fr;gap:9px;
+}
+.exam-classroom-choice{
+  background:linear-gradient(180deg,#FFFFFF 0%,var(--ds-paper) 60%,#F0EDDC 100%);
+  border:var(--ds-frame);border-radius:11px;color:var(--ink);
+  box-shadow:0 0 0 2px var(--ds-paper),0 6px 14px rgba(0,0,0,.4);
+  font-size:1.02rem;font-weight:700;padding:12px 10px;cursor:pointer;
+}
+.exam-classroom-choice:active{transform:translateY(2px)}
+.exam-classroom-choice.single{grid-column:1/-1;font-family:var(--font-jeu);font-weight:400;letter-spacing:.5px}
+.exam-q-dir{font-family:var(--font-jeu);color:var(--nuit);letter-spacing:.4px}
 .exam-progress-bar{height:100%;background:linear-gradient(90deg,#F0567A,#F58AA5);transition:width .25s ease}
 .exam-q{font-size:1.05rem;font-weight:700;line-height:1.5;margin:10px 0}
 /* Icône de la carte testée pendant les questions (examen de la

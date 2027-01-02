@@ -2075,7 +2075,7 @@ let missionStoryShownMid = null; // mid réellement affichée dans la modale (po
    diffère la pop-up : elle partira dès leur fermeture (le ticker
    des missions rappelle checkMissionStoryPopups toutes les 2 s). */
 function missionStoryBlockedByOverlay() {
-  return ["#vn-overlay", "#aparte-overlay", "#quiz-overlay", "#booster-overlay", "#exam-overlay", "#revmodes-overlay"].some(s => { const el = $(s); return el && !el.classList.contains("hidden"); });
+  return ["#vn-overlay", "#aparte-overlay", "#quiz-overlay", "#booster-overlay", "#exam-overlay", "#exam-classroom-overlay", "#revmodes-overlay"].some(s => { const el = $(s); return el && !el.classList.contains("hidden"); });
 }
 function checkMissionStoryPopups() {
   if (!P || !MJ) return;
@@ -3623,19 +3623,18 @@ function renderExam() {
       <p class="exam-note">Le MJ prépare un nouvel examen chaque journée, sur les notions déjà révisées ensemble.</p>
     </div>`;
   } else if (examRun) {
-    const q = ex.questions[examRun.idx];
+    /* Épreuve en cours : elle se déroule dans la SALLE DE CLASSE
+       (demande du joueur, 2027-01-02 — voir renderExamClassroom) ;
+       la modale ne montre plus ni question ni image, juste le
+       moyen d'y retourner. Avant cette refonte, la question
+       affichait la carte et son illustration de Pokémon — « ça
+       aide trop ». Le corrigé, lui, garde les cartes : il arrive
+       après l'épreuve et il est pédagogique. */
     const n = ex.questions.length;
-    const qIcon = questionCardIconHTML(q);
-    const cardQ = cardQuestionHTML(q); // format carte (2026-12-02) : la question EST la carte, partie testée floutée ; "" pour l'ancien format textuel
     html = `<div class="lieu-action-card exam-card">
-      <div class="exam-progress-line"><span>Question ${examRun.idx + 1}/${n}</span></div>
-      ${"" /* NOTION MASQUÉE pendant l'épreuve (bug signalé par le joueur, 2026-12-02, même écueil que le quiz) : q.notion n'apparaît plus dans la vue question — elle reste affichée dans le CORRIGÉ (examCorrectionRows), où elle est pédagogique. */}
-      <div class="exam-progress"><div class="exam-progress-bar" style="width:${Math.round(examRun.idx / n * 100)}%"></div></div>
-      ${cardQ ? `<div class="exam-q-card">${cardQ}</div>` : qIcon ? `<div class="exam-q-row">${qIcon}<p class="exam-q">${q.q}</p></div>` : `<p class="exam-q">${q.q}</p>`}
-      <div class="exam-choices">
-        ${q.choices.map((c, i) => `<button class="exam-choice" data-idx="${i}">${c}</button>`).join("")}
-      </div>
+      <p>🏫 <strong>Examen en cours</strong> — question ${Math.min(examRun.idx + 1, n)}/${n}. L'épreuve se passe dans la salle de classe, sous l'œil du surveillant du jour.</p>
       <p class="exam-note">Pas de correction en cours de route : le corrigé complet arrive à la fin.</p>
+      <button class="action-btn" id="exam-resume-btn">Retourner dans la salle</button>
     </div>`;
   } else {
     html = `<div class="lieu-action-card exam-card">
@@ -3647,7 +3646,10 @@ function renderExam() {
   html += examHistoryHTML(today);
   slot.innerHTML = html;
   const start = slot.querySelector("#exam-start-btn");
-  if (start) start.addEventListener("click", () => { if (ex && Array.isArray(ex.questions)) ex.questions.forEach(dedupeQuestionChoices); examFoldOpen = false; examRun = { idx: 0, answers: [], done: false, score: 0 }; renderExam(); });
+  if (start) start.addEventListener("click", () => { if (ex && Array.isArray(ex.questions)) ex.questions.forEach(dedupeQuestionChoices); examFoldOpen = false; examClassroomDismissed = false; examRun = { idx: 0, answers: [], done: false, score: 0, phase: "intro" }; renderExam(); });
+  const resume = slot.querySelector("#exam-resume-btn");
+  if (resume) resume.addEventListener("click", () => { examClassroomDismissed = false; renderExamClassroom(); });
+  renderExamClassroom();
   slot.querySelectorAll(".exam-choice").forEach(b => b.addEventListener("click", () => examAnswer(+b.dataset.idx)));
   const foldBtn = slot.querySelector("[data-exam-fold]");
   if (foldBtn) foldBtn.addEventListener("click", () => { examFoldOpen = !examFoldOpen; renderExam(); });
@@ -3686,6 +3688,111 @@ function finishExam(ex) {
   examFoldOpen = true; // le corrigé qui vient d'être produit s'affiche déplié ; il se replie ensuite en un toucher / à la prochaine visite
   renderExam();
   toast(`📚 Examen terminé : ${score}/${entry.total} — résultat transmis, ton étude du jour est comptée.`);
+}
+
+/* ── SALLE DE CLASSE DE L'EXAMEN (demande du joueur, 2027-01-02
+   au soir) ────────────────────────────────────────────────────
+   « Lors des examens, j'aimerais que les images des pokémons ne
+   soient plus visibles, ça aide trop. Et aussi que ça se passe
+   sur un écran à part en mode salle de classe avec Okuba qui pose
+   les questions et un de ses pokémons en surveillants » — précisé
+   ensuite : PLUSIEURS surveillants, « un différent par jour », et
+   un fond qui change selon l'heure du test (jour / nuit).
+   Mise en œuvre :
+   - Écran plein écran #exam-classroom-overlay : fond de classe
+     (assets/examen/salle-classe.webp le jour, …-nuit.webp — par
+     ÉTALONNAGE de la même image, jamais régénérée — dès le
+     crépuscule, mêmes seuils que l'ambiance du village).
+   - Okuba (sprite VN classique, neutre) pose chaque question
+     dans la boîte de dialogue DS ; les choix sont des boutons
+     posés sur la scène.
+   - Le SURVEILLANT DU JOUR est déterministe : rang du jour
+     (UTC) modulo le nombre de surveillants — il change donc
+     chaque jour et les couvre tous en rotation.
+   - AUCUNE image de Pokémon ni de carte dans la salle :
+     l'énoncé est reconstruit en TEXTE SEUL par examPromptText,
+     qui ne reprend que les informations que la face de carte
+     masquée laissait déjà visibles (jamais la réponse). */
+const EXAM_SUPERVISORS = [
+  { id: "hypnomade", name: "Hypnomade" },
+  { id: "mackogneur", name: "Mackogneur" },
+  { id: "kadabra", name: "Kadabra" },
+  { id: "colossinge", name: "Colossinge" }
+];
+let examClassroomDismissed = false; // « Quitter » la salle : l'épreuve reste en cours, la modale propose d'y retourner
+function examSupervisorToday() {
+  const parts = todayStr().split("-").map(Number);
+  const dayNo = Math.floor(Date.UTC(parts[0], parts[1] - 1, parts[2]) / 86400000);
+  return EXAM_SUPERVISORS[dayNo % EXAM_SUPERVISORS.length];
+}
+function examClassroomBg() {
+  return ambianceForHour(tokyoHourNow()) === "jour"
+    ? "assets/examen/salle-classe.webp"
+    : "assets/examen/salle-classe-nuit.webp";
+}
+/* Énoncé TEXTE SEUL d'une question d'examen : mêmes informations
+   que la face de carte masquée (cardQuestionHTML), sans l'image
+   ni la carte. Renvoie { label, text } ou null. */
+function examPromptText(q) {
+  if (!q) return null;
+  if (q.cardId && q.dir) {
+    if (Q_FREE_DIRS.includes(q.dir)) return q.q ? { label: Q_DIR_LABEL[q.dir] || "", text: String(q.q) } : null;
+    const card = bcCardById(q.cardId);
+    if (!card) return q.q ? { label: "", text: String(q.q) } : null;
+    const effDir = (q.dir === "phrase" && !q.sentence) ? "sens" : q.dir;
+    const label = Q_DIR_LABEL[effDir] || "";
+    if (effDir === "sens") return { label, text: `${card.title}${card.reading ? `（${card.reading}）` : ""}` };
+    if (effDir === "lecture") {
+      if (bcReadingRevealsNotion(card)) return q.q ? { label, text: String(q.q) } : null;
+      return { label, text: String(card.title || "") };
+    }
+    if (effDir === "mot") return { label, text: String(card.sens || q.q || "") };
+    if (effDir === "kanji") {
+      const blurR = bcReadingRevealsNotion(card);
+      const parts = [card.sens || ""];
+      if (!blurR && card.reading) parts.push(`lecture : ${card.reading}`);
+      return { label, text: parts.filter(Boolean).join(" — ") };
+    }
+    if (effDir === "phrase") return { label, text: String(q.sentence).replace(/＿+|□+|▢+/g, "？？？") };
+    return q.q ? { label, text: String(q.q) } : null;
+  }
+  return q.q ? { label: "", text: String(q.q) } : null;
+}
+function renderExamClassroom() {
+  const ov = $("#exam-classroom-overlay");
+  if (!ov) return;
+  const modal = $("#exam-overlay");
+  const ex = (typeof examToday === "function") ? examToday() : null;
+  if (!examRun || examRun.done || !ex || examClassroomDismissed || !modal || modal.classList.contains("hidden")) {
+    ov.classList.add("hidden");
+    return;
+  }
+  ov.classList.remove("hidden");
+  $("#exam-classroom-bg").style.backgroundImage = `url("${examClassroomBg()}")`;
+  const sup = examSupervisorToday();
+  const supImg = $("#exam-classroom-sup");
+  if (supImg.getAttribute("src") !== `assets/examen/surveillant-${sup.id}.webp`) supImg.src = `assets/examen/surveillant-${sup.id}.webp`;
+  supImg.title = `Surveillant du jour : ${sup.name}`;
+  const n = ex.questions.length;
+  const prog = $("#exam-classroom-progress");
+  const txt = $("#exam-classroom-text");
+  const box = $("#exam-classroom-choices");
+  if (examRun.phase === "intro") {
+    prog.textContent = `Examen du jour — ${n} questions`;
+    txt.innerHTML = `Bienvenue dans la salle d'examen. Aujourd'hui, c'est <strong>${bcEsc(sup.name)}</strong> qui surveille l'épreuve — et les illustrations des cartes restent à la porte : ici, seules les questions comptent. Concentre-toi… et bonne chance !`;
+    box.innerHTML = `<button type="button" class="exam-classroom-choice single" id="exam-classroom-start">Commencer l'examen</button>`;
+    $("#exam-classroom-start").addEventListener("click", () => { examRun.phase = "q"; renderExamClassroom(); });
+    return;
+  }
+  const q = ex.questions[examRun.idx];
+  if (!q) { ov.classList.add("hidden"); return; }
+  prog.textContent = `Question ${examRun.idx + 1}/${n} · Surveillant : ${sup.name}`;
+  const p = examPromptText(q);
+  const label = p && p.label ? `<span class="exam-q-dir">${bcEsc(p.label)}</span> ` : "";
+  const body = p && p.text ? bcEsc(p.text) : (q.q ? bcEsc(q.q) : "Question");
+  txt.innerHTML = `${label}${body}`;
+  box.innerHTML = q.choices.map((c, i) => `<button type="button" class="exam-classroom-choice" data-idx="${i}">${bcEsc(c)}</button>`).join("");
+  box.querySelectorAll(".exam-classroom-choice").forEach(b => b.addEventListener("click", () => examAnswer(+b.dataset.idx)));
 }
 
 /* ── Révision libre (Bibliothèque, demande du joueur, 2026-12-02) ──
@@ -12077,6 +12184,7 @@ function renderTropheesScreen() {
   box.querySelectorAll("[data-trophy-toggle]").forEach(b => b.addEventListener("click", () => { tropheeOpenSet = b.dataset.trophyToggle; renderTropheesScreen(); }));
 }
 $("#btn-close-exam").addEventListener("click", () => $("#exam-overlay").classList.add("hidden"));
+$("#btn-close-classroom").addEventListener("click", () => { examClassroomDismissed = true; renderExamClassroom(); });
 $("#btn-close-revmodes").addEventListener("click", () => $("#revmodes-overlay").classList.add("hidden"));
 $("#trophees-back-top").addEventListener("click", () => openLieu("bibliotheque"));
 $("#trophees-back-bottom").addEventListener("click", () => openLieu("bibliotheque"));
