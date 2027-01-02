@@ -1107,6 +1107,12 @@ img{image-rendering:auto}
 .partner-chip:active{transform:translateY(2px)}
 .partner-chip img{width:30px;height:30px;object-fit:contain;image-rendering:pixelated}
 .partner-chip.selected{border-color:var(--ink-deep);background:linear-gradient(180deg,var(--nuit-clair),var(--nuit));color:var(--creme)}
+/* Cadre doré « fil ouvert » (demande du joueur, 2027-01-02) : un
+   candidat ayant un fil en cours se repère d'un coup d'œil dans la
+   liste des partenaires — doré de la palette du jeu (--dore). */
+.partner-chip.has-fil{border-color:var(--dore);box-shadow:0 0 0 2px rgba(233,206,122,.55),0 0 12px rgba(217,164,65,.5),inset 0 0 0 1.5px rgba(255,255,255,.85)}
+.partner-chip.has-fil.selected{border-color:var(--dore);box-shadow:0 0 0 2px rgba(233,206,122,.8),0 0 14px rgba(217,164,65,.65)}
+.chip-fil-badge{font-size:.8rem;line-height:1}
 .scene-badge{font-size:.78rem;font-weight:800;border-radius:999px;padding:3px 10px;border:1.5px solid rgba(18,21,29,.5)}
 .scene-badge.ready{background:var(--sauge-fonce);color:#fff}
 .scene-badge.pending{background:var(--creme-fonce);color:var(--texte-doux)}

@@ -5803,6 +5803,45 @@ function relationLevel(aId, bId) {
   const v = rel[[aId, bId].sort().join("|")];
   return (Number.isInteger(v) && v >= 1 && v <= 8) ? v : 5;
 }
+/* ── Fils ouverts : tri, cadre doré, icône carte et phrase de fil
+   (demande du joueur, 2027-01-02) ───────────────────────────────
+   TOUT est calculé côté appli depuis l'état (P.filsActifs +
+   MJ.relations), sans attendre un passage du guetteur : dès qu'un
+   fil s'ouvre ou se résout dans l'état adopté, l'affichage suit. */
+/* Fils OUVERTS (statut ≠ « resolu ») d'un résident, du plus récent
+   au plus ancien (creeLe décroissant). */
+function openFilsFor(residentId) {
+  return (P.filsActifs || [])
+    .filter(f => f && Array.isArray(f.duo) && f.duo.includes(residentId) && f.statut !== "resolu")
+    .slice()
+    .sort((a, b) => String(b.creeLe || "").localeCompare(String(a.creeLe || "")));
+}
+function hasOpenFil(residentId) { return openFilsFor(residentId).length > 0; }
+/* Phrases de fil, dites par le Pokémon cliqué à propos de l'AUTRE
+   membre de son fil ouvert le plus récent. Gabarits par TYPE de fil
+   (liste fermée des règles MJ) : ils ne disent que ce que l'état
+   sait (le type + le partenaire) — aucune circonstance inventée.
+   Type inconnu ou partenaire introuvable → null : la phrase de
+   relation habituelle prend le relais, on ne fabrique rien.
+   « XXX » est remplacé par le nom affiché du partenaire. */
+const FIL_PHRASES = {
+  "promesse": "Entre XXX et moi, il y a une promesse. Et elle tient toujours.",
+  "dette": "Entre XXX et moi, il y a une dette qui n'est toujours pas réglée.",
+  "objet confié": "Entre XXX et moi, il y a un objet confié… il n'a pas encore fini son chemin.",
+  "secret partagé": "XXX et moi, on partage un secret. Et il pèse, parfois.",
+  "pari en cours": "Mon pari avec XXX n'est pas encore réglé. On verra bien qui rira le dernier.",
+  "rendez-vous à venir": "J'ai un rendez-vous qui m'attend avec XXX. Je m'y prépare."
+};
+function filPhraseFor(clickedId) {
+  const fils = openFilsFor(clickedId);
+  if (!fils.length) return null;
+  const fil = fils[0]; // le plus récent
+  const otherId = fil.duo.find(id => id !== clickedId);
+  const other = otherId ? residentById(otherId) : null;
+  const tpl = FIL_PHRASES[fil.type];
+  if (!other || !tpl) return null;
+  return { filId: fil.id, otherId, text: tpl.split("XXX").join(other.name) };
+}
 /* Cible du jour d'un résident : déterministe par (date de jeu, id).
    Le paramètre dateStr ne sert qu'aux tests ; en jeu, la journée
    courante fait foi. Renvoie null s'il n'y a aucun autre résident.
@@ -5852,7 +5891,7 @@ let relationBubbleTimer = null, relationBubbleId = null;
    pastille « fiche » capte le toucher, aucun clic n'est intercepté
    au-dessus des sprites. */
 function onWalkerClick(w) {
-  const info = relationPhraseFor(w.id);
+  const info = filPhraseFor(w.id) || relationPhraseFor(w.id); // fil ouvert : la phrase de fil REMPLACE la phrase de relation (2027-01-02)
   const b = $("#relation-bubble");
   if (!info || !b) { openFiche(w.id); return; }
   relationBubbleId = w.id;
@@ -6329,6 +6368,16 @@ function drawVillage() {
       ctx.fillStyle = "#FAF5E9"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText(label, g.cx, g.cy + 27);
       ctx.textBaseline = "alphabetic";
+      // ICÔNE FIL OUVERT (demande du joueur, 2027-01-02) : une
+      // petite bulle 💬 au-dessus de la tête de tout résident qui a
+      // un fil en cours — calculé depuis P.filsActifs à chaque
+      // image, donc toujours à jour sans passage du guetteur.
+      if (hasOpenFil(w.id)) {
+        ctx.font = "30px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText("💬", g.cx, g.cy - VILLAGE_SPRITE + bob - lift - 4);
+        ctx.textBaseline = "alphabetic";
+      }
     } });
   }
   // Okuba : même traitement que les Pokémon (taille, bobbing,
@@ -6950,7 +6999,7 @@ function stepRoom(ts) {
    la protection anti-rognage du village. */
 function onRoomWalkerClick(rw) {
   if (roomBubbleBusy) return;
-  const info = relationPhraseFor(rw.id);
+  const info = filPhraseFor(rw.id) || relationPhraseFor(rw.id); // même priorité au fil ouvert que dans le village (2027-01-02)
   const A = roomAnim;
   const b = A && A.layer ? A.layer.querySelector(".room-bubble") : null;
   if (!info || !b) { openFiche(rw.id); return; }
@@ -12129,7 +12178,14 @@ function renderShop() {
     if (fb && view) { if (P.feteRequest && !fetePrete()) { const anchor = $("#shop-ready"); if (anchor) view.insertBefore(fb, anchor); } else view.appendChild(fb); } }
   $("#shop-list").innerHTML = visibleOffers().slice().sort((a, b) => aparteEffectivePrice(a).price - aparteEffectivePrice(b).price).map(o => {
     const imp = residentById(o.imposed);
-    const partners = MJ.residents.filter(r => r.id !== o.imposed && r.status === "resident"); // apartés : résidents « resident » seulement (les partis n'y figurent pas) ; choix libre parmi eux
+    // TRI PAR AFFINITÉ (demande du joueur, 2027-01-02) : les
+    // partenaires sont triés par niveau d'entente SECRET avec le
+    // Pokémon qui propose l'aparté — meilleures relations en
+    // premier, plus mauvaises en dernier (à égalité, l'ordre
+    // d'origine est conservé). Le niveau n'est jamais affiché :
+    // seul l'ordre parle.
+    const partners = MJ.residents.filter(r => r.id !== o.imposed && r.status === "resident") // apartés : résidents « resident » seulement (les partis n'y figurent pas) ; choix libre parmi eux
+      .slice().sort((a, b) => relationLevel(o.imposed, b.id) - relationLevel(o.imposed, a.id));
     // Partenaire par défaut (2026-12-02) : le premier dont l'état
     // n'est PAS « vu » — la carte s'ouvre sur une proposition
     // fraîche quand il en existe une (à défaut, le premier
@@ -12170,7 +12226,7 @@ function renderShop() {
         <span class="aparte-price">${eff.price} ${icon("potins")}</span>
       </div>
       <div class="partner-row">
-        ${partners.map(r => `<button class="partner-chip ${r.id === sel ? "selected" : ""}" data-offer="${o.id}" data-partner="${r.id}"><img src="${villageSprite(r.dex)}" alt="">${r.name}</button>`).join("")}
+        ${partners.map(r => `<button class="partner-chip ${r.id === sel ? "selected" : ""}${hasOpenFil(r.id) ? " has-fil" : ""}" data-offer="${o.id}" data-partner="${r.id}"${hasOpenFil(r.id) ? ` title="Un fil est en cours avec ce Pokémon"` : ""}><img src="${villageSprite(r.dex)}" alt="">${r.name}${hasOpenFil(r.id) ? `<span class="chip-fil-badge">💬</span>` : ""}</button>`).join("")}
       </div>
       ${badge}
       ${tier === 25 && (P.freeAparte25 || 0) > 0 && (st.etat === "demande" || st.etat === "stock") ? `<p class="trophy-credit-line">🎁 <strong>Aparté offert disponible</strong> (crédit de trophée, palier 25) — cette demande ne te coûtera aucun Potin.</p>` : ""}
