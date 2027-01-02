@@ -10246,7 +10246,7 @@ function finishBilanQuest(mode) {
   const box = document.getElementById("ap-box"); if (box) box.classList.remove("quest-mode");
   document.getElementById("aparte-overlay").classList.add("hidden");
   setAparteEventMode(false);
-  currentPlay = null; sceneChart = null; sceneGuestArt = null;
+  currentPlay = null; sceneChart = null; sceneGuestArt = null; sceneGuestSprites = null;
   const apBg = document.getElementById("ap-bg"); if (apBg) apBg.classList.add("hidden"); // fond Institut refermé avec le plateau
   if (entry) markBilanWatched(entry);
   setTimeout(() => checkEventScenes(), 60); // une scène différée par ce lecteur peut partir
@@ -12532,12 +12532,19 @@ function playFete(id) {
   if (readyEntryArchived(entry)) { toast("🗄 Cette fête a été archivée — seul son souvenir reste dans l'album."); return; }
   currentPlay = { kind: "fete", id };
   setAparteEventMode(false);
-  if (entry.npcSprite) sceneGuestArt = { src: entry.npcSprite, name: entry.npcName || "Invité" };
+  /* Expressions de l'invité (2027-01-02) : npcSprites (optionnel)
+     donne une image par expression, résolue ligne par ligne par
+     speakerArt ; npcSprite reste l'image de repli historique —
+     une entrée sans npcSprites se joue exactement comme avant. */
+  const guestSprites = (entry.npcSprites && typeof entry.npcSprites === "object" && !Array.isArray(entry.npcSprites)) ? entry.npcSprites : null;
+  sceneGuestSprites = guestSprites;
+  const guestSrc = entry.npcSprite || (guestSprites && typeof guestSprites.defaut === "string" && guestSprites.defaut) || null;
+  if (guestSrc) sceneGuestArt = { src: guestSrc, name: entry.npcName || "Invité" };
   const diapo = feteScriptDiaporama(entry);
   const finals = [];
   if (!diapo.groupPhotoInScript) { const gp = scenePhotoLine(feteGalleryPhoto(entry), entry.title); if (gp) finals.push(gp); }
   finals.push(feteRelationLine(entry));
-  playScriptObject(diapo.script, entry.title, finals, "Fête du village", !!entry.npcSprite);
+  playScriptObject(diapo.script, entry.title, finals, "Fête du village", !!guestSrc);
 }
 /* ═══════════════ VISITES SURPRISE (2026-12-03) ═══════════════
    Mécanique « Visite surprise » des paliers de pesée : le guetteur
@@ -12576,6 +12583,7 @@ function playVisite(id) {
   currentPlay = { kind: "visite", id };
   setAparteEventMode(false);
   sceneGuestArt = entry.npcSprite ? { src: entry.npcSprite, name: entry.npcName || "Invité" } : null;
+  sceneGuestSprites = null; // les visites n'ont pas d'expressions d'invité : jamais la carte d'une Fête précédente
   playScriptObject(entry.script, entry.script && entry.script.title, [visiteGiftLine(entry)], "Visite surprise", true);
 }
 /* ── BOUTIQUE — BONS DE FÊTE GRATUITE ───────────────────────────
@@ -12720,6 +12728,14 @@ function replayAparte(id) {
    playVisite / playFete, consulté par speakerArt, nettoyé quand
    une autre scène démarre sans invité (voir playScriptObject). */
 let sceneGuestArt = null; // { src, name } | null
+/* Expressions de l'invité de Fête (2027-01-02) : carte optionnelle
+   posée par playFete depuis le champ npcSprites de l'entrée
+   ({ defaut, <clé d'expression>: image, ... } — même format et
+   même stockage que npcSprite) ; speakerArt y résout le champ
+   `expr` de chaque ligne de l'invité. Null hors Fête à
+   expressions (anciennes fêtes, visites surprise…) : la
+   résolution retombe alors sur npcSprite seul, comme avant. */
+let sceneGuestSprites = null; // { defaut, ... } | null
 /* Données de la courbe du Bilan hebdomadaire en cours de lecture :
    posées par playBilan, consultées par le lecteur sur les lignes
    de speaker « courbe », nettoyées quand une autre scène démarre
@@ -12857,7 +12873,23 @@ function makePlayer(prefix, onEnd, opts) {
   let curFrozenCast = null;
   function speakerArt(sp, line) {
     if (sp === "narrateur") return null;
-    if (sp === "invite") return sceneGuestArt ? { src: sceneGuestArt.src, name: sceneGuestArt.name } : null;
+    if (sp === "invite") {
+      if (!sceneGuestArt) return null;
+      /* Expressions de l'invité de Fête (2027-01-02) : si la Fête
+         a posé une carte npcSprites (sceneGuestSprites), une ligne
+         de l'invité portant `expr` affiche la variante de cette
+         clé ; clé inconnue ou ligne sans `expr` → l'image
+         « defaut » de la carte ; sans carte (anciennes fêtes,
+         visites surprise) → npcSprite via sceneGuestArt, exactement
+         comme avant. */
+      let src = sceneGuestArt.src;
+      if (sceneGuestSprites) {
+        const v = line && typeof line.expr === "string" ? sceneGuestSprites[line.expr] : null;
+        if (typeof v === "string" && v) src = v;
+        else if (typeof sceneGuestSprites.defaut === "string" && sceneGuestSprites.defaut) src = sceneGuestSprites.defaut;
+      }
+      return { src, name: sceneGuestArt.name };
+    }
     if (sp === "elise") return { src: bilanArt("elise", line), name: "Élise" };
     if (sp === "romain") return { src: bilanArt("romain", line), name: "Romain" };
     if (sp === "okuba") {
@@ -13484,7 +13516,7 @@ const apPlayer = makePlayer("ap", () => {
   if (pendingBilanQuestId) { const qid = pendingBilanQuestId; pendingBilanQuestId = null; startBilanQuest(qid); }
 }, { okubaPoses: true }); // apartés + événements : poses animées, comme l'ouverture (purge du rendu 3D, 2026-12-01)
 function playScriptObject(sc, fallbackTitle, finalLine, header, keepGuest, keepChart, midLines) {
-  if (!keepGuest) sceneGuestArt = null;
+  if (!keepGuest) { sceneGuestArt = null; sceneGuestSprites = null; }
   if (!keepChart) sceneChart = null;
   // Set de tenues d'Okuba porté par le script (2026-12-06) :
   // consommé par apPlayer.play juste après ; un script sans
@@ -13639,7 +13671,7 @@ $("#ap-close").addEventListener("click", () => {
     toast("★ C'est la scène d'un événement : elle se lit jusqu'au bout, une seule fois.", 2600);
     return;
   }
-  $("#aparte-overlay").classList.add("hidden"); setAparteEventMode(false); currentPlay = null; sceneGuestArt = null; sceneChart = null;
+  $("#aparte-overlay").classList.add("hidden"); setAparteEventMode(false); currentPlay = null; sceneGuestArt = null; sceneGuestSprites = null; sceneChart = null;
   const apBgClose = document.getElementById("ap-bg"); if (apBgClose) apBgClose.classList.add("hidden"); // fond Institut refermé avec le plateau
   setTimeout(() => checkEventScenes(), 60); // une scène différée par ce lecteur peut partir
   setTimeout(() => flushToastQueue(), 60); // les toasts mis en file pendant la scène s'affichent maintenant
