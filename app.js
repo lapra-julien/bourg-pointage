@@ -3720,10 +3720,29 @@ function finishExam(ex) {
      qui ne reprend que les informations que la face de carte
      masquée laissait déjà visibles (jamais la réponse). */
 const EXAM_SUPERVISORS = [
-  { id: "hypnomade", name: "Hypnomade" },
-  { id: "mackogneur", name: "Mackogneur" },
-  { id: "kadabra", name: "Kadabra" },
-  { id: "colossinge", name: "Colossinge" }
+  { id: "hypnomade", name: "Hypnomade", guest: false },
+  { id: "mackogneur", name: "Mackogneur", guest: false },
+  { id: "kadabra", name: "Kadabra", guest: false },
+  { id: "colossinge", name: "Colossinge", guest: false },
+  /* Examinateurs INVITÉS du « Protocole des Examens Officiels »
+     (extension surprise du joueur, 2027-01-02) : des Pokémon de
+     types HORS des axes du village, de passage pour l'épreuve.
+     Leur identité ne se découvre qu'en jeu, au fil des jours. */
+  { id: "nidoking", name: "Nidoking", guest: true },
+  { id: "drapion", name: "Drapion", guest: true },
+  { id: "oniglali", name: "Oniglali", guest: true },
+  { id: "regice", name: "Regice", guest: true },
+  { id: "regirock", name: "Regirock", guest: true },
+  { id: "tyranocif", name: "Tyranocif", guest: true },
+  { id: "registeel", name: "Registeel", guest: true },
+  { id: "cizayox", name: "Cizayox", guest: true },
+  { id: "drattak", name: "Drattak", guest: true },
+  { id: "carchacrok", name: "Carchacrok", guest: true },
+  { id: "corboss", name: "Corboss", guest: true },
+  { id: "darkrai", name: "Darkrai", guest: true },
+  { id: "yanmega", name: "Yanméga", guest: true },
+  { id: "groudon", name: "Groudon", guest: true },
+  { id: "ptera", name: "Ptéra", guest: true }
 ];
 let examClassroomDismissed = false; // « Quitter » la salle : l'épreuve reste en cours, la modale propose d'y retourner
 /* Sprites d'Okuba dans la salle (demande du joueur, 2027-01-02) :
@@ -3848,7 +3867,9 @@ function renderExamClassroom() {
   const box = $("#exam-classroom-choices");
   if (examRun.phase === "intro") {
     prog.textContent = `Examen du jour — ${n} questions`;
-    txt.innerHTML = `Bienvenue dans la salle d'examen. Aujourd'hui, c'est <strong>${bcEsc(sup.name)}</strong> qui surveille l'épreuve — et les illustrations des cartes restent à la porte : ici, seules les questions comptent. Concentre-toi… et bonne chance !`;
+    txt.innerHTML = sup.guest
+      ? `Aujourd'hui, pour le Protocole des Examens Officiels, un examinateur invité nous fait l'honneur de sa présence : <strong>${bcEsc(sup.name)}</strong>. Silence, il vous a à l'œil.`
+      : `Bienvenue dans la salle d'examen. Aujourd'hui, c'est <strong>${bcEsc(sup.name)}</strong> qui surveille l'épreuve — et les illustrations des cartes restent à la porte : ici, seules les questions comptent. Concentre-toi… et bonne chance !`;
     box.innerHTML = `<button type="button" class="exam-classroom-choice single" id="exam-classroom-start">Commencer l'examen</button>`;
     $("#exam-classroom-start").addEventListener("click", () => { examRun.phase = "q"; renderExamClassroom(); });
     return;
