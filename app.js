@@ -3646,7 +3646,7 @@ function renderExam() {
   html += examHistoryHTML(today);
   slot.innerHTML = html;
   const start = slot.querySelector("#exam-start-btn");
-  if (start) start.addEventListener("click", () => { if (ex && Array.isArray(ex.questions)) ex.questions.forEach(dedupeQuestionChoices); examFoldOpen = false; examClassroomDismissed = false; examRun = { idx: 0, answers: [], done: false, score: 0, phase: "intro" }; renderExam(); });
+  if (start) start.addEventListener("click", () => { if (ex && Array.isArray(ex.questions)) ex.questions.forEach(dedupeQuestionChoices); examFoldOpen = false; examClassroomDismissed = false; examRun = { idx: 0, answers: [], done: false, score: 0, phase: "intro" }; Object.assign(examRun, examOkubaSetup(ex && Array.isArray(ex.questions) ? ex.questions.length : 0)); renderExam(); });
   const resume = slot.querySelector("#exam-resume-btn");
   if (resume) resume.addEventListener("click", () => { examClassroomDismissed = false; renderExamClassroom(); });
   renderExamClassroom();
@@ -3661,7 +3661,13 @@ function examAnswer(idx) {
   if (!ex || !examRun || examRun.done) return;
   examRun.answers[examRun.idx] = idx;
   examRun.idx++;
-  if (examRun.idx >= ex.questions.length) finishExam(ex);
+  if (examRun.idx >= ex.questions.length) {
+    // Dernière réponse : la salle ne se ferme PAS tout de suite —
+    // phase « fin » (sprite de conclusion d'Okuba + pancarte), le
+    // bouton « Voir les résultats » déclenchera finishExam.
+    examRun.phase = "fin";
+    renderExam();
+  }
   else renderExam();
 }
 function finishExam(ex) {
@@ -3720,6 +3726,54 @@ const EXAM_SUPERVISORS = [
   { id: "colossinge", name: "Colossinge" }
 ];
 let examClassroomDismissed = false; // « Quitter » la salle : l'épreuve reste en cours, la modale propose d'y retourner
+/* Sprites d'Okuba dans la salle (demande du joueur, 2027-01-02) :
+   13 tenues — 4 sérieuses (livres de japonais, copies, dictionnaire…)
+   et 9 « sexy » rares — chacune déclinée en 4 POSES. Au démarrage
+   d'un examen, examOkubaSetup tire : le SET (20 % de chances pour
+   un set sexy, sinon un set sérieux — le sprite VN classique neutre
+   reste dans le pool sérieux), UNE pose « rare » (1..4) et l'index
+   de question où elle apparaîtra — une seule fois dans tout
+   l'examen ; les 3 autres poses alternent sur les autres questions,
+   sans répétition immédiate. La pose change donc à chaque question.
+   Repli si un fichier de pose manque : pose 1 du set, puis le
+   classique neutre (onerror dans renderExamClassroom). */
+const EXAM_OKUBA_SERIEUX = [1, 2, 3, 4].map(i => `assets/examen/okuba-serieux-${i}`);
+const EXAM_OKUBA_SEXY = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => `assets/examen/okuba-sexy-${i}`);
+const EXAM_OKUBA_NEUTRE = "assets/okuba-vn-classique/okuba-vn-classique-neutre";
+function examOkubaSetup(nq) {
+  let base, neutre = false;
+  if (Math.random() < 0.20) {
+    base = EXAM_OKUBA_SEXY[Math.floor(Math.random() * EXAM_OKUBA_SEXY.length)];
+  } else {
+    const pool = EXAM_OKUBA_SERIEUX.concat([EXAM_OKUBA_NEUTRE]);
+    base = pool[Math.floor(Math.random() * pool.length)];
+    neutre = base === EXAM_OKUBA_NEUTRE;
+  }
+  const rarePose = 1 + Math.floor(Math.random() * 4);
+  const rareAt = nq > 0 ? Math.floor(Math.random() * nq) : -1;
+  const others = [1, 2, 3, 4].filter(p => p !== rarePose);
+  const seq = [];
+  let k = Math.floor(Math.random() * others.length);
+  for (let i = 0; i < nq; i++) {
+    if (i === rareAt) { seq.push(rarePose); continue; }
+    let p = others[k % others.length];
+    if (seq.length && p === seq[seq.length - 1]) { k++; p = others[k % others.length]; }
+    seq.push(p); k++;
+  }
+  return { okubaSet: base, okubaNeutre: neutre, okubaRarePose: rarePose, okubaRareAt: rareAt, okubaPoseSeq: seq };
+}
+function examOkubaSrc(pose) {
+  if (!examRun || !examRun.okubaSet) return EXAM_OKUBA_NEUTRE + ".webp";
+  if (examRun.okubaNeutre) return examRun.okubaSet + ".webp";
+  return `${examRun.okubaSet}-p${pose}.webp`;
+}
+/* Sprite de CONCLUSION du set (Okuba tenant une pancarte « fin du
+   test ») : affiché en phase « fin », après la dernière question et
+   avant les résultats. Repli : pose 1 du set, puis neutre. */
+function examOkubaFinSrc() {
+  if (!examRun || !examRun.okubaSet || examRun.okubaNeutre) return EXAM_OKUBA_NEUTRE + ".webp";
+  return `${examRun.okubaSet}-fin.webp`;
+}
 function examSupervisorToday() {
   const parts = todayStr().split("-").map(Number);
   const dayNo = Math.floor(Date.UTC(parts[0], parts[1] - 1, parts[2]) / 86400000);
@@ -3773,6 +3827,21 @@ function renderExamClassroom() {
   const supImg = $("#exam-classroom-sup");
   if (supImg.getAttribute("src") !== `assets/examen/surveillant-${sup.id}.webp`) supImg.src = `assets/examen/surveillant-${sup.id}.webp`;
   supImg.title = `Surveillant du jour : ${sup.name}`;
+  const okImg = $("#exam-classroom-okuba");
+  if (okImg) {
+    const pose = examRun.phase === "intro" ? 1 : ((examRun.okubaPoseSeq && examRun.okubaPoseSeq[examRun.idx]) || 1);
+    const src = examRun.phase === "fin" ? examOkubaFinSrc() : examOkubaSrc(pose);
+    if (okImg.getAttribute("src") !== src) okImg.src = src;
+    okImg.onerror = () => {
+      // Repli en chaîne : fichier de pose/conclusion → pose 1 du set → neutre.
+      const cur = okImg.getAttribute("src");
+      const neutre = EXAM_OKUBA_NEUTRE + ".webp";
+      if (!examRun || !examRun.okubaSet || examRun.okubaNeutre) { if (cur !== neutre) okImg.src = neutre; return; }
+      const p1 = `${examRun.okubaSet}-p1.webp`;
+      if (cur !== p1 && cur !== neutre) okImg.src = p1;
+      else if (cur === p1) okImg.src = neutre;
+    };
+  }
   const n = ex.questions.length;
   const prog = $("#exam-classroom-progress");
   const txt = $("#exam-classroom-text");
@@ -3782,6 +3851,13 @@ function renderExamClassroom() {
     txt.innerHTML = `Bienvenue dans la salle d'examen. Aujourd'hui, c'est <strong>${bcEsc(sup.name)}</strong> qui surveille l'épreuve — et les illustrations des cartes restent à la porte : ici, seules les questions comptent. Concentre-toi… et bonne chance !`;
     box.innerHTML = `<button type="button" class="exam-classroom-choice single" id="exam-classroom-start">Commencer l'examen</button>`;
     $("#exam-classroom-start").addEventListener("click", () => { examRun.phase = "q"; renderExamClassroom(); });
+    return;
+  }
+  if (examRun.phase === "fin") {
+    prog.textContent = `Examen terminé — ${n} questions`;
+    txt.innerHTML = `Voyons ce que ça donne.`;
+    box.innerHTML = `<button type="button" class="exam-classroom-choice single" id="exam-classroom-results">Voir les résultats</button>`;
+    $("#exam-classroom-results").addEventListener("click", () => { const e2 = (typeof examToday === "function") ? examToday() : null; if (e2) finishExam(e2); });
     return;
   }
   const q = ex.questions[examRun.idx];
